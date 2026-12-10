@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
   { q: "ComfyUI 生成的图片有什么特征元数据？", a: "ComfyUI 生成的 PNG 图片通常在 PNG tEXt 或 iTXt 块中嵌入完整的工作流 JSON（prompt、workflow 字段）。这些数据包含模型名称、节点配置和生成参数，是最强的可检测信号。" },
@@ -45,6 +46,7 @@ const jsonLd = [
   description="ComfyUI 生成的 PNG 图片在 tEXt 块中嵌入完整工作流 JSON；导出视频可检查容器元数据、文件名和抽样帧水印。"
   canonical="https://www.aicheck365.com/platforms/comfyui/"
   jsonLd={jsonLd}
+  alternateLangs={indexableLangsForPlatform('comfyui')}
 >
   <main class="page content-page">
     <nav class="breadcrumb">

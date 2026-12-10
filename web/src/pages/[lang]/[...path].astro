@@ -1,6 +1,7 @@
 ---
 import HomePage from '../index.astro';
 import LocalizedContentPage from '../../components/LocalizedContentPage.astro';
+import { isRedirectedPlatform } from '../../data/platform-indexing.js';
 
 export function getStaticPaths() {
   const supportedLangs = ['zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
@@ -34,7 +35,13 @@ export function getStaticPaths() {
 
   return supportedLangs.flatMap((lang) =>
     [undefined, ...paths]
-      .filter((path) => !explicitRoutes.has(`${lang}:${path ?? ''}`))
+      .filter((path) => {
+        if (explicitRoutes.has(`${lang}:${path ?? ''}`)) return false;
+        if (path?.startsWith('platforms/') && isRedirectedPlatform(lang, path.slice('platforms/'.length))) {
+          return false;
+        }
+        return true;
+      })
       .map((path) => ({ params: { lang, path } }))
   );
 }

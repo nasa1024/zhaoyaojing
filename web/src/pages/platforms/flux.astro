@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
   { q: "Flux 生成的图片有什么特定的元数据？", a: "Flux（Black Forest Labs）生成的图片通常在 XMP 的 CreatorTool 字段或 PNG tEXt 块中包含 'FLUX' 字样，部分前端工具（如 ComfyUI + Flux）还会写入完整的生成参数。" },
@@ -44,6 +45,7 @@ const jsonLd = [
   description="详解 Flux 图片的 XMP、PNG tEXt 工作流元数据，以及导出视频时可检查的容器元数据、文件名和抽样帧水印。"
   canonical="https://www.aicheck365.com/platforms/flux/"
   jsonLd={jsonLd}
+  alternateLangs={indexableLangsForPlatform('flux')}
 >
   <main class="page content-page">
     <nav class="breadcrumb">

@@ -253,5 +253,35 @@
     "draft": false,
     "updatedAt": "2026-11-18",
     "internalLinks": ["/es/blog/how-to-detect-ai-videos/", "/es/platforms/sora/", "/es/platforms/kling/", "/es/platforms/runway/", "/es/"]
+  },
+  {
+    "id": "ai-image-metadata-viewer-en",
+    "slug": "ai-image-metadata-viewer",
+    "route": "/en/tools/ai-image-metadata-viewer/",
+    "locale": "en",
+    "pageType": "tool",
+    "toolType": "ai-image-metadata-viewer",
+    "title": "AI Image Metadata Viewer: EXIF, XMP, PNG & C2PA | AICheck365",
+    "description": "Free AI image metadata viewer in your browser: inspect EXIF, XMP, C2PA, ComfyUI/A1111 prompts and hidden GPS fields with no file upload.",
+    "canonical": "https://www.aicheck365.com/en/tools/ai-image-metadata-viewer/",
+    "primaryKeyword": "ai image metadata viewer",
+    "draft": false,
+    "updatedAt": "2026-12-10",
+    "internalLinks": ["/en/tools/png-parameter-extractor/", "/en/tools/c2pa-viewer/", "/en/tools/c2pa-validator/", "/en/tools/exif-xmp-reader/", "/en/blog/ai-image-metadata-guide/"]
+  },
+  {
+    "id": "ai-image-checker-ja",
+    "slug": "ai-image-checker",
+    "route": "/ja/ai-image-checker/",
+    "locale": "ja",
+    "pageType": "tool",
+    "toolType": "ai-image-checker",
+    "title": "AI画像判定ツール｜ブラウザ完結・無料チェック | AICheck365",
+    "description": "登録不要・画像アップロードなしの無料AI画像判定ツール。C2PA署名やEXIF/XMP、PNGパラメータからChatGPT・Gemini・Firefly等の生成痕跡をブラウザ内で即解析。",
+    "canonical": "https://www.aicheck365.com/ja/ai-image-checker/",
+    "primaryKeyword": "ai画像 判定",
+    "draft": false,
+    "updatedAt": "2026-12-10",
+    "internalLinks": ["/ja/ai-illust-checker/", "/ja/tools/c2pa-validator/", "/ja/tools/exif-xmp-reader/", "/ja/blog/how-to-detect-ai-images/", "/ja/platforms/comfyui/", "/ja/platforms/firefly/", "/ja/platforms/gemini/", "/ja/platforms/midjourney/"]
   }
 ]

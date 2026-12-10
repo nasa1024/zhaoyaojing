@@ -361,6 +361,61 @@ function renderC2paViewerRaw(report, L) {
   return `<pre class="tool-raw-json mono" data-search="${esc(raw.toLowerCase())}">${esc(raw)}</pre>`;
 }
 
+function isPngBytes(bytes, mime = '') {
+  if (mime === 'image/png') return true;
+  return (
+    bytes?.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  );
+}
+
+async function inspectAllImageMetadata(api, bytes, mime) {
+  const [exifRes, c2paRes, pngRes] = await Promise.all([
+    Promise.resolve().then(() => api.inspectExifXmp(bytes)).catch((err) => ({ warnings: [String(err?.message || err)] })),
+    Promise.resolve().then(() => api.verifyC2pa(bytes, mime)).catch((err) => ({ state: 'invalid', validation_status: [{ code: 'c2pa_error', explanation: String(err?.message || err) }] })),
+    isPngBytes(bytes, mime)
+      ? Promise.resolve().then(() => api.inspectPngMetadata(bytes)).catch((err) => ({ warnings: [String(err?.message || err)] }))
+      : Promise.resolve(null),
+  ]);
+
+  const summary = [];
+  if (c2paRes?.state && c2paRes.state !== 'unsigned') summary.push(`C2PA: ${c2paRes.state}`);
+  if (pngRes?.summary?.length) summary.push(...pngRes.summary);
+  if (exifRes?.summary?.length) summary.push(...exifRes.summary);
+
+  const warnings = unique([...(c2paRes?.warnings || []), ...(pngRes?.warnings || []), ...(exifRes?.warnings || [])]);
+  const signals = [...(pngRes?.signals || []), ...(exifRes?.signals || [])];
+  const fields = [...(pngRes?.fields || []), ...(exifRes?.fields || [])];
+  const blobs = [...(pngRes?.blobs || []), ...(exifRes?.blobs || [])];
+
+  return {
+    tool: 'ai-image-metadata-viewer',
+    parser_version: exifRes?.parser_version || pngRes?.parser_version || '0.2.0',
+    mime_type: mime,
+    media_type: 'image',
+    supported: exifRes?.supported !== false || pngRes?.supported !== false || Boolean(c2paRes?.manifest || c2paRes?.raw_json),
+    summary: unique(summary),
+    warnings,
+    signals,
+    fields,
+    blobs,
+    c2pa: c2paRes,
+  };
+}
+
+function renderAllImageMetadata(report, L) {
+  const blocks = [];
+  if (report.c2pa && (report.c2pa.manifest || report.c2pa.raw_json || (Array.isArray(report.c2pa.validation_status) && report.c2pa.validation_status.length))) {
+    blocks.push(section(L.c2paLayer || 'C2PA Content Credentials', renderProvenanceRaw(report.c2pa, L)));
+  }
+  const restHtml = renderInspectorRaw(report, L);
+  if (restHtml) blocks.push(restHtml);
+  return blocks.join('');
+}
+
 const TOOL_CONFIG = {
   'c2pa-validator': {
     call: (api, bytes, mime) => api.verifyC2pa(bytes, mime),
@@ -384,6 +439,11 @@ const TOOL_CONFIG = {
   'mp4-metadata-inspector': {
     call: (api, bytes) => api.inspectMp4Metadata(bytes),
     view: renderInspectorRaw,
+  },
+  'ai-image-metadata-viewer': {
+    call: (api, bytes, mime) => inspectAllImageMetadata(api, bytes, mime),
+    view: renderAllImageMetadata,
+    exportName: 'ai-image-metadata-report.json',
   },
 };
 
@@ -567,6 +627,25 @@ function initToolInspector() {
   });
 
   setStatus(L.empty || '选择一个文件开始');
+
+  mount.querySelectorAll('[data-sample-url]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const sampleUrl = btn.getAttribute('data-sample-url');
+      const sampleName = btn.getAttribute('data-sample-name') || sampleUrl?.split('/').pop() || 'sample.jpg';
+      if (!sampleUrl) return;
+      try {
+        setStatus(L.loading || '正在加载样本…');
+        const resp = await fetch(sampleUrl);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const blob = await resp.blob();
+        const file = new File([blob], sampleName, { type: blob.type || guessMime(sampleName) });
+        ga('sample_run', { sample_name: cleanToken(sampleName), tool_type: toolType });
+        await run(file);
+      } catch (err) {
+        setStatus((L.error || '错误：') + (err?.message || String(err)));
+      }
+    });
+  });
 }
 
 initToolInspector();

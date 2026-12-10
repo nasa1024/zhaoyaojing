@@ -8,12 +8,29 @@ interface Props {
   lang: string;
   jsonLd?: object | object[];
   toolType?: string;
+  robots?: string;
+  singleLang?: boolean;
+  alternateLangs?: string[];
 }
 
-const { title, description, canonical, lang, jsonLd, toolType = 'hub' } = Astro.props;
+const {
+  title,
+  description,
+  canonical,
+  lang,
+  jsonLd,
+  toolType = 'hub',
+  robots = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+  singleLang = false,
+  alternateLangs,
+} = Astro.props;
 const SITE_URL = 'https://www.aicheck365.com';
 const DEFAULT_LANG = 'zh-CN';
 const ALL_SITE_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
+const FOOTER_LANGS = [
+  ['zh-CN', '中文（简）'], ['zh-TW', '中文（繁）'], ['en', 'English'], ['ja', '日本語'], ['ko', '한국어'],
+  ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español'], ['pt-BR', 'Português'],
+];
 const META_DESCRIPTION_MAX_LENGTH = 170;
 const META_DESCRIPTION_MIN_BOUNDARY = 50;
 const locale = TOOL_LOCALES[lang] ?? TOOL_LOCALES.en;
@@ -109,7 +126,36 @@ function normalizeMetaDescription(value: string) {
 const canonicalPath = new URL(canonical).pathname;
 const seoTitle = normalizeMetaTitle(title, lang);
 const seoDescription = normalizeMetaDescription(description);
-const allJsonLd = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
+const pageAlternateLangs = (alternateLangs ?? TOOL_LANGS).filter((targetLang) => TOOL_LANGS.includes(targetLang));
+const siteJsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    '@id': `${SITE_URL}/#organization`,
+    name: 'AICheck365',
+    url: SITE_URL,
+    logo: `${SITE_URL}/og.png`,
+    sameAs: ['https://github.com/nasa1024/zhaoyaojing'],
+    contactPoint: {
+      '@type': 'ContactPoint',
+      contactType: 'customer support',
+      email: 'contact@aicheck365.com',
+      availableLanguage: ALL_SITE_LANGS,
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    '@id': `${SITE_URL}/#website`,
+    name: 'AICheck365',
+    alternateName: ['AI Check 365', 'AICheck'],
+    url: SITE_URL,
+    inLanguage: ALL_SITE_LANGS,
+    publisher: { '@id': `${SITE_URL}/#organization` },
+  },
+];
+const customJsonLd = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
+const allJsonLd = [...siteJsonLd, ...customJsonLd];
 ---
 
 <!doctype html>
@@ -119,21 +165,25 @@ const allJsonLd = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{seoTitle}</title>
     <meta name="description" content={seoDescription} />
-    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="robots" content={robots} />
     <meta name="application-name" content="AICheck365" />
     <meta name="author" content="AICheck365" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="theme-color" content="#101727" />
     <meta name="color-scheme" content="dark light" />
     <link rel="canonical" href={canonical} />
-    <link rel="alternate" hreflang="x-default" href={`${SITE_URL}${localizedPath(canonicalPath, 'en')}`} />
-    {TOOL_LANGS.map((targetLang) => (
-      <link
-        rel="alternate"
-        hreflang={targetLang}
-        href={`${SITE_URL}${localizedPath(canonicalPath, targetLang)}`}
-      />
-    ))}
+    {!singleLang && (
+      <>
+        <link rel="alternate" hreflang="x-default" href={`${SITE_URL}${localizedPath(canonicalPath, 'en')}`} />
+        {pageAlternateLangs.map((targetLang) => (
+          <link
+            rel="alternate"
+            hreflang={targetLang}
+            href={`${SITE_URL}${localizedPath(canonicalPath, targetLang)}`}
+          />
+        ))}
+      </>
+    )}
     <link rel="sitemap" type="application/xml" href={`${SITE_URL}/sitemap-index.xml`} />
     <link rel="llms-txt" href={`${SITE_URL}/llms.txt`} />
     <link rel="llms-full-txt" href={`${SITE_URL}/llms-full.txt`} />
@@ -233,7 +283,20 @@ const allJsonLd = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
           <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />
         </svg>
       </button>
+      <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
+        <span></span><span></span><span></span>
+      </button>
     </header>
+    <div class="mobile-menu" id="mobile-menu" aria-hidden="true">
+      <a href={homeHref} class="mobile-link">{locale.nav.home}</a>
+      <a href={platformsHref} class="mobile-link">{locale.nav.platforms}</a>
+      <a href={toolsHref} class="mobile-link">{locale.nav.tools}</a>
+      <a href={blogHref} class="mobile-link">{blogLabel}</a>
+      <a href={methodologyHref} class="mobile-link">{locale.nav.methodology}</a>
+      <a href={aboutHref} class="mobile-link">{legalLabels.about}</a>
+      <a href={privacyHref} class="mobile-link">{legalLabels.privacy}</a>
+      <a href={contactHref} class="mobile-link">{legalLabels.contact}</a>
+    </div>
 
     <slot />
 
@@ -249,6 +312,17 @@ const allJsonLd = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
           <a href={termsHref}>{legalLabels.terms}</a>
           <a href={contactHref}>{legalLabels.contact}</a>
         </div>
+        <nav class="footer-links footer-langs" aria-label="Languages">
+          {FOOTER_LANGS.map(([code, label]) => (
+            <a
+              href={TOOL_LANGS.includes(code) ? localizedPath(canonicalPath, code) : `/${code}/`}
+              lang={code}
+              hreflang={code}
+              data-no-localize
+              aria-current={code === lang ? 'true' : undefined}
+            >{label}</a>
+          ))}
+        </nav>
         <div class="footer-links footer-featured" aria-label="Featured">
           <a href="/en/ai-video-detector/" lang="en" data-no-localize>AI Video Detector</a>
           <a href="/research/ai-media-provenance-report-2026-q3/" lang="en" data-no-localize>AI Media Provenance Report 2026 Q3</a>
@@ -280,6 +354,16 @@ const allJsonLd = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
           document.documentElement.dataset.theme = next;
           try { localStorage.setItem('theme', next); } catch {}
         });
+        var hamburger = document.getElementById('hamburger');
+        var mobileMenu = document.getElementById('mobile-menu');
+        if (hamburger && mobileMenu) {
+          hamburger.addEventListener('click', function () {
+            var open = mobileMenu.classList.toggle('open');
+            hamburger.classList.toggle('open', open);
+            hamburger.setAttribute('aria-expanded', String(open));
+            mobileMenu.setAttribute('aria-hidden', String(!open));
+          });
+        }
       })();
     </script>
     <script type="module" src="/scripts/market-analytics.js"></script>

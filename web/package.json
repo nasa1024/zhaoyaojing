@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && node scripts/localize-tool-links.mjs && node scripts/build-llms.mjs && node scripts/seo-qa.mjs",
+    "build": "astro build && node scripts/minify-public-assets.mjs && node scripts/localize-tool-links.mjs && node scripts/build-llms.mjs && node scripts/seo-qa.mjs",
     "build:astro": "astro build",
     "qa:seo": "node scripts/seo-qa.mjs",
     "preview": "astro preview",

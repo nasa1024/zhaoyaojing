@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
   { q: "Google Imagen 图片可以被检测出来吗？", a: "可以检测一部分原始文件。Imagen / Google AI 图片可能带 C2PA Content Credentials，manifest 里有时会出现 Google、Imagen 或 digitalSourceType 相关字段。" },
@@ -43,6 +44,7 @@ const jsonLd = [
   description="查看 Google Imagen 原图和 Google AI 原始视频里的 C2PA Content Credentials、JUMBF、claim_generator_info、digitalSourceType 和 MP4 元数据。"
   canonical="https://www.aicheck365.com/platforms/imagen/"
   jsonLd={jsonLd}
+  alternateLangs={indexableLangsForPlatform('imagen')}
 >
   <main class="page content-page">
     <nav class="breadcrumb">

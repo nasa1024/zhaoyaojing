@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
   { q: "DALL-E 生成的图片都有 C2PA 标记吗？", a: "DALL-E 3（2023年底起）生成的图片几乎都包含 C2PA Manifest。旧版 DALL-E 2 不支持 C2PA。通过 ChatGPT 生成的图片（GPT Image）同样包含 C2PA 信息。" },
@@ -44,6 +45,7 @@ const jsonLd = [
   description="了解 OpenAI DALL-E 3 和 GPT Image 图片中的 C2PA 数字签名，并用同一工具检测 OpenAI 图片/视频来源线索。"
   canonical="https://www.aicheck365.com/platforms/dall-e/"
   jsonLd={jsonLd}
+  alternateLangs={indexableLangsForPlatform('dall-e')}
 >
   <main class="page content-page">
     <nav class="breadcrumb">

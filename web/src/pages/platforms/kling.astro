@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
   { q: "可灵生成的图片和视频可以被检测到吗？", a: "可以检测一部分原始文件。图片侧重点是 XMP、EXIF 和文件名；视频侧重点是 MP4/MOV 容器元数据、SEI marker、文件名和抽样视频帧水印。" },
@@ -42,6 +43,7 @@ const jsonLd = [
   description="检测可灵 Kling 原始图片和视频：浏览器本地检查 XMP、EXIF、MP4/MOV 元数据、SEI marker、文件名和视频帧水印。"
   canonical="https://www.aicheck365.com/platforms/kling/"
   jsonLd={jsonLd}
+  alternateLangs={indexableLangsForPlatform('kling')}
 >
   <main class="page content-page">
     <nav class="breadcrumb">

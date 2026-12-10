@@ -1,6 +1,7 @@
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import { readFileSync } from 'node:fs';
+import { isNoindexPlatformPath } from './src/data/platform-indexing.js';
 
 // Exact locale dates come from content registries. Shared template dates are
 // explicit fallbacks in sitemap-lastmod.json, so a localized page can override
@@ -64,7 +65,7 @@ export default defineConfig({
   },
   integrations: [
     sitemap({
-      filter: (page) => !page.endsWith('/404/'),
+      filter: (page) => !page.endsWith('/404/') && !isNoindexPlatformPath(new URL(page).pathname),
       serialize(item) {
         const pathname = normalizedPath(new URL(item.url).pathname);
         const lastmod = exactLastmodByPath.get(pathname)

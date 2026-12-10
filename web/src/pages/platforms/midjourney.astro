@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
   { q: "Midjourney 图片一定能被检测到吗？", a: "不一定。检测成功率取决于图片是否保留了原始元数据。直接从 Midjourney 下载的原图通常可以被检测，但经过微信、微博等社交平台转发后，元数据往往被剥离，检测会失败。" },
@@ -44,6 +45,7 @@ const jsonLd = [
   description="详解 Midjourney 图片的元数据特征：XMP CreatorTool、IPTC 数字来源类型。了解如何识别 Midjourney 生成的图片，以及检测的局限性。"
   canonical="https://www.aicheck365.com/platforms/midjourney/"
   jsonLd={jsonLd}
+  alternateLangs={indexableLangsForPlatform('midjourney')}
 >
   <main class="page content-page">
     <nav class="breadcrumb">

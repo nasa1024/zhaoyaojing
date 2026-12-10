@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
   { q: "Gemini 生成的图片可以检测出来吗？", a: "可以，但最好用从 Gemini 直接下载的原图。部分 Gemini / Google AI PNG 会带 C2PA Content Credentials，里面可能有 caBX/JUMBF、digitalSourceType、claim_generator_info 等字段。" },
@@ -44,6 +45,7 @@ const jsonLd = [
   description="查看 Gemini 原图和 Google AI 原始视频里的 C2PA Content Credentials、PNG caBX/JUMBF、MP4 元数据、digitalSourceType 等来源线索。"
   canonical="https://www.aicheck365.com/platforms/gemini/"
   jsonLd={jsonLd}
+  alternateLangs={indexableLangsForPlatform('gemini')}
 >
   <main class="page content-page">
     <nav class="breadcrumb">

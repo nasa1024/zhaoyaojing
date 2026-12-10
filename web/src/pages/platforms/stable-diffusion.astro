@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
   { q: "如何识别 Stable Diffusion 生成的图片？", a: "原生 Stable Diffusion（通过 AUTOMATIC1111 或 ComfyUI 等工具）生成的 PNG 图片通常在文件的 tEXt 块中包含完整的生成参数，包括提示词、负向提示词、步数等。AICheck365 可以检测这些特征。" },
@@ -44,6 +45,7 @@ const jsonLd = [
   description="解析 Stable Diffusion 图片中的 PNG 文本块元数据、提示词、模型参数，以及导出视频的容器元数据和抽样帧水印检测方法。"
   canonical="https://www.aicheck365.com/platforms/stable-diffusion/"
   jsonLd={jsonLd}
+  alternateLangs={indexableLangsForPlatform('stable-diffusion')}
 >
   <main class="page content-page">
     <nav class="breadcrumb">

@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
   { q: "Adobe Firefly 图片的 C2PA 签名和 DALL-E 的一样吗？", a: "C2PA 是通用标准，但签名密钥不同。DALL-E 的 C2PA Manifest 由 OpenAI 签名，Firefly 的由 Adobe 签名。两者都能被检测，但签发机构不同。" },
@@ -43,6 +44,7 @@ const jsonLd = [
   description="了解 Adobe Firefly 图片和视频文件中的 C2PA 数字签名、XMP 元数据与内容凭证线索。"
   canonical="https://www.aicheck365.com/platforms/firefly/"
   jsonLd={jsonLd}
+  alternateLangs={indexableLangsForPlatform('firefly')}
 >
   <main class="page content-page">
     <nav class="breadcrumb">

@@ -1,6 +1,11 @@
 ---
 import Base from '../layouts/Base.astro';
 import LegalTrustPages from './LegalTrustPages.astro';
+import {
+  indexableLangsForPlatform,
+  isNoindexPlatform,
+  isRedirectedPlatform,
+} from '../data/platform-indexing.js';
 
 interface Props {
   lang: string;
@@ -612,7 +617,8 @@ const platform = platforms.find((item) => item.slug === platformSlug);
 const platformSeoName = platform?.name.endsWith('AI') ? platform.name : `${platform?.name} AI`;
 const relatedPlatforms = ['dall-e', 'gemini', 'sora', 'kling']
   .map((slug) => platforms.find((item) => item.slug === slug))
-  .filter((item) => item && item.slug !== platformSlug);
+  .filter((item) => item && item.slug !== platformSlug && !isRedirectedPlatform(lang, item.slug));
+const visiblePlatforms = platforms.filter((item) => !isRedirectedPlatform(lang, item.slug));
 // §12: mandatory per-profile disclaimer (localized)
 const PLATFORM_DISCLAIMER = {
   'zh-CN': '重要：未发现该平台的来源信号，并不能排除文件由该平台生成。来源信息可能从未被写入，或已在导出、压缩、转码、截图等过程中被移除。',
@@ -6308,9 +6314,21 @@ const articles = Object.keys(pageTitles).map((slug) => ({
   desc: articleDescriptions[slug]?.[lang] ?? articleDescriptions[slug]?.en ?? defaultArticleLead[lang],
   tags: slug.includes('videos') ? ['AI video', 'MP4', 'C2PA'] : slug.includes('c2pa') ? ['C2PA', 'metadata'] : ['AI media', 'metadata'],
 }));
+const platformNoindex = platform ? isNoindexPlatform(lang, platform.slug) : false;
+const platformAlternates = platform && !platformNoindex
+  ? indexableLangsForPlatform(platform.slug)
+  : undefined;
 ---
 
-<Base title={titleWithSuffix(pageTitle)} description={pageDescription} canonical={canonical} jsonLd={jsonLd}>
+<Base
+  title={titleWithSuffix(pageTitle)}
+  description={pageDescription}
+  canonical={canonical}
+  jsonLd={jsonLd}
+  robots={platformNoindex ? 'noindex, follow' : undefined}
+  singleLang={platformNoindex}
+  alternateLangs={platformAlternates}
+>
   <main class="page content-page">
     {path !== 'blog' && path !== 'platforms' && (
       <nav class="breadcrumb">
@@ -6349,7 +6367,7 @@ const articles = Object.keys(pageTitles).map((slug) => ({
           <p class="lead-text">{c.platformsDesc}</p>
         </div>
         <div class="platform-grid">
-          {platforms.map((item) => (
+          {visiblePlatforms.map((item) => (
             <a href={localHref(`/platforms/${item.slug}/`)} class="platform-card card">
               <div class="platform-card-header">
                 <h2>{item.name}</h2>

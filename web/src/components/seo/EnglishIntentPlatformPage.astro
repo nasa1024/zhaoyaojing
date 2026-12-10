@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 interface Props {
   slug: 'comfyui' | 'stable-diffusion' | 'firefly';
@@ -274,7 +275,7 @@ const jsonLd = [
 ];
 ---
 
-<Base title={profile.title} description={profile.description} canonical={canonical} lang="en" jsonLd={jsonLd}>
+<Base title={profile.title} description={profile.description} canonical={canonical} lang="en" jsonLd={jsonLd} alternateLangs={indexableLangsForPlatform(slug)}>
   <main class="page content-page">
     <nav class="breadcrumb" aria-label="breadcrumb">
       <a href="/en/">Home</a>

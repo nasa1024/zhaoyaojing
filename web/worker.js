@@ -1,4 +1,5 @@
 import { resolveAffiliateDestination } from './affiliate-links.js';
+import { resolveMovedPath } from './src/data/platform-indexing.js';
 
 const CANONICAL_HOST = 'www.aicheck365.com';
 const APEX_HOST = 'aicheck365.com';
@@ -17,7 +18,8 @@ const AFFILIATE_GO_PATH = /^\/go\/([a-z0-9-]+)\/?$/i;
 // to the host that sends it (no includeSubDomains) so other subdomains are
 // unaffected.
 const HSTS = 'max-age=31536000';
-const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
+const STATIC_ASSET_CACHE = 'public, max-age=86400, stale-while-revalidate=604800';
+const PUBLIC_CACHEABLE_ASSET = /^\/(?:tokens\.css|style\.css|polish\.css|scripts\/[^/]+\.js)$/;
 const NOINDEX_NOFOLLOW = 'noindex, nofollow';
 const NO_STORE_PRIVATE = 'no-store, private';
 
@@ -39,6 +41,7 @@ export function canonicalRedirect(request) {
     ? (url.pathname.match(LOCALIZED_RESEARCH_PATH)
       ?? url.pathname.match(LOCALIZED_DATA_PATH)
       ?? url.pathname.match(SLASHED_DATA_PATH))?.[1]
+      ?? resolveMovedPath(url.pathname)
     : undefined;
 
   if (!needsCanonicalHost && !needsHttps && !movedPath) return null;
@@ -105,7 +108,7 @@ export default {
     const response = await env.ASSETS.fetch(request);
     const url = new URL(request.url);
     const isProductionHost = url.hostname === CANONICAL_HOST;
-    const isDataFile = url.pathname.startsWith('/data/');
+    const isDataFile = url.pathname.startsWith('/data/') || url.pathname.startsWith('/samples/');
     if (!isProductionHost && !isDataFile) return response;
 
     const tagged = new Response(response.body, response);
@@ -115,11 +118,13 @@ export default {
       // Astro fingerprints everything under /_astro/, so a changed file always
       // gets a new URL and the old one can be cached indefinitely.
       if (response.status === 200 && url.pathname.startsWith('/_astro/')) {
-        tagged.headers.set('Cache-Control', IMMUTABLE_CACHE);
+        tagged.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+      } else if (response.status === 200 && PUBLIC_CACHEABLE_ASSET.test(url.pathname)) {
+        tagged.headers.set('Cache-Control', STATIC_ASSET_CACHE);
       }
     }
-    // Raw data files are linked as citations from content pages, so Google
-    // crawls them and reports them as "Crawled - currently not indexed".
+    // Raw data and sample fixture files are linked from content pages, so
+    // Google crawls them and reports them as "Crawled - currently not indexed".
     // Mark them noindex; crawlers and AI agents can still fetch them.
     if (isDataFile) tagged.headers.set('X-Robots-Tag', 'noindex');
     return tagged;

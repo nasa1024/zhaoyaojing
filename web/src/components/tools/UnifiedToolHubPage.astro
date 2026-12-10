@@ -10,6 +10,25 @@ const prefix = lang === 'zh-CN' ? '' : `/${lang}`;
 const homeHref = prefix ? `${prefix}/` : '/';
 const toolsHref = `${prefix}/tools/`;
 const canonical = `${SITE_URL}${toolsHref}`;
+const extraEnTools = lang === 'en'
+  ? [
+      {
+        href: '/en/tools/ai-image-metadata-viewer/',
+        h1: 'AI Image Metadata Viewer: EXIF, XMP, PNG & C2PA',
+        lead: 'Inspect EXIF, XMP, IPTC, C2PA Content Credentials, ComfyUI workflow JSON, and A1111 PNG parameters together in one local browser view.',
+      },
+    ]
+  : [];
+const itemListEntries = [
+  ...TOOL_SLUGS.map((slug) => ({
+    name: locale.tools[slug].h1,
+    url: `${SITE_URL}${toolsHref}${slug}/`,
+  })),
+  ...extraEnTools.map((tool) => ({
+    name: tool.h1,
+    url: `${SITE_URL}${tool.href}`,
+  })),
+];
 const jsonLd = [
   {
     '@context': 'https://schema.org',
@@ -19,14 +38,21 @@ const jsonLd = [
     url: canonical,
     inLanguage: lang,
     dateModified: '2026-08-10',
-    mainEntity: TOOL_SLUGS.map((slug) => ({
-      '@type': 'SoftwareApplication',
-      name: locale.tools[slug].h1,
-      url: `${SITE_URL}${toolsHref}${slug}/`,
-      applicationCategory: 'UtilitiesApplication',
-      operatingSystem: 'Web browser',
-      isAccessibleForFree: true,
-    })),
+    mainEntity: {
+      '@type': 'ItemList',
+      itemListElement: itemListEntries.map((item, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        item: {
+          '@type': 'SoftwareApplication',
+          name: item.name,
+          url: item.url,
+          applicationCategory: 'UtilitiesApplication',
+          operatingSystem: 'Web browser',
+          isAccessibleForFree: true,
+        },
+      })),
+    },
   },
   {
     '@context': 'https://schema.org',
@@ -62,6 +88,13 @@ const jsonLd = [
           </a>
         );
       })}
+      {extraEnTools.map((tool) => (
+        <a href={tool.href} class="platform-card card tool-hub-card">
+          <div class="platform-card-header"><h2>{tool.h1}</h2></div>
+          <p>{tool.lead}</p>
+          <span class="card-link">{locale.nav.tools} →</span>
+        </a>
+      ))}
     </div>
 
     <section class="card content-section">

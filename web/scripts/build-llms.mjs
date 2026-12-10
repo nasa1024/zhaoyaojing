@@ -75,6 +75,7 @@ AICheck365（https://www.aicheck365.com/）是免费的浏览器本地 AI 图片
 | Verify C2PA Content Credentials (ChatGPT / GPT-4o / DALL-E, Firefly, Gemini, Sora) | ${SITE_URL}/en/tools/c2pa-validator/ | Cryptographic signature state, claim_generator, digitalSourceType, ingredient chain |
 | Extract raw C2PA / JUMBF JSON manifest | ${SITE_URL}/en/tools/c2pa-viewer/ | Full decoded C2PA manifest JSON with copy/export |
 | Extract ComfyUI workflow JSON or Stable Diffusion / A1111 PNG Info | ${SITE_URL}/en/tools/png-parameter-extractor/ | PNG tEXt/iTXt/zTXt chunks, prompt, negative prompt, seed, sampler, CFG, model |
+| Inspect EXIF, XMP, C2PA, and PNG prompts in one AI image metadata viewer | ${SITE_URL}/en/tools/ai-image-metadata-viewer/ | Combined EXIF, XMP, IPTC, C2PA Content Credentials & PNG parameter inspection |
 | Inspect EXIF, XMP, and IPTC AI metadata in images | ${SITE_URL}/en/tools/exif-xmp-reader/ | EXIF/XMP/IPTC tags, Credit, CreatorTool, DigitalSourceType |
 | Check if an MP4/MOV video is AI-generated (Sora, Kling, Runway, Veo) | ${SITE_URL}/en/ai-video-detector/ | MP4/MOV container atoms, udta/ilst AIGC tags, H.264/H.265 SEI markers, C2PA |
 | Comprobar si un video es IA (detector de videos IA gratis, en español) | ${SITE_URL}/es/detector-de-videos-ia/ | Same local MP4/MOV, C2PA, SEI and frame-watermark check with a Spanish interface |
@@ -255,7 +256,7 @@ export function renderLlmsTxt(pages) {
     .map((lang) => pages.find((page) => page.lang === lang && page.pathname === `/${lang}/`))
     .filter(Boolean);
   const regionalSpecialists = pages.filter((page) =>
-    ['/ja/ai-illust-checker/', '/ko/ai-image-checker/', '/zh-TW/ai-image-checker/', '/es/detector-de-videos-ia/'].includes(page.pathname),
+    ['/ja/ai-image-checker/', '/ja/ai-illust-checker/', '/ko/ai-image-checker/', '/zh-TW/ai-image-checker/', '/es/detector-de-videos-ia/'].includes(page.pathname),
   );
   if (localizedHomes.length || regionalSpecialists.length) {
     lines.push('', '## Optional', '');

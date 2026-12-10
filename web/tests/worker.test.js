@@ -352,3 +352,37 @@ test('canonicalRedirect runs before affiliateRedirect on apex and HTTP /go/ requ
   assert.equal(response.headers.get('location'), 'https://www.aicheck365.com/go/adobe-firefly?locale=de');
   assert.equal(response.headers.get('strict-transport-security'), 'max-age=31536000');
 });
+
+test('redirects consolidated platform shell pages and legacy /en/ai-image-detector/ in one hop', () => {
+  const cases = [
+    ['https://www.aicheck365.com/en/ai-image-detector/', 'https://www.aicheck365.com/en/'],
+    ['http://aicheck365.com/en/ai-image-detector', 'https://www.aicheck365.com/en/'],
+    ['https://www.aicheck365.com/ja/platforms/imagen/', 'https://www.aicheck365.com/ja/platforms/gemini/'],
+    ['https://www.aicheck365.com/ko/platforms/leonardo', 'https://www.aicheck365.com/ko/platforms/'],
+    ['https://www.aicheck365.com/es/platforms/ideogram/', 'https://www.aicheck365.com/es/platforms/'],
+    ['https://www.aicheck365.com/zh-TW/platforms/imagen/', null],
+  ];
+
+  for (const [input, expected] of cases) {
+    const response = canonicalRedirect(new Request(input));
+    if (expected === null) {
+      assert.equal(response, null, input);
+    } else {
+      assert.equal(response.status, 301, input);
+      assert.equal(response.headers.get('location'), expected, input);
+    }
+  }
+});
+
+test('marks /samples/ assets noindex and adds Cache-Control on public CSS/JS', async () => {
+  const env = { ASSETS: { fetch: async () => new Response('ok', { status: 200 }) } };
+
+  const sample = await worker.fetch(new Request('https://www.aicheck365.com/samples/plain-photo.jpg'), env);
+  assert.equal(sample.headers.get('x-robots-tag'), 'noindex');
+
+  for (const assetPath of ['/tokens.css', '/style.css', '/polish.css', '/scripts/i18n.js']) {
+    const asset = await worker.fetch(new Request(`https://www.aicheck365.com${assetPath}`), env);
+    assert.equal(asset.headers.get('cache-control'), 'public, max-age=86400, stale-while-revalidate=604800', assetPath);
+    assert.equal(asset.headers.get('x-robots-tag'), null, assetPath);
+  }
+});

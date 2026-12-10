@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
   { q: "Leonardo AI 生成的图片有可检测的元数据吗？", a: "Leonardo AI 生成的图片通常在 XMP 的 CreatorTool 字段或 EXIF Software 字段包含 'Leonardo' 相关字样。部分版本还会写入 IPTC DigitalSourceType 字段。" },
@@ -44,6 +45,7 @@ const jsonLd = [
   description="详解 Leonardo AI 图片的 XMP、EXIF 来源信号，以及原始视频文件中的容器元数据、文件名和抽样帧水印检测方式。"
   canonical="https://www.aicheck365.com/platforms/leonardo/"
   jsonLd={jsonLd}
+  alternateLangs={indexableLangsForPlatform('leonardo')}
 >
   <main class="page content-page">
     <nav class="breadcrumb">

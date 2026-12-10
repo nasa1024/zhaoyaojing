@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
   { q: "Ideogram 生成的图片能被检测到吗？", a: "Ideogram 生成的图片通常在 XMP 或 EXIF 元数据中包含来源信号。具体字段因版本和下载方式而异，直接从 Ideogram 网站下载的原始文件检测率较高。" },
@@ -44,6 +45,7 @@ const jsonLd = [
   description="了解如何通过 XMP、EXIF、文件名识别 Ideogram 图片，并用同一工具检查原始视频文件的容器元数据和抽样帧水印。"
   canonical="https://www.aicheck365.com/platforms/ideogram/"
   jsonLd={jsonLd}
+  alternateLangs={indexableLangsForPlatform('ideogram')}
 >
   <main class="page content-page">
     <nav class="breadcrumb">

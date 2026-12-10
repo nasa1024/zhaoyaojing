@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
   { q: "Runway 生成的视频可以直接检测吗？", a: "可以。AICheck365 浏览器版支持上传 MP4/MOV/M4V 等视频文件，会先检查 C2PA-lite 文本、MP4/MOV 容器元数据、文件名线索；没有命中时再在本地抽样视频帧做水印分析。" },
@@ -43,6 +44,7 @@ const jsonLd = [
   description="上传 Runway 原始视频或帧图，在浏览器本地检查 MP4/MOV 容器元数据、文件名和视频帧水印线索，不上传文件。"
   canonical="https://www.aicheck365.com/platforms/runway/"
   jsonLd={jsonLd}
+  alternateLangs={indexableLangsForPlatform('runway')}
 >
   <main class="page content-page">
     <nav class="breadcrumb">

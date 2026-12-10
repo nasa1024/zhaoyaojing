@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
   { q: "已有的 Sora 原始视频现在可以直接检测吗？", a: "可以。虽然 Sora Web 和 App 已停止服务，但你已经导出的 MP4/MOV/M4V 文件仍可在本地检查。AICheck365 会先检查 C2PA、MP4 容器元数据和文件名线索；没有命中时再抽样视频帧做水印分析。" },
@@ -48,6 +49,7 @@ const jsonLd = [
   description="上传 Sora 原始视频或帧图，在浏览器本地检查 C2PA、MP4/MOV 元数据、文件名和视频帧水印线索，不上传文件。"
   canonical="https://www.aicheck365.com/platforms/sora/"
   jsonLd={jsonLd}
+  alternateLangs={indexableLangsForPlatform('sora')}
 >
   <main class="page content-page">
     <nav class="breadcrumb">
