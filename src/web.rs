@@ -10,7 +10,8 @@ use wasm_bindgen::prelude::*;
 use crate::{
     known_tools,
     mp4_metadata_core::{self, CoreConfidence, Mp4HitKind, Mp4MetadataHit},
-    web_c2pa, web_watermark,
+    watermark_core::{self, InvisibleWatermarkHit, VisibleWatermarkHit, WatermarkConfidence},
+    web_c2pa,
 };
 
 const IMAGE_PLATFORMS: &[&str] = &[
@@ -324,16 +325,13 @@ pub fn analyze_video_frame_rgba(
     timestamp_seconds: f64,
 ) -> Result<JsValue, JsValue> {
     let mut signals = Vec::new();
-    signals.extend(
-        web_watermark::detect_invisible_rgba(rgba, width, height, Some(timestamp_seconds))
-            .into_iter()
-            .map(browser_signal_from_watermark),
-    );
-    signals.extend(
-        web_watermark::detect_visible_rgba(rgba, width, height)
-            .into_iter()
-            .map(browser_signal_from_watermark),
-    );
+    signals.extend(detect_invisible_watermark_rgba(
+        rgba,
+        width,
+        height,
+        Some(timestamp_seconds),
+    ));
+    signals.extend(detect_visible_watermark_rgba(rgba, width, height));
 
     dedupe_signals(&mut signals);
     signals.sort_by(|a, b| confidence_rank(&b.confidence).cmp(&confidence_rank(&a.confidence)));
@@ -1083,18 +1081,164 @@ fn browser_signal_from_mp4_hit(hit: Mp4MetadataHit) -> BrowserSignal {
     }
 }
 
-fn browser_signal_from_watermark(signal: web_watermark::WebWatermarkSignal) -> BrowserSignal {
-    BrowserSignal {
-        source: signal.source.to_string(),
-        confidence: signal.confidence.to_string(),
-        description: signal.description,
-        tool: None,
-        details: signal
-            .details
-            .into_iter()
-            .map(|(key, value)| Detail { key, value })
-            .collect(),
+fn watermark_confidence_str(confidence: WatermarkConfidence) -> &'static str {
+    match confidence {
+        WatermarkConfidence::Medium => "medium",
+        WatermarkConfidence::Low => "low",
     }
+}
+
+fn detect_invisible_watermark_rgba(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    timestamp_seconds: Option<f64>,
+) -> Vec<BrowserSignal> {
+    let required_bytes = match (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|n| n.checked_mul(4))
+    {
+        Some(n) => n,
+        None => return Vec::new(),
+    };
+    if rgba.len() < required_bytes {
+        return Vec::new();
+    }
+
+    let scaled;
+    let (pixels, w, h) = if width > watermark_core::INVISIBLE_MAX_DIM
+        || height > watermark_core::INVISIBLE_MAX_DIM
+    {
+        let (buf, sw, sh) =
+            downscale_nearest_rgba(rgba, width, height, watermark_core::INVISIBLE_MAX_DIM);
+        scaled = buf;
+        (scaled.as_slice(), sw, sh)
+    } else {
+        (rgba, width, height)
+    };
+
+    watermark_core::detect_invisible_rgba(pixels, w, h)
+        .into_iter()
+        .map(|hit| browser_signal_from_invisible_watermark(hit, timestamp_seconds))
+        .collect()
+}
+
+fn detect_visible_watermark_rgba(rgba: &[u8], width: u32, height: u32) -> Vec<BrowserSignal> {
+    let required_bytes = match (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|n| n.checked_mul(4))
+    {
+        Some(n) => n,
+        None => return Vec::new(),
+    };
+    if rgba.len() < required_bytes
+        || width < watermark_core::VISIBLE_MIN_DIM
+        || height < watermark_core::VISIBLE_MIN_DIM
+    {
+        return Vec::new();
+    }
+
+    let gray = rgba_to_gray(rgba, width as usize, height as usize);
+    watermark_core::detect_visible_gray(&gray, width, height)
+        .into_iter()
+        .map(browser_signal_from_visible_watermark)
+        .collect()
+}
+
+fn browser_signal_from_invisible_watermark(
+    hit: InvisibleWatermarkHit,
+    timestamp_seconds: Option<f64>,
+) -> BrowserSignal {
+    let mut details: Vec<Detail> = hit
+        .details
+        .into_iter()
+        .map(|(key, value)| Detail { key, value })
+        .collect();
+    if let Some(ts) = timestamp_seconds {
+        details.push(Detail {
+            key: "frame_timestamp".to_string(),
+            value: format!("{:.1}s", ts),
+        });
+    }
+    let description = if let Some(ts) = timestamp_seconds {
+        format!("视频帧 {:.1}s 命中隐形水印信号。", ts)
+    } else {
+        "发现疑似隐形水印信号。".to_string()
+    };
+
+    BrowserSignal {
+        source: "WATERMARK".to_string(),
+        confidence: watermark_confidence_str(hit.confidence).to_string(),
+        description,
+        tool: None,
+        details,
+    }
+}
+
+fn browser_signal_from_visible_watermark(hit: VisibleWatermarkHit) -> BrowserSignal {
+    BrowserSignal {
+        source: "WATERMARK".to_string(),
+        confidence: watermark_confidence_str(hit.confidence).to_string(),
+        description: format!("视频帧角落发现疑似可见 AI 水印：{}。", hit.corner.name()),
+        tool: None,
+        details: vec![
+            Detail {
+                key: "corner".to_string(),
+                value: hit.corner.name().to_string(),
+            },
+            Detail {
+                key: "region_mean_luminance".to_string(),
+                value: format!("{:.1}", hit.region_mean_luminance),
+            },
+            Detail {
+                key: "bright_pixel_ratio".to_string(),
+                value: format!("{:.3}", hit.bright_pixel_ratio),
+            },
+            Detail {
+                key: "text_row_fraction".to_string(),
+                value: format!("{:.3}", hit.text_row_fraction),
+            },
+            Detail {
+                key: "indicator_count".to_string(),
+                value: hit.indicator_count.to_string(),
+            },
+            Detail {
+                key: "indicators".to_string(),
+                value: hit.indicators.join("; "),
+            },
+        ],
+    }
+}
+
+fn downscale_nearest_rgba(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    max_dim: u32,
+) -> (Vec<u8>, u32, u32) {
+    let scale = (max_dim as f64 / width.max(height) as f64).min(1.0);
+    let sw = ((width as f64 * scale).round() as u32).max(1);
+    let sh = ((height as f64 * scale).round() as u32).max(1);
+    let mut out = vec![0u8; sw as usize * sh as usize * 4];
+    for y in 0..sh {
+        for x in 0..sw {
+            let src_x = ((x as f64 / scale).floor() as u32).min(width - 1);
+            let src_y = ((y as f64 / scale).floor() as u32).min(height - 1);
+            let src = ((src_y * width + src_x) * 4) as usize;
+            let dst = ((y * sw + x) * 4) as usize;
+            out[dst..dst + 4].copy_from_slice(&rgba[src..src + 4]);
+        }
+    }
+    (out, sw, sh)
+}
+
+fn rgba_to_gray(rgba: &[u8], w: usize, h: usize) -> Vec<u8> {
+    rgba.chunks_exact(4)
+        .take(w * h)
+        .map(|px| {
+            (0.299 * px[0] as f64 + 0.587 * px[1] as f64 + 0.114 * px[2] as f64).round() as u8
+        })
+        .collect()
 }
 
 fn detect_xmp(bytes: &[u8]) -> Vec<BrowserSignal> {
