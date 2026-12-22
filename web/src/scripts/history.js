@@ -34,11 +34,11 @@ export function renderHistory({ historyListEl, emptyStateEl, reportEl, t, render
     return;
   }
   historyListEl.innerHTML = items.map((item, idx) => `
-    <div class="history-item" data-idx="${idx}" role="button" tabindex="0">
+    <button type="button" class="history-item" data-idx="${idx}">
       <span class="badge ${escapeHtml(item.confidence)}">${escapeHtml(labelForConfidence(item.confidence))}</span>
       <span class="history-name">${escapeHtml(item.name)}</span>
       <span class="history-time">${timeAgo(item.ts)}</span>
-    </div>
+    </button>
   `).join('');
 
   historyListEl.querySelectorAll('.history-item').forEach((el) => {

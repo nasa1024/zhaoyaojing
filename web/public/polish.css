@@ -27,7 +27,17 @@
   --pop-ink: #151515;
 }
 
-html { overflow-x: clip; scroll-padding-top: 84px; }
+html {
+  overflow-x: clip;
+  scroll-padding-top: 84px;
+  scroll-padding-bottom: var(--consent-scroll-padding-bottom, 0px);
+}
+html.has-consent-banner {
+  scroll-padding-bottom: var(--consent-scroll-padding-bottom, 160px);
+}
+html.has-consent-banner body {
+  padding-bottom: var(--consent-scroll-padding-bottom, 160px);
+}
 ::selection { background: var(--fp-verified); color: #0f1a02; }
 
 /* ── paper: solid base + faint graph grid that fades down the page ── */
@@ -134,7 +144,26 @@ body::before {
 :root:not([data-theme="light"]) .lang-select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23f4f0e8'/%3E%3C/svg%3E");
 }
-.lang-select:hover, .lang-select:focus { border-color: var(--pop-ink); background-color: rgb(var(--overlay-rgb) / 0.05); }
+.lang-select:hover, .lang-select:focus-visible { border-color: var(--pop-ink); background-color: rgb(var(--overlay-rgb) / 0.05); }
+.lang-menu {
+  background: var(--surface);
+  border: 1.5px solid var(--pop-ink);
+  box-shadow: 4px 4px 0 var(--pop-ink);
+}
+.lang-option:hover, .lang-option:focus-visible {
+  background: rgb(var(--accent-rgb) / 0.18);
+  color: var(--text-strong);
+}
+.lang-option[aria-current="true"] {
+  background: var(--fp-verified);
+  color: #0f1a02;
+}
+.skip-link {
+  background: var(--fp-verified);
+  color: #0f1a02;
+  border: 2px solid var(--pop-ink);
+  box-shadow: 4px 4px 0 var(--pop-ink);
+}
 .hamburger { border-color: var(--border-strong); }
 .hamburger span { background: var(--text-strong); }
 .theme-btn:hover { background: rgb(var(--overlay-rgb) / 0.08); }

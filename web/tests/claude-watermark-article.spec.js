@@ -122,7 +122,8 @@ test('Blog is a visible top-level header item on detector and tool layouts', asy
 
 test('unsupported language selection leaves the bilingual article path safely', async ({ page }) => {
   await page.goto(`/en/blog/${SLUG}/`);
-  await page.locator('#lang-switch').selectOption('ja');
+  await page.locator('#lang-switch').click();
+  await page.locator('#lang-menu a[lang="ja"]').click();
   await page.waitForURL('/ja/');
   await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
 });

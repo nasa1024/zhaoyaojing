@@ -1,0 +1,115 @@
+---
+export interface NavItem {
+  href: string;
+  label: string;
+  i18n?: string;
+  noLocalize?: boolean;
+}
+
+export interface LangOption {
+  code: string;
+  label: string;
+  href: string;
+}
+
+interface Props {
+  homeHref: string;
+  currentLang: string;
+  navItems: NavItem[];
+  mobileItems: NavItem[];
+  langOptions: LangOption[];
+}
+
+const {
+  homeHref,
+  currentLang,
+  navItems,
+  mobileItems,
+  langOptions,
+} = Astro.props;
+
+const SKIP_LABELS: Record<string, string> = {
+  'zh-CN': '跳到主要内容',
+  'zh-TW': '跳至主要內容',
+  en: 'Skip to main content',
+  ja: 'メインコンテンツへスキップ',
+  ko: '본문으로 건너뛰기',
+  de: 'Zum Hauptinhalt springen',
+  fr: 'Aller au contenu principal',
+  es: 'Saltar al contenido principal',
+  'pt-BR': 'Ir para o conteúdo principal',
+};
+
+const skipLabel = SKIP_LABELS[currentLang] ?? SKIP_LABELS.en;
+const activeLangOption = langOptions.find((opt) => opt.code === currentLang) ?? langOptions[0];
+---
+
+<a href="#main-content" class="skip-link">{skipLabel}</a>
+<header class="site-header">
+  <a href={homeHref} class="site-logo">AICheck365</a>
+  <nav class="site-nav" id="site-nav">
+    {navItems.map((item) => (
+      <a
+        href={item.href}
+        class="nav-link"
+        data-i18n={item.i18n}
+        data-no-localize={item.noLocalize ? true : undefined}
+      >
+        {item.label}
+      </a>
+    ))}
+  </nav>
+  <div class="lang-switcher" data-lang-switcher>
+    <button
+      type="button"
+      id="lang-switch"
+      class="lang-select lang-switch-btn"
+      aria-label="Select language"
+      aria-expanded="false"
+      aria-controls="lang-menu"
+      data-current-lang={currentLang}
+    >
+      <span class="lang-switch-label">{activeLangOption?.label ?? currentLang}</span>
+    </button>
+    <ul id="lang-menu" class="lang-menu" hidden>
+      {langOptions.map((opt) => (
+        <li>
+          <a
+            href={opt.href}
+            class="lang-option"
+            lang={opt.code}
+            hreflang={opt.code}
+            data-no-localize
+            aria-current={opt.code === currentLang ? 'true' : undefined}
+          >
+            {opt.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+  <button type="button" id="theme-toggle" class="theme-btn" aria-label="Toggle theme" title="Toggle light/dark theme">
+    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4.5" />
+      <path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8" />
+    </svg>
+    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />
+    </svg>
+  </button>
+  <button type="button" class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
+    <span></span><span></span><span></span>
+  </button>
+</header>
+<div class="mobile-menu" id="mobile-menu" aria-hidden="true">
+  {mobileItems.map((item) => (
+    <a
+      href={item.href}
+      class="mobile-link"
+      data-i18n={item.i18n}
+      data-no-localize={item.noLocalize ? true : undefined}
+    >
+      {item.label}
+    </a>
+  ))}
+</div>
