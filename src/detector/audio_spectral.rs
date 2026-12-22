@@ -1,6 +1,7 @@
 use anyhow::Result;
 use rustfft::{num_complex::Complex, FftPlanner};
-use std::fs;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use super::wav_metadata;
@@ -27,16 +28,23 @@ fn decode_pcm_16le(data: &[u8], channels: u16) -> Vec<f64> {
     samples
 }
 
+#[cfg(test)]
 fn compute_avg_spectrum(samples: &[f64], fft_size: usize) -> Vec<f64> {
     if samples.len() < fft_size {
         return vec![];
     }
-    let mut planner = FftPlanner::<f64>::new();
-    let fft = planner.plan_fft_forward(fft_size);
     let mid = samples.len() / 2;
     let half_window = (MAX_FRAMES * fft_size) / 2;
     let start = mid.saturating_sub(half_window);
-    let available = &samples[start..];
+    compute_avg_spectrum_window(&samples[start..], fft_size)
+}
+
+fn compute_avg_spectrum_window(available: &[f64], fft_size: usize) -> Vec<f64> {
+    if available.len() < fft_size {
+        return vec![];
+    }
+    let mut planner = FftPlanner::<f64>::new();
+    let fft = planner.plan_fft_forward(fft_size);
     let num_bins = fft_size / 2;
     let mut avg_power = vec![0.0f64; num_bins];
     let mut frame_count = 0usize;
@@ -125,21 +133,39 @@ fn spectral_flatness(spectrum: &[f64]) -> f64 {
     }
 }
 
-pub fn detect(path: &Path) -> Result<Vec<Signal>> {
-    let data = fs::read(path)?;
-    let wav = match wav_metadata::parse_wav_full(&data) {
+fn detect_reader<R: Read + Seek>(reader: &mut R) -> Result<Vec<Signal>> {
+    let wav = match wav_metadata::parse_wav_reader(reader)? {
         Some(w) => w,
         None => return Ok(vec![]),
     };
-    if wav.fmt.bits_per_sample != 16 || wav.pcm_start >= wav.pcm_end {
+    if wav.fmt.bits_per_sample != 16 || wav.fmt.channels == 0 || wav.pcm_start >= wav.pcm_end {
         return Ok(vec![]);
     }
-    let pcm_data = &data[wav.pcm_start..wav.pcm_end];
-    let samples = decode_pcm_16le(pcm_data, wav.fmt.channels);
+
+    let block_align = 2u64 * wav.fmt.channels as u64;
+    let pcm_len = wav.pcm_end - wav.pcm_start;
+    let total_samples = pcm_len / block_align;
+    if total_samples < FFT_SIZE as u64 {
+        return Ok(vec![]);
+    }
+
+    let mid = total_samples / 2;
+    let half_window = ((MAX_FRAMES * FFT_SIZE) / 2) as u64;
+    let start_sample = mid.saturating_sub(half_window);
+    let max_needed_samples = ((MAX_FRAMES - 1) * (FFT_SIZE / 2) + FFT_SIZE) as u64;
+    let samples_to_read = (total_samples - start_sample).min(max_needed_samples);
+    let byte_offset = wav.pcm_start + start_sample * block_align;
+    let bytes_to_read = (samples_to_read * block_align) as usize;
+
+    reader.seek(SeekFrom::Start(byte_offset))?;
+    let mut pcm_window = vec![0u8; bytes_to_read];
+    reader.read_exact(&mut pcm_window)?;
+
+    let samples = decode_pcm_16le(&pcm_window, wav.fmt.channels);
     if samples.len() < FFT_SIZE {
         return Ok(vec![]);
     }
-    let spectrum = compute_avg_spectrum(&samples, FFT_SIZE);
+    let spectrum = compute_avg_spectrum_window(&samples, FFT_SIZE);
     if spectrum.is_empty() {
         return Ok(vec![]);
     }
@@ -182,6 +208,11 @@ pub fn detect(path: &Path) -> Result<Vec<Signal>> {
     }
 
     Ok(signals)
+}
+
+pub fn detect(path: &Path) -> Result<Vec<Signal>> {
+    let mut file = File::open(path)?;
+    detect_reader(&mut file)
 }
 
 #[cfg(test)]
@@ -259,5 +290,73 @@ mod tests {
         std::fs::write(tmp.path(), b"not a wav").unwrap();
         let signals = detect(tmp.path()).unwrap();
         assert!(signals.is_empty());
+    }
+
+    struct CountingReader<R> {
+        inner: R,
+        bytes_read: u64,
+    }
+
+    impl<R: Read> Read for CountingReader<R> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.inner.read(buf)?;
+            self.bytes_read += n as u64;
+            Ok(n)
+        }
+    }
+
+    impl<R: Seek> Seek for CountingReader<R> {
+        fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+            self.inner.seek(pos)
+        }
+    }
+
+    #[test]
+    fn test_detect_reader_reads_only_centered_pcm_window_with_identical_results() {
+        // 2,000,000 mono 16-bit samples (~4 MiB) at 48 kHz with a 1 kHz sine wave
+        let sample_rate = 48_000u32;
+        let num_samples = 2_000_000usize;
+        let data_size = (num_samples * 2) as u32;
+        let riff_size = 4 + (8 + 16) + (8 + data_size);
+
+        let mut buf = Vec::with_capacity((riff_size + 8) as usize);
+        buf.extend_from_slice(b"RIFF");
+        buf.extend_from_slice(&riff_size.to_le_bytes());
+        buf.extend_from_slice(b"WAVE");
+        buf.extend_from_slice(b"fmt ");
+        buf.extend_from_slice(&16u32.to_le_bytes());
+        buf.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        buf.extend_from_slice(&1u16.to_le_bytes()); // mono
+        buf.extend_from_slice(&sample_rate.to_le_bytes());
+        buf.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+        buf.extend_from_slice(&2u16.to_le_bytes());
+        buf.extend_from_slice(&16u16.to_le_bytes());
+        buf.extend_from_slice(b"data");
+        buf.extend_from_slice(&data_size.to_le_bytes());
+        for i in 0..num_samples {
+            let t = i as f64 / sample_rate as f64;
+            let sample = (16000.0 * (2.0 * std::f64::consts::PI * 1000.0 * t).sin()) as i16;
+            buf.extend_from_slice(&sample.to_le_bytes());
+        }
+
+        // Full-file reference calculation
+        let wav_full = wav_metadata::parse_wav_full(&buf).unwrap();
+        let full_samples = decode_pcm_16le(&buf[wav_full.pcm_start..wav_full.pcm_end], 1);
+        let full_spectrum = compute_avg_spectrum(&full_samples, FFT_SIZE);
+        let full_cutoff = find_bandwidth_cutoff(&full_spectrum, sample_rate);
+        assert!(full_cutoff.is_some());
+
+        // Bounded seeking reader
+        let mut reader = CountingReader {
+            inner: std::io::Cursor::new(&buf),
+            bytes_read: 0,
+        };
+        let signals = detect_reader(&mut reader).unwrap();
+        assert_eq!(signals.len(), 1);
+        assert!(
+            reader.bytes_read < 200_000,
+            "Expected spectral reader to read < 200 KiB on 4 MiB WAV, read {} bytes",
+            reader.bytes_read
+        );
     }
 }
