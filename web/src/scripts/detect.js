@@ -1,4 +1,4 @@
-import { FFmpeg } from '@ffmpeg/ffmpeg';
+import { ensureWasm, getFfmpeg, EngineLoadError } from './engine-loader.js';
 import { saveHistory, loadHistoryRaw, renderHistory } from './history.js';
 import { escapeHtml, labelForConfidence } from './format.js';
 
@@ -9,12 +9,6 @@ const { renderResult, setTranslator } = await import(/* @vite-ignore */ renderMo
 setTranslator(t);
 const stateModuleUrl = '/scripts/state.js';
 const { deriveEvidenceState } = await import(/* @vite-ignore */ stateModuleUrl);
-const wasmModuleUrl = '/pkg/aicheck.js';
-const ffmpegCoreBaseUrl = 'https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd';
-const ffmpegCoreFiles = {
-  coreURL: `${ffmpegCoreBaseUrl}/ffmpeg-core.js`,
-  wasmURL: `${ffmpegCoreBaseUrl}/ffmpeg-core.wasm`,
-};
 
 export function initDetector() {
   // ─── DOM refs ────────────────────────────────────────────────────
@@ -28,27 +22,11 @@ export function initDetector() {
   const historyListEl  = document.querySelector('#history-list');
   const expertModeEl   = document.getElementById('expert-mode');
 
-  let wasmApi       = null;
-  let wasmReadyPromise = null;
-  let selectedFiles = [];
-  let isAnalyzing   = false;
-  let ffmpegLoader  = null;
-  let ffmpegCoreAssetUrls = null;
+  let wasmApi          = null;
+  let selectedFiles    = [];
+  let isAnalyzing      = false;
   let lastSingleReport = null;
-
-  // ─── Lazy wasm loader ────────────────────────────────────────────
-  async function ensureWasm() {
-    if (!wasmReadyPromise) {
-      wasmReadyPromise = (async () => {
-        const pkg = await import(/* @vite-ignore */ wasmModuleUrl);
-        if (typeof pkg.default === 'function') await pkg.default();
-        pkg.initPanicHook?.();
-        wasmApi = pkg;
-        return pkg;
-      })();
-    }
-    return wasmReadyPromise;
-  }
+  let lastStatusSpec   = null;
 
   // ─── Init ────────────────────────────────────────────────────────
   // Theme, language switch, and hamburger menu are owned by /scripts/lang-init.js
@@ -67,6 +45,10 @@ export function initDetector() {
   document.addEventListener('langchange', () => {
     syncAnalyzeButton();
     if (selectedFiles.length) renderSelectedFiles(selectedFiles);
+    if (lastStatusSpec?.messageKey) {
+      const retryLabel = lastStatusSpec.retryKey ? t(lastStatusSpec.retryKey) : lastStatusSpec.retryLabel;
+      setStatus(t(lastStatusSpec.messageKey), { ...lastStatusSpec, retryLabel });
+    }
     if (!reportEl.classList.contains('hidden') && reportEl._lastReports) {
       renderReports(reportEl._lastReports);
     } else if (lastSingleReport && !reportEl.classList.contains('hidden')) {
@@ -115,7 +97,8 @@ export function initDetector() {
   });
 
   // ─── Analyze ─────────────────────────────────────────────────────
-  analyzeBtn.addEventListener('click', async () => {
+  async function runAnalysis() {
+    if (isAnalyzing) return;
     if (!selectedFiles.length) { setStatus(t('status.no_file'), true); return; }
 
     try {
@@ -133,7 +116,7 @@ export function initDetector() {
         }
       }
       setStatus(t('status.loading_engine') || '正在加载检测引擎…');
-      await ensureWasm();
+      wasmApi = await ensureWasm();
       setStatus(t('status.analyzing'));
       ga('analysis_started', { file_count: selectedFiles.length });
 
@@ -142,8 +125,13 @@ export function initDetector() {
         const file = selectedFiles[i];
         setStatus(`${t('status.analyzing')} (${i + 1}/${selectedFiles.length})`);
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const report = await analyzeFile(file, bytes);
-        results.push({ file, report });
+        const outcome = await analyzeFile(file, bytes);
+        results.push({
+          file,
+          report: outcome.report,
+          baseReport: outcome.baseReport,
+          frameAnalysisFailed: outcome.frameAnalysisFailed,
+        });
       }
 
       // Derive evidence state from the first result for the completion event
@@ -161,18 +149,91 @@ export function initDetector() {
       renderReports(results);
       saveHistory(results);
       renderHistory({ historyListEl, emptyStateEl, reportEl, t, renderSingleReport });
-      setStatus(t('status.done'));
+
+      if (results.some((entry) => entry.frameAnalysisFailed)) {
+        setStatus(t('video.frame_failed_detail'), {
+          isError: true,
+          messageKey: 'video.frame_failed_detail',
+          retryKey: 'video.retry_frames',
+          retryLabel: t('video.retry_frames'),
+          onRetry: () => retryVideoFrames(results),
+        });
+      } else {
+        setStatus(t('status.done'));
+      }
     } catch (error) {
       console.error(error);
       if (reportEl.classList.contains('hidden')) emptyStateEl.classList.remove('hidden');
-      setStatus(error?.message || String(error), true);
-      ga('analysis_failed', { error_type: error?.constructor?.name || 'UnknownError' });
+      const isEngineError = error instanceof EngineLoadError || error?.name === 'EngineLoadError';
+      const messageKey = isEngineError ? 'status.engine_load_failed' : 'status.analysis_failed';
+      setStatus(t(messageKey), {
+        isError: true,
+        messageKey,
+        retryKey: 'status.retry',
+        retryLabel: t('status.retry'),
+        onRetry: runAnalysis,
+      });
+      ga('analysis_failed', { error_type: error?.code || error?.constructor?.name || 'UnknownError' });
     } finally {
       isAnalyzing = false;
       document.getElementById('report-skeleton')?.classList.add('hidden');
       syncAnalyzeButton();
     }
-  });
+  }
+
+  async function retryVideoFrames(results) {
+    if (isAnalyzing) return;
+    try {
+      isAnalyzing = true;
+      syncAnalyzeButton();
+      setStatus(t('status.analyzing'));
+      wasmApi = await ensureWasm();
+
+      for (const entry of results) {
+        if (!entry.frameAnalysisFailed) continue;
+        try {
+          const bytes = new Uint8Array(await entry.file.arrayBuffer());
+          const frameReports = await analyzeVideoFrames(entry.file, bytes);
+          entry.report = mergeFrameReports(entry.baseReport, frameReports);
+          entry.frameAnalysisFailed = false;
+        } catch (error) {
+          console.warn('Video frame analysis retry failed', error);
+          entry.report = withLimitation(entry.baseReport, t('video.frame_failed_detail'));
+          entry.frameAnalysisFailed = true;
+        }
+      }
+
+      renderReports(results);
+      saveHistory(results);
+      renderHistory({ historyListEl, emptyStateEl, reportEl, t, renderSingleReport });
+
+      if (results.some((entry) => entry.frameAnalysisFailed)) {
+        setStatus(t('video.frame_failed_detail'), {
+          isError: true,
+          messageKey: 'video.frame_failed_detail',
+          retryKey: 'video.retry_frames',
+          retryLabel: t('video.retry_frames'),
+          onRetry: () => retryVideoFrames(results),
+        });
+      } else {
+        setStatus(t('status.done'));
+      }
+    } catch (error) {
+      console.error(error);
+      setStatus(t('video.frame_failed_detail'), {
+        isError: true,
+        messageKey: 'video.frame_failed_detail',
+        retryKey: 'video.retry_frames',
+        retryLabel: t('video.retry_frames'),
+        onRetry: () => retryVideoFrames(results),
+      });
+    } finally {
+      isAnalyzing = false;
+      syncAnalyzeButton();
+    }
+  }
+
+  analyzeBtn.addEventListener('click', runAnalysis);
 
   async function analyzeFile(file, bytes) {
     const report = wasmApi.analyzeMedia
@@ -180,15 +241,23 @@ export function initDetector() {
       : await wasmApi.analyzeImage(bytes, file.name);
 
     if (!shouldAnalyzeVideoFrames(file, report)) {
-      return report;
+      return { report, baseReport: report, frameAnalysisFailed: false };
     }
 
     try {
       const frameReports = await analyzeVideoFrames(file, bytes);
-      return mergeFrameReports(report, frameReports);
+      return {
+        report: mergeFrameReports(report, frameReports),
+        baseReport: report,
+        frameAnalysisFailed: false,
+      };
     } catch (error) {
       console.warn('Video frame analysis failed', error);
-      return withLimitation(report, `${t('video.frame_failed') || 'Video frame analysis was not completed'}: ${error?.message || String(error)}`);
+      return {
+        report: withLimitation(report, t('video.frame_failed_detail')),
+        baseReport: report,
+        frameAnalysisFailed: true,
+      };
     }
   }
 
@@ -257,35 +326,6 @@ export function initDetector() {
       throw new Error(t('video.no_frames') || 'No decodable video frames were extracted');
     }
     return frames;
-  }
-
-  async function getFfmpeg() {
-    if (!ffmpegLoader) {
-      ffmpegLoader = (async () => {
-        const ffmpeg = new FFmpeg();
-        await ffmpeg.load(await getFfmpegCoreAssetUrls());
-        return ffmpeg;
-      })();
-    }
-    return ffmpegLoader;
-  }
-
-  function getFfmpegCoreAssetUrls() {
-    if (!ffmpegCoreAssetUrls) {
-      ffmpegCoreAssetUrls = Promise.all([
-        toBlobUrl(ffmpegCoreFiles.coreURL, 'text/javascript'),
-        toBlobUrl(ffmpegCoreFiles.wasmURL, 'application/wasm'),
-      ]).then(([coreURL, wasmURL]) => ({ coreURL, wasmURL }));
-    }
-    return ffmpegCoreAssetUrls;
-  }
-
-  async function toBlobUrl(url, mimeType) {
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Failed to load FFmpeg asset: ${response.status} ${response.statusText}`);
-    }
-    return URL.createObjectURL(new Blob([await response.arrayBuffer()], { type: mimeType }));
   }
 
   function getVideoDuration(file) {
@@ -560,10 +600,33 @@ export function initDetector() {
     return `${value.toFixed(value >= 10 ? 1 : 2)} ${units[i]}`;
   }
 
-  function setStatus(message, isError = false) {
-    statusEl.textContent = message;
+  function setStatus(message, options = false) {
+    const opts = typeof options === 'boolean' ? { isError: options } : (options || {});
+    const isError = Boolean(opts.isError);
+    lastStatusSpec = opts.messageKey ? { ...opts, message } : null;
+
+    statusEl.replaceChildren();
+    const textSpan = document.createElement('span');
+    textSpan.className = 'status-text';
+    textSpan.textContent = message;
+    statusEl.appendChild(textSpan);
+
+    const hasAction = typeof opts.onRetry === 'function';
+    if (hasAction) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'status-retry-btn';
+      btn.textContent = opts.retryLabel || t('status.retry') || '重试';
+      btn.addEventListener('click', () => {
+        if (isAnalyzing) return;
+        opts.onRetry();
+      });
+      statusEl.appendChild(btn);
+    }
+
     statusEl.classList.toggle('muted', !isError);
     statusEl.classList.toggle('error', isError);
+    statusEl.classList.toggle('has-action', hasAction);
   }
 
   // ─── Open-sample button ──────────────────────────────────────────
@@ -581,9 +644,16 @@ export function initDetector() {
       selectedFiles = [file];
       renderSelectedFiles(selectedFiles);
       syncAnalyzeButton();
-      analyzeBtn.click();
+      await runAnalysis();
     } catch (err) {
-      setStatus((t('status.error') || 'Error: ') + (err?.message || String(err)), true);
+      console.error(err);
+      setStatus(t('status.sample_load_failed'), {
+        isError: true,
+        messageKey: 'status.sample_load_failed',
+        retryKey: 'status.retry',
+        retryLabel: t('status.retry'),
+        onRetry: () => loadSampleIntoDetector(fileRef, id),
+      });
     }
   }
 

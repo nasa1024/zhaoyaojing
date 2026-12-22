@@ -81,6 +81,13 @@ const CRITICAL_KEYS = [
   'result.conflict',
   'result.conflict.signature',
   'result.conflict.fields',
+  // Engine loader & inline retry controls
+  'status.engine_load_failed',
+  'status.analysis_failed',
+  'status.sample_load_failed',
+  'status.retry',
+  'video.frame_failed_detail',
+  'video.retry_frames',
 ];
 
 test('all 9 language objects contain every critical Phase-1 i18n key with a non-empty value', async ({ page }) => {
