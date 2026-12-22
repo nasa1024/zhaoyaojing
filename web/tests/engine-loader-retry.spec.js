@@ -126,13 +126,16 @@ test('homepage recovers from blocked /pkg/aicheck.js via inline Retry without re
   });
 
   await page.goto('/en/');
+  await expect(page.locator('#status')).not.toHaveText('');
   await page.setInputFiles('#file-input', {
     name: 'sample.png',
     mimeType: 'image/png',
     buffer: Buffer.from([137, 80, 78, 71]),
   });
 
-  await page.locator('#analyze-btn').click();
+  const analyzeBtn = page.locator('#analyze-btn');
+  await expect(analyzeBtn).toBeEnabled();
+  await analyzeBtn.click();
 
   const status = page.locator('#status');
   await expect(status).toHaveClass(/error/);
@@ -175,8 +178,11 @@ test('homepage recovers from blocked /pkg/aicheck_bg.wasm via inline Retry witho
   });
 
   await page.goto('/en/');
+  await expect(page.locator('#status')).not.toHaveText('');
   await page.setInputFiles('#file-input', REAL_SAMPLE);
-  await page.locator('#analyze-btn').click();
+  const analyzeBtn = page.locator('#analyze-btn');
+  await expect(analyzeBtn).toBeEnabled();
+  await analyzeBtn.click();
 
   const status = page.locator('#status');
   await expect(status).toHaveClass(/error/, { timeout: 20000 });
@@ -215,6 +221,7 @@ for (const routePath of ['/tools/c2pa-validator/', '/tools/exif-xmp-reader/']) {
     });
 
     await page.goto(routePath);
+    await expect(page.locator('#tool-status')).not.toHaveText('');
     await page.locator('#tool-file-input').setInputFiles({
       name: 'sample.jpg',
       mimeType: 'image/jpeg',
@@ -278,13 +285,16 @@ test('video frame extraction fails over from unpkg.com to cdn.jsdelivr.net and r
   });
 
   await page.goto('/en/');
+  await expect(page.locator('#status')).not.toHaveText('');
   await page.setInputFiles('#file-input', {
     name: 'clean-video.mp4',
     mimeType: 'video/mp4',
     buffer: Buffer.from('fake-video'),
   });
 
-  await page.locator('#analyze-btn').click();
+  const analyzeBtn = page.locator('#analyze-btn');
+  await expect(analyzeBtn).toBeEnabled();
+  await analyzeBtn.click();
 
   // Container metadata report must remain visible even when all FFmpeg CDN mirrors fail.
   await expect(page.locator('#report')).toBeVisible();

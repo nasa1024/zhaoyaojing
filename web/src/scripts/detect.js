@@ -3,12 +3,14 @@ import { saveHistory, loadHistoryRaw, renderHistory } from './history.js';
 import { escapeHtml, labelForConfidence } from './format.js';
 
 const i18nModuleUrl = '/scripts/i18n.js';
-const { t, applyI18n } = await import(/* @vite-ignore */ i18nModuleUrl);
 const renderModuleUrl = '/scripts/render.js';
-const { renderResult, setTranslator } = await import(/* @vite-ignore */ renderModuleUrl);
-setTranslator(t);
 const stateModuleUrl = '/scripts/state.js';
-const { deriveEvidenceState } = await import(/* @vite-ignore */ stateModuleUrl);
+const [{ t, applyI18n }, { renderResult, setTranslator }, { deriveEvidenceState }] = await Promise.all([
+  import(/* @vite-ignore */ i18nModuleUrl),
+  import(/* @vite-ignore */ renderModuleUrl),
+  import(/* @vite-ignore */ stateModuleUrl),
+]);
+setTranslator(t);
 
 export function initDetector() {
   // ─── DOM refs ────────────────────────────────────────────────────
@@ -34,6 +36,10 @@ export function initDetector() {
   applyI18n();
   renderHistory({ historyListEl, emptyStateEl, reportEl, t, renderSingleReport });
   setStatus(t('status.ready'));
+  if (fileInput?.files?.length) {
+    selectedFiles = Array.from(fileInput.files).filter(isSupportedMedia);
+    if (selectedFiles.length) renderSelectedFiles(selectedFiles);
+  }
   syncAnalyzeButton();
 
   expertModeEl?.addEventListener('change', () => {

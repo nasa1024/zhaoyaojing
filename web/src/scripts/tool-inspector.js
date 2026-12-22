@@ -655,6 +655,9 @@ function initToolInspector() {
   });
 
   setStatus(L.empty || '选择一个文件开始');
+  if (fileInput?.files?.[0]) {
+    run(fileInput.files[0]);
+  }
 
   mount.querySelectorAll('[data-sample-url]').forEach((btn) => {
     const loadSample = async () => {
