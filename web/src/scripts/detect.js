@@ -3,12 +3,18 @@ import { saveHistory, loadHistoryRaw, renderHistory } from './history.js';
 import { escapeHtml, labelForConfidence } from './format.js';
 
 const i18nModuleUrl = '/scripts/i18n.js';
-const { t, applyI18n } = await import(/* @vite-ignore */ i18nModuleUrl);
 const renderModuleUrl = '/scripts/render.js';
-const { renderResult, setTranslator } = await import(/* @vite-ignore */ renderModuleUrl);
-setTranslator(t);
 const stateModuleUrl = '/scripts/state.js';
-const { deriveEvidenceState } = await import(/* @vite-ignore */ stateModuleUrl);
+const [
+  { t, applyI18n },
+  { renderResult, setTranslator },
+  { deriveEvidenceState },
+] = await Promise.all([
+  import(/* @vite-ignore */ i18nModuleUrl),
+  import(/* @vite-ignore */ renderModuleUrl),
+  import(/* @vite-ignore */ stateModuleUrl),
+]);
+setTranslator(t);
 const wasmModuleUrl = '/pkg/aicheck.js';
 const ffmpegCoreBaseUrl = 'https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd';
 const ffmpegCoreFiles = {
@@ -218,11 +224,13 @@ export function initDetector() {
       return await window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, bytes);
     }
 
-    const ffmpeg = await getFfmpeg();
+    const [ffmpeg, duration] = await Promise.all([
+      getFfmpeg(),
+      getVideoDuration(file),
+    ]);
     const inputName = `input-${Date.now()}-${safeFfmpegName(file.name)}`;
     const outputWidth = 320;
     const outputHeight = 180;
-    const duration = await getVideoDuration(file);
     const timestamps = Number.isFinite(duration) && duration > 0
       ? [duration * 0.25, duration * 0.5, duration * 0.75]
       : [1, 2, 3];
@@ -573,6 +581,10 @@ export function initDetector() {
     if (!fileRef) { setStatus(t('sample.soon') || '样本即将上线'); return; }
     try {
       setStatus(t('status.loading_engine') || '正在加载样本…');
+      // Start WASM engine download concurrently with the sample media fetch;
+      // attach a no-op catch so a rejected preload does not emit an unhandled
+      // rejection if fetching the sample fails first (analyzeBtn awaits ensureWasm).
+      ensureWasm().catch(() => {});
       const res = await fetch(fileRef);
       if (!res.ok) throw new Error(`Failed to fetch sample: ${res.status}`);
       const blob = await res.blob();
@@ -589,6 +601,7 @@ export function initDetector() {
 
   openSampleBtn?.addEventListener('click', async () => {
     ga('sample_opened', { input_source: 'cta' });
+    ensureWasm().catch(() => {});
     let samplesData = [];
     try {
       // Fetch the samples data (served from web/public/data, available in dev + prod)
