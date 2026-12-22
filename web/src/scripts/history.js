@@ -42,7 +42,7 @@ export function renderHistory({ historyListEl, emptyStateEl, reportEl, t, render
   `).join('');
 
   historyListEl.querySelectorAll('.history-item').forEach((el) => {
-    el.addEventListener('click', () => {
+    const openHistoryItem = () => {
       const idx = Number(el.dataset.idx);
       const item = loadHistoryRaw()[idx];
       if (!item?.report) return;
@@ -50,6 +50,13 @@ export function renderHistory({ historyListEl, emptyStateEl, reportEl, t, render
       reportEl.classList.remove('hidden');
       renderSingleReport(item.report);
       reportEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    el.addEventListener('click', openHistoryItem);
+    el.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
+        event.preventDefault();
+        openHistoryItem();
+      }
     });
   });
 }

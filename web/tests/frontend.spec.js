@@ -215,6 +215,7 @@ test('keeps language in the URL and localized links', async ({ page }) => {
   await expect(page.locator('.related-links a').first()).toHaveAttribute('href', '/en/platforms/dall-e/');
 
   await page.locator('#lang-switch').selectOption('ja');
+  await page.locator('#lang-submit').click();
   await expect(page).toHaveURL('/ja/platforms/midjourney/');
 });
 

@@ -71,8 +71,23 @@ function emitConsentUpdate(state) {
   ga('consent_update', { consent_state_group: state });
 }
 
+let previousFocus = null;
+let bannerKeydownHandler = null;
+
 function dismissBanner() {
-  document.getElementById('consent-banner')?.remove();
+  const banner = document.getElementById('consent-banner');
+  if (bannerKeydownHandler) {
+    document.removeEventListener('keydown', bannerKeydownHandler);
+    bannerKeydownHandler = null;
+  }
+  document.documentElement.classList.remove('has-consent-banner');
+  document.documentElement.style.removeProperty('--consent-banner-offset');
+  banner?.remove();
+  const target = previousFocus;
+  previousFocus = null;
+  if (target && target.isConnected && typeof target.focus === 'function') {
+    target.focus();
+  }
 }
 
 /**
@@ -180,12 +195,31 @@ function renderBanner() {
   banner.querySelector('[data-consent-choice="essential_only"]').textContent = copy.essential;
   banner.querySelector('[data-consent-choice="granted_all"]').textContent = copy.accept;
 
+  previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
   banner.addEventListener('click', (event) => {
     const button = event.target.closest('[data-consent-choice]');
     if (!button) return;
     chooseConsent(button.dataset.consentChoice);
   });
   document.body.appendChild(banner);
+  document.documentElement.classList.add('has-consent-banner');
+  const offset = Math.ceil((banner.getBoundingClientRect().height || 140) + 32);
+  document.documentElement.style.setProperty('--consent-banner-offset', `${offset}px`);
+
+  bannerKeydownHandler = (event) => {
+    if (event.key !== 'Escape') return;
+    const mobileMenu = document.getElementById('mobile-menu');
+    if (mobileMenu?.classList.contains('open') && !banner.contains(document.activeElement)) return;
+    event.preventDefault();
+    dismissBanner();
+  };
+  document.addEventListener('keydown', bannerKeydownHandler);
+
+  const firstInteractive = banner.querySelector('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])');
+  if (firstInteractive instanceof HTMLElement) {
+    firstInteractive.focus({ preventScroll: true });
+  }
 }
 
 window.__AICHECK_SET_CONSENT__ = chooseConsent;

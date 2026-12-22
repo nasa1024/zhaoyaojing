@@ -419,10 +419,12 @@ const jsonLd = [
   <script is:inline>
     (() => {
       const supportedArticleLangs = new Set(['en', 'zh-CN']);
+      const form = document.getElementById('lang-form');
       const select = document.getElementById('lang-switch');
-      select?.addEventListener('change', (event) => {
-        const value = event.target?.value;
+      form?.addEventListener('submit', (event) => {
+        const value = select?.value;
         if (!value || supportedArticleLangs.has(value)) return;
+        event.preventDefault();
         event.stopImmediatePropagation();
         window.location.assign(`/${value}/`);
       }, true);

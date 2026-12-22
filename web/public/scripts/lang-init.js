@@ -67,8 +67,12 @@ applyI18n();
   });
 })();
 
-document.getElementById('lang-switch')?.addEventListener('change', (e) => {
-  const lang = e.target.value;
+const langForm = document.getElementById('lang-form');
+const langSwitch = document.getElementById('lang-switch');
+langForm?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const lang = langSwitch?.value;
+  if (!lang) return;
   // Single-language pages have no localized variant of THIS path, so navigating
   // to it would 404. Store the language and send the user to that homepage.
   if (document.body?.dataset.singleLang === 'true') {
@@ -83,19 +87,41 @@ document.getElementById('lang-switch')?.addEventListener('change', (e) => {
 const hamburger = document.getElementById('hamburger');
 const mobileMenu = document.getElementById('mobile-menu');
 
+function closeMobileMenu({ restoreFocus = false } = {}) {
+  if (!hamburger || !mobileMenu) return;
+  const isOpen = mobileMenu.classList.contains('open') || hamburger.getAttribute('aria-expanded') === 'true';
+  if (!isOpen) return;
+  hamburger.setAttribute('aria-expanded', 'false');
+  hamburger.classList.remove('open');
+  mobileMenu.classList.remove('open');
+  mobileMenu.setAttribute('aria-hidden', 'true');
+  if (restoreFocus) hamburger.focus();
+}
+
 hamburger?.addEventListener('click', () => {
   const expanded = hamburger.getAttribute('aria-expanded') === 'true';
-  hamburger.setAttribute('aria-expanded', String(!expanded));
-  mobileMenu?.classList.toggle('open', !expanded);
-  mobileMenu?.setAttribute('aria-hidden', String(expanded));
+  if (expanded) {
+    closeMobileMenu();
+  } else {
+    hamburger.setAttribute('aria-expanded', 'true');
+    hamburger.classList.add('open');
+    mobileMenu?.classList.add('open');
+    mobileMenu?.setAttribute('aria-hidden', 'false');
+  }
 });
 
 // Close menu on outside click
 document.addEventListener('click', (e) => {
   if (hamburger && mobileMenu && !hamburger.contains(e.target) && !mobileMenu.contains(e.target)) {
-    hamburger.setAttribute('aria-expanded', 'false');
-    mobileMenu.classList.remove('open');
-    mobileMenu.setAttribute('aria-hidden', 'true');
+    closeMobileMenu();
+  }
+});
+
+// Close menu on Escape and restore focus to #hamburger
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && mobileMenu?.classList.contains('open')) {
+    e.preventDefault();
+    closeMobileMenu({ restoreFocus: true });
   }
 });
 

@@ -53,13 +53,13 @@ const aboutHref = `${prefix}/about/`;
 const privacyHref = `${prefix}/privacy/`;
 const termsHref = `${prefix}/terms/`;
 const contactHref = `${prefix}/contact/`;
-const LEGAL_LABELS: Record<string, { about: string; privacy: string; terms: string; contact: string }> = {
-  'zh-CN': { about: '关于', privacy: '隐私政策', terms: '服务条款', contact: '联系' },
-  'zh-TW': { about: '關於', privacy: '隱私權政策', terms: '服務條款', contact: '聯絡' },
-  en: { about: 'About', privacy: 'Privacy', terms: 'Terms', contact: 'Contact' },
-  ja: { about: '概要', privacy: 'プライバシー', terms: '利用規約', contact: 'お問い合わせ' },
-  ko: { about: '소개', privacy: '개인정보', terms: '약관', contact: '문의' },
-  de: { about: 'Über uns', privacy: 'Datenschutz', terms: 'Bedingungen', contact: 'Kontakt' },
+const LEGAL_LABELS: Record<string, { about: string; privacy: string; terms: string; contact: string; skip: string; langSubmit: string; langSubmitAria: string }> = {
+  'zh-CN': { about: '关于', privacy: '隐私政策', terms: '服务条款', contact: '联系', skip: '跳到主要内容', langSubmit: '切换', langSubmitAria: '应用语言切换' },
+  'zh-TW': { about: '關於', privacy: '隱私權政策', terms: '服務條款', contact: '聯絡', skip: '跳至主要內容', langSubmit: '切換', langSubmitAria: '套用語言切換' },
+  en: { about: 'About', privacy: 'Privacy', terms: 'Terms', contact: 'Contact', skip: 'Skip to main content', langSubmit: 'Go', langSubmitAria: 'Apply selected language' },
+  ja: { about: '概要', privacy: 'プライバシー', terms: '利用規約', contact: 'お問い合わせ', skip: 'メインコンテンツへスキップ', langSubmit: '切替', langSubmitAria: '選択した言語を適用' },
+  ko: { about: '소개', privacy: '개인정보', terms: '약관', contact: '문의', skip: '본문으로 건너뛰기', langSubmit: '이동', langSubmitAria: '선택한 언어 적용' },
+  de: { about: 'Über uns', privacy: 'Datenschutz', terms: 'Bedingungen', contact: 'Kontakt', skip: 'Zum Hauptinhalt springen', langSubmit: 'Los', langSubmitAria: 'Ausgewählte Sprache anwenden' },
 };
 const legalLabels = LEGAL_LABELS[lang] ?? LEGAL_LABELS.en;
 const OG_LOCALE = { 'zh-CN': 'zh_CN', 'zh-TW': 'zh_TW', en: 'en_US', ja: 'ja_JP', ko: 'ko_KR', de: 'de_DE' };
@@ -255,6 +255,7 @@ const allJsonLd = [...siteJsonLd, ...customJsonLd];
     <link rel="stylesheet" href="/polish.css" />
   </head>
   <body data-page-type={toolType === 'hub' ? 'tool_hub' : 'tool'} data-tool-type={toolType} data-page-locale={lang}>
+    <a class="skip-link" href="#main-content">{legalLabels.skip}</a>
     <header class="site-header">
       <a href={homeHref} class="site-logo">AICheck365</a>
       <nav class="site-nav" id="site-nav">
@@ -263,17 +264,20 @@ const allJsonLd = [...siteJsonLd, ...customJsonLd];
         <a href={blogHref} class="nav-link">{blogLabel}</a>
         <a href={methodologyHref} class="nav-link">{locale.nav.methodology}</a>
       </nav>
-      <select id="lang-switch" class="lang-select" aria-label="Select language">
-        <option value="zh-CN" selected={lang === 'zh-CN'}>中文（简）</option>
-        <option value="zh-TW" selected={lang === 'zh-TW'}>中文（繁）</option>
-        <option value="en" selected={lang === 'en'}>English</option>
-        <option value="ja" selected={lang === 'ja'}>日本語</option>
-        <option value="ko" selected={lang === 'ko'}>한국어</option>
-        <option value="de" selected={lang === 'de'}>Deutsch</option>
-        <option value="fr">Français</option>
-        <option value="es">Español</option>
-        <option value="pt-BR">Português</option>
-      </select>
+      <form class="lang-form" id="lang-form">
+        <select id="lang-switch" class="lang-select" aria-label="Select language">
+          <option value="zh-CN" selected={lang === 'zh-CN'}>中文（简）</option>
+          <option value="zh-TW" selected={lang === 'zh-TW'}>中文（繁）</option>
+          <option value="en" selected={lang === 'en'}>English</option>
+          <option value="ja" selected={lang === 'ja'}>日本語</option>
+          <option value="ko" selected={lang === 'ko'}>한국어</option>
+          <option value="de" selected={lang === 'de'}>Deutsch</option>
+          <option value="fr">Français</option>
+          <option value="es">Español</option>
+          <option value="pt-BR">Português</option>
+        </select>
+        <button type="submit" id="lang-submit" class="lang-submit" aria-label={legalLabels.langSubmitAria}>{legalLabels.langSubmit}</button>
+      </form>
       <button id="theme-toggle" class="theme-btn" aria-label="Toggle theme" title="Toggle light/dark theme">
         <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
           <circle cx="12" cy="12" r="4.5" />
@@ -298,6 +302,7 @@ const allJsonLd = [...siteJsonLd, ...customJsonLd];
       <a href={contactHref} class="mobile-link">{legalLabels.contact}</a>
     </div>
 
+    <div id="main-content" tabindex="-1"></div>
     <slot />
 
     <footer class="site-footer">
@@ -333,8 +338,10 @@ const allJsonLd = [...siteJsonLd, ...customJsonLd];
 
     <script is:inline define:vars={{ toolLangs: TOOL_LANGS, allSiteLangs: ALL_SITE_LANGS }}>
       (function () {
+        var langForm = document.getElementById('lang-form');
         var select = document.getElementById('lang-switch');
-        if (select) select.addEventListener('change', function () {
+        if (langForm && select) langForm.addEventListener('submit', function (event) {
+          event.preventDefault();
           var targetLang = select.value;
           if (!allSiteLangs.includes(targetLang)) return;
           if (!toolLangs.includes(targetLang)) {
@@ -357,11 +364,31 @@ const allJsonLd = [...siteJsonLd, ...customJsonLd];
         var hamburger = document.getElementById('hamburger');
         var mobileMenu = document.getElementById('mobile-menu');
         if (hamburger && mobileMenu) {
+          var closeMobileMenu = function (restoreFocus) {
+            var isOpen = mobileMenu.classList.contains('open') || hamburger.getAttribute('aria-expanded') === 'true';
+            if (!isOpen) return;
+            mobileMenu.classList.remove('open');
+            hamburger.classList.remove('open');
+            hamburger.setAttribute('aria-expanded', 'false');
+            mobileMenu.setAttribute('aria-hidden', 'true');
+            if (restoreFocus) hamburger.focus();
+          };
           hamburger.addEventListener('click', function () {
             var open = mobileMenu.classList.toggle('open');
             hamburger.classList.toggle('open', open);
             hamburger.setAttribute('aria-expanded', String(open));
             mobileMenu.setAttribute('aria-hidden', String(!open));
+          });
+          document.addEventListener('click', function (event) {
+            if (!hamburger.contains(event.target) && !mobileMenu.contains(event.target)) {
+              closeMobileMenu(false);
+            }
+          });
+          document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && mobileMenu.classList.contains('open')) {
+              event.preventDefault();
+              closeMobileMenu(true);
+            }
           });
         }
       })();
