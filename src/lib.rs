@@ -34,6 +34,7 @@ pub mod known_tools;
 mod mp4_metadata_core;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod scanner;
+mod watermark_core;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 #[cfg(target_arch = "wasm32")]
