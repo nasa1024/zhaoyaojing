@@ -269,7 +269,22 @@ function renderProvenanceSummary(report, L) {
   return section(L.statusSummary || 'Status summary', `<div class="tool-state-summary">${table(rows)}</div>`);
 }
 
-function renderProvenanceRaw(report, L) {
+export function safeHttpUrl(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function renderProvenanceRaw(report, L) {
   const state = report.state || 'unsigned';
   const blocks = [];
 
@@ -281,9 +296,14 @@ function renderProvenanceRaw(report, L) {
   // validation_status
   const vs = Array.isArray(report.validation_status) ? report.validation_status : [];
   if (vs.length) {
-    const rows = vs.map((s) =>
-      `<tr data-search="${esc(`${s.code || ''} ${s.explanation || ''}`.toLowerCase())}"><th>${esc(s.code || '')}</th><td>${esc(s.explanation || '')}${s.url ? ` <a href="${esc(s.url)}" rel="noopener noreferrer" target="_blank">↗</a>` : ''}</td></tr>`
-    );
+    const rows = vs.map((s) => {
+      const rawUrl = typeof s.url === 'string' ? s.url.trim() : '';
+      const safeUrl = safeHttpUrl(rawUrl);
+      const urlRef = safeUrl
+        ? ` <a href="${esc(safeUrl)}" rel="noopener noreferrer" target="_blank">↗</a>`
+        : (rawUrl ? ` <code class="tool-raw-ref">${esc(rawUrl)}</code>` : '');
+      return `<tr data-search="${esc(`${s.code || ''} ${s.explanation || ''} ${rawUrl}`.toLowerCase())}"><th>${esc(s.code || '')}</th><td>${esc(s.explanation || '')}${urlRef}</td></tr>`;
+    });
     blocks.push(section(L.validation || 'Validation', table(rows)));
   }
 
@@ -648,4 +668,6 @@ function initToolInspector() {
   });
 }
 
-initToolInspector();
+if (typeof document !== 'undefined') {
+  initToolInspector();
+}
