@@ -46,7 +46,8 @@ test('single-language English research pages keep their declared language after 
   await page.goto('/research/');
   await expect(page.locator('body')).toHaveAttribute('data-single-lang', 'true');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(page.locator('#lang-switch')).toHaveValue('en');
+  await expect(page.locator('#lang-switch')).toHaveAttribute('data-current-lang', 'en');
+  await expect(page.locator('#lang-menu a[lang="en"]')).toHaveAttribute('aria-current', 'true');
   await expect(page.locator('.site-nav a[data-i18n="nav.tools"]')).toHaveAttribute('href', '/en/tools/');
   await expect(page.locator('.site-nav a[data-i18n="nav.platforms"]')).toHaveAttribute('href', '/en/platforms/');
 });

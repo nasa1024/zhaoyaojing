@@ -1173,7 +1173,7 @@ export function setLang(lang, options = {}) {
   currentLang = lang;
   localStorage.setItem('lang', lang);
 
-  if (options.navigate !== false) {
+  if (options.navigate === true) {
     const nextPath = withLangInPathname(window.location.pathname, lang);
     const nextUrl = `${nextPath}${window.location.search}${window.location.hash}`;
     if (nextUrl !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
@@ -1222,9 +1222,28 @@ export function applyI18n() {
     el.innerHTML = t(el.dataset.i18nHtml);
   });
 
-  // sync language selector
-  const sel = document.getElementById('lang-switch');
-  if (sel) sel.value = currentLang;
+  // sync language disclosure control
+  const langBtn = document.getElementById('lang-switch');
+  const langMenu = document.getElementById('lang-menu');
+  if (langBtn) {
+    langBtn.dataset.currentLang = currentLang;
+  }
+  if (langMenu) {
+    let activeLabel = '';
+    langMenu.querySelectorAll('a[lang]').forEach((link) => {
+      const isCurrent = link.getAttribute('lang') === currentLang;
+      if (isCurrent) {
+        link.setAttribute('aria-current', 'true');
+        activeLabel = link.textContent?.trim() || '';
+      } else {
+        link.removeAttribute('aria-current');
+      }
+    });
+    const labelEl = langBtn?.querySelector('.lang-switch-label');
+    if (labelEl && activeLabel) {
+      labelEl.textContent = activeLabel;
+    }
+  }
 
   localizeInternalLinks();
 }

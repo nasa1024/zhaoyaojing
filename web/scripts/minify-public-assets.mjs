@@ -10,9 +10,11 @@ const rootDir = path.resolve(__dirname, '..');
 const CSS_FILES = ['tokens.css', 'style.css', 'polish.css'];
 const FULL_MINIFY_JS_FILES = [
   'scripts/consent.js',
+  'scripts/header-controls.js',
   'scripts/hero-tilt.js',
   'scripts/lang-init.js',
   'scripts/market-analytics.js',
+  'scripts/overlay-focus.js',
   'scripts/receipt.js',
   'scripts/render.js',
   'scripts/scroll-narrative.js',

@@ -1,6 +1,10 @@
+import { createOverlayFocusController } from '/scripts/overlay-focus.js';
+
 const CONSENT_KEY = 'aicheck_consent_v1';
 const SUPPORTED_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 const DEFAULT_IMPACT_STAT_SRC = 'https://utt.impactcdn.com/P-A8151808-6473-4831-b4b6-3341eeb5b97c1.js';
+let consentOverlay = null;
+let bannerResizeCleanup = null;
 
 const BANNER_COPY = {
   de: {
@@ -71,8 +75,36 @@ function emitConsentUpdate(state) {
   ga('consent_update', { consent_state_group: state });
 }
 
-function dismissBanner() {
+function syncConsentScrollPadding(banner) {
+  if (!banner || !banner.isConnected) {
+    document.documentElement.classList.remove('has-consent-banner');
+    document.documentElement.style.removeProperty('--consent-scroll-padding-bottom');
+    return;
+  }
+  document.documentElement.classList.add('has-consent-banner');
+  const rect = banner.getBoundingClientRect();
+  const pad = Math.max(120, Math.ceil(rect.height + 40));
+  document.documentElement.style.setProperty('--consent-scroll-padding-bottom', `${pad}px`);
+}
+
+function teardownBannerDom() {
+  if (bannerResizeCleanup) {
+    bannerResizeCleanup();
+    bannerResizeCleanup = null;
+  }
   document.getElementById('consent-banner')?.remove();
+  syncConsentScrollPadding(null);
+}
+
+function dismissBanner({ restoreFocus = true } = {}) {
+  if (consentOverlay?.isOpen()) {
+    const overlay = consentOverlay;
+    consentOverlay = null;
+    overlay.close({ restoreFocus });
+    return;
+  }
+  consentOverlay = null;
+  teardownBannerDom();
 }
 
 /**
@@ -180,12 +212,38 @@ function renderBanner() {
   banner.querySelector('[data-consent-choice="essential_only"]').textContent = copy.essential;
   banner.querySelector('[data-consent-choice="granted_all"]').textContent = copy.accept;
 
+  const priorFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
   banner.addEventListener('click', (event) => {
     const button = event.target.closest('[data-consent-choice]');
     if (!button) return;
     chooseConsent(button.dataset.consentChoice);
   });
   document.body.appendChild(banner);
+  syncConsentScrollPadding(banner);
+
+  const onResize = () => syncConsentScrollPadding(banner);
+  window.addEventListener('resize', onResize);
+  let resizeObserver = null;
+  if (typeof ResizeObserver === 'function') {
+    resizeObserver = new ResizeObserver(onResize);
+    resizeObserver.observe(banner);
+  }
+  bannerResizeCleanup = () => {
+    window.removeEventListener('resize', onResize);
+    resizeObserver?.disconnect();
+  };
+
+  consentOverlay = createOverlayFocusController({
+    overlay: banner,
+    onClose: () => {
+      consentOverlay = null;
+      teardownBannerDom();
+    },
+    closeOnEscape: true,
+    closeOnOutsideClick: false,
+  });
+  consentOverlay.open({ returnFocusTo: priorFocus });
 }
 
 window.__AICHECK_SET_CONSENT__ = chooseConsent;
