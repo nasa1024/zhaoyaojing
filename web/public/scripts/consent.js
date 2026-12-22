@@ -1,6 +1,10 @@
+import { createOverlayFocusController } from '/scripts/overlay-focus.js';
+
 const CONSENT_KEY = 'aicheck_consent_v1';
 const SUPPORTED_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 const DEFAULT_IMPACT_STAT_SRC = 'https://utt.impactcdn.com/P-A8151808-6473-4831-b4b6-3341eeb5b97c1.js';
+let consentOverlay = null;
+let bannerResizeCleanup = null;
 
 const BANNER_COPY = {
   de: {
@@ -71,23 +75,36 @@ function emitConsentUpdate(state) {
   ga('consent_update', { consent_state_group: state });
 }
 
-let previousFocus = null;
-let bannerKeydownHandler = null;
+function syncConsentScrollPadding(banner) {
+  if (!banner || !banner.isConnected) {
+    document.documentElement.classList.remove('has-consent-banner');
+    document.documentElement.style.removeProperty('--consent-scroll-padding-bottom');
+    return;
+  }
+  document.documentElement.classList.add('has-consent-banner');
+  const rect = banner.getBoundingClientRect();
+  const pad = Math.max(120, Math.ceil(rect.height + 40));
+  document.documentElement.style.setProperty('--consent-scroll-padding-bottom', `${pad}px`);
+}
 
-function dismissBanner() {
-  const banner = document.getElementById('consent-banner');
-  if (bannerKeydownHandler) {
-    document.removeEventListener('keydown', bannerKeydownHandler);
-    bannerKeydownHandler = null;
+function teardownBannerDom() {
+  if (bannerResizeCleanup) {
+    bannerResizeCleanup();
+    bannerResizeCleanup = null;
   }
-  document.documentElement.classList.remove('has-consent-banner');
-  document.documentElement.style.removeProperty('--consent-banner-offset');
-  banner?.remove();
-  const target = previousFocus;
-  previousFocus = null;
-  if (target && target.isConnected && typeof target.focus === 'function') {
-    target.focus();
+  document.getElementById('consent-banner')?.remove();
+  syncConsentScrollPadding(null);
+}
+
+function dismissBanner({ restoreFocus = true } = {}) {
+  if (consentOverlay?.isOpen()) {
+    const overlay = consentOverlay;
+    consentOverlay = null;
+    overlay.close({ restoreFocus });
+    return;
   }
+  consentOverlay = null;
+  teardownBannerDom();
 }
 
 /**
@@ -195,7 +212,7 @@ function renderBanner() {
   banner.querySelector('[data-consent-choice="essential_only"]').textContent = copy.essential;
   banner.querySelector('[data-consent-choice="granted_all"]').textContent = copy.accept;
 
-  previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const priorFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
   banner.addEventListener('click', (event) => {
     const button = event.target.closest('[data-consent-choice]');
@@ -203,23 +220,30 @@ function renderBanner() {
     chooseConsent(button.dataset.consentChoice);
   });
   document.body.appendChild(banner);
-  document.documentElement.classList.add('has-consent-banner');
-  const offset = Math.ceil((banner.getBoundingClientRect().height || 140) + 32);
-  document.documentElement.style.setProperty('--consent-banner-offset', `${offset}px`);
+  syncConsentScrollPadding(banner);
 
-  bannerKeydownHandler = (event) => {
-    if (event.key !== 'Escape') return;
-    const mobileMenu = document.getElementById('mobile-menu');
-    if (mobileMenu?.classList.contains('open') && !banner.contains(document.activeElement)) return;
-    event.preventDefault();
-    dismissBanner();
-  };
-  document.addEventListener('keydown', bannerKeydownHandler);
-
-  const firstInteractive = banner.querySelector('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])');
-  if (firstInteractive instanceof HTMLElement) {
-    firstInteractive.focus({ preventScroll: true });
+  const onResize = () => syncConsentScrollPadding(banner);
+  window.addEventListener('resize', onResize);
+  let resizeObserver = null;
+  if (typeof ResizeObserver === 'function') {
+    resizeObserver = new ResizeObserver(onResize);
+    resizeObserver.observe(banner);
   }
+  bannerResizeCleanup = () => {
+    window.removeEventListener('resize', onResize);
+    resizeObserver?.disconnect();
+  };
+
+  consentOverlay = createOverlayFocusController({
+    overlay: banner,
+    onClose: () => {
+      consentOverlay = null;
+      teardownBannerDom();
+    },
+    closeOnEscape: true,
+    closeOnOutsideClick: false,
+  });
+  consentOverlay.open({ returnFocusTo: priorFocus });
 }
 
 window.__AICHECK_SET_CONSENT__ = chooseConsent;

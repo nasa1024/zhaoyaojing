@@ -1,3 +1,7 @@
+use crate::watermark_core::{
+    best_cross_channel_agreement, estimate_noise_level, extract_dct_coeffs, DWT_BLOCK,
+};
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct WebWatermarkSignal {
     pub source: &'static str,
@@ -7,7 +11,6 @@ pub(crate) struct WebWatermarkSignal {
 }
 
 const MAX_DIM: u32 = 1024;
-const DWT_BLOCK: usize = 4;
 const MIN_DIM: usize = 64;
 const QUANT_STEP: f64 = 36.0;
 const ALT_QUANT_STEPS: &[f64] = &[25.0, 30.0, 40.0, 50.0];
@@ -110,42 +113,11 @@ pub(crate) fn detect_invisible_rgba(
     let all_quant_steps: Vec<f64> = std::iter::once(QUANT_STEP)
         .chain(ALT_QUANT_STEPS.iter().copied())
         .collect();
-    let mut best_agreement = 0.0f64;
-    let mut best_q = 0.0f64;
-    for &q_step in &all_quant_steps {
-        let channel_bits: Vec<Vec<u8>> = channel_subbands
-            .iter()
-            .map(|sb| extract_bits(&sb.ll, sub_w, sub_h, q_step, EMBED_INDICES))
-            .collect();
-        if channel_bits.iter().all(|b| !b.is_empty()) {
-            let min_len = channel_bits.iter().map(|b| b.len()).min().unwrap_or(0);
-            if min_len > 0 {
-                let mut total_agree = 0usize;
-                let mut total_compared = 0usize;
-                for i in 0..3 {
-                    for j in (i + 1)..3 {
-                        for (bi, bj) in channel_bits[i]
-                            .iter()
-                            .zip(channel_bits[j].iter())
-                            .take(min_len)
-                        {
-                            if bi == bj {
-                                total_agree += 1;
-                            }
-                            total_compared += 1;
-                        }
-                    }
-                }
-                if total_compared > 0 {
-                    let agreement = total_agree as f64 / total_compared as f64;
-                    if agreement > best_agreement {
-                        best_agreement = agreement;
-                        best_q = q_step;
-                    }
-                }
-            }
-        }
-    }
+    let channel_coeffs: Vec<Vec<f64>> = channel_subbands
+        .iter()
+        .map(|sb| extract_dct_coeffs(&sb.ll, sub_w, sub_h, EMBED_INDICES))
+        .collect();
+    let (best_agreement, best_q) = best_cross_channel_agreement(&channel_coeffs, &all_quant_steps);
     details.push((
         "cross_channel_agreement".to_string(),
         format!("{:.3}", best_agreement),
@@ -258,103 +230,6 @@ fn downscale_nearest_rgba(
         }
     }
     (out, sw, sh)
-}
-
-fn estimate_noise_level(channel: &[f64], width: usize, height: usize) -> f64 {
-    if width < 3 || height < 3 {
-        return 0.0;
-    }
-    let mut laplacian_values = Vec::new();
-    for y in 1..height - 1 {
-        for x in 1..width - 1 {
-            let center = channel[y * width + x];
-            let top = channel[(y - 1) * width + x];
-            let bottom = channel[(y + 1) * width + x];
-            let left = channel[y * width + (x - 1)];
-            let right = channel[y * width + (x + 1)];
-            laplacian_values.push((4.0 * center - top - bottom - left - right).abs());
-        }
-    }
-    if laplacian_values.is_empty() {
-        return 0.0;
-    }
-    laplacian_values.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    laplacian_values[laplacian_values.len() / 2] / 0.6745
-}
-
-fn extract_bits(
-    ll_subband: &[f64],
-    width: usize,
-    height: usize,
-    quant_step: f64,
-    coeff_indices: &[usize],
-) -> Vec<u8> {
-    let blocks_x = width / DWT_BLOCK;
-    let blocks_y = height / DWT_BLOCK;
-    if blocks_x * blocks_y < 32 {
-        return vec![];
-    }
-    let mut bits = Vec::new();
-    for by in 0..blocks_y {
-        for bx in 0..blocks_x {
-            let mut block = [0.0f64; 16];
-            for row in 0..DWT_BLOCK {
-                for col in 0..DWT_BLOCK {
-                    let y = by * DWT_BLOCK + row;
-                    let x = bx * DWT_BLOCK + col;
-                    if y < height && x < width {
-                        block[row * DWT_BLOCK + col] = ll_subband[y * width + x];
-                    }
-                }
-            }
-            apply_2d_dct_ortho(&mut block, DWT_BLOCK);
-            for &idx in coeff_indices {
-                if idx < 16 {
-                    let coeff = block[idx];
-                    let q = (coeff / quant_step).round() as i64;
-                    bits.push((q.abs() % 2) as u8);
-                }
-            }
-        }
-    }
-    bits
-}
-
-fn apply_2d_dct_ortho(block: &mut [f64], size: usize) {
-    let n = size as f64;
-    for row in 0..size {
-        let start = row * size;
-        let input: Vec<f64> = block[start..start + size].to_vec();
-        for k in 0..size {
-            let mut sum = 0.0;
-            for (i, val) in input.iter().enumerate() {
-                sum += val
-                    * (std::f64::consts::PI * (2.0 * i as f64 + 1.0) * k as f64 / (2.0 * n)).cos();
-            }
-            let scale = if k == 0 {
-                (1.0 / n).sqrt()
-            } else {
-                (2.0 / n).sqrt()
-            };
-            block[start + k] = sum * scale;
-        }
-    }
-    for col in 0..size {
-        let input: Vec<f64> = (0..size).map(|row| block[row * size + col]).collect();
-        for k in 0..size {
-            let mut sum = 0.0;
-            for (i, val) in input.iter().enumerate() {
-                sum += val
-                    * (std::f64::consts::PI * (2.0 * i as f64 + 1.0) * k as f64 / (2.0 * n)).cos();
-            }
-            let scale = if k == 0 {
-                (1.0 / n).sqrt()
-            } else {
-                (2.0 / n).sqrt()
-            };
-            block[k * size + col] = sum * scale;
-        }
-    }
 }
 
 struct DwtSubbands {

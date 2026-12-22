@@ -1,5 +1,5 @@
 import '/scripts/market-analytics.js';
-import { applyI18n, setLang } from '/scripts/i18n.js';
+import { applyI18n } from '/scripts/i18n.js';
 
 applyI18n();
 
@@ -66,82 +66,6 @@ applyI18n();
     link.removeAttribute('data-no-localize');
   });
 })();
-
-const langForm = document.getElementById('lang-form');
-const langSwitch = document.getElementById('lang-switch');
-langForm?.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const lang = langSwitch?.value;
-  if (!lang) return;
-  // Single-language pages have no localized variant of THIS path, so navigating
-  // to it would 404. Store the language and send the user to that homepage.
-  if (document.body?.dataset.singleLang === 'true') {
-    setLang(lang, { navigate: false });
-    window.location.assign(lang === 'zh-CN' ? '/' : `/${lang}/`);
-    return;
-  }
-  setLang(lang);
-});
-
-// ─── Hamburger menu ───────────────────────────────────────────────
-const hamburger = document.getElementById('hamburger');
-const mobileMenu = document.getElementById('mobile-menu');
-
-function closeMobileMenu({ restoreFocus = false } = {}) {
-  if (!hamburger || !mobileMenu) return;
-  const isOpen = mobileMenu.classList.contains('open') || hamburger.getAttribute('aria-expanded') === 'true';
-  if (!isOpen) return;
-  hamburger.setAttribute('aria-expanded', 'false');
-  hamburger.classList.remove('open');
-  mobileMenu.classList.remove('open');
-  mobileMenu.setAttribute('aria-hidden', 'true');
-  if (restoreFocus) hamburger.focus();
-}
-
-hamburger?.addEventListener('click', () => {
-  const expanded = hamburger.getAttribute('aria-expanded') === 'true';
-  if (expanded) {
-    closeMobileMenu();
-  } else {
-    hamburger.setAttribute('aria-expanded', 'true');
-    hamburger.classList.add('open');
-    mobileMenu?.classList.add('open');
-    mobileMenu?.setAttribute('aria-hidden', 'false');
-  }
-});
-
-// Close menu on outside click
-document.addEventListener('click', (e) => {
-  if (hamburger && mobileMenu && !hamburger.contains(e.target) && !mobileMenu.contains(e.target)) {
-    closeMobileMenu();
-  }
-});
-
-// Close menu on Escape and restore focus to #hamburger
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && mobileMenu?.classList.contains('open')) {
-    e.preventDefault();
-    closeMobileMenu({ restoreFocus: true });
-  }
-});
-
-// ─── Light / Dark theme toggle ────────────────────────────────────
-const themeBtn = document.getElementById('theme-toggle');
-
-function applyTheme(theme) {
-  document.body.dataset.theme = theme;
-  document.documentElement.dataset.theme = theme; // keep <html> (set pre-paint) in step with <body>
-  // Icon visibility is driven by [data-theme] in CSS; no text swap needed.
-  localStorage.setItem('theme', theme);
-}
-
-const savedTheme = localStorage.getItem('theme')
-  ?? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
-applyTheme(savedTheme);
-
-themeBtn?.addEventListener('click', () => {
-  applyTheme(document.body.dataset.theme === 'light' ? 'dark' : 'light');
-});
 
 // ─── ad_viewable: fire once when an active ad slot scrolls into view ──────
 // Measures ad-slot viewability (spec §18). Skips empty hidden placeholders

@@ -3,6 +3,7 @@ import sitemapDates from '../data/sitemap-lastmod.json';
 import toolPages from '../data/content/tools.json';
 import platformPages from '../data/content/platforms.json';
 import articlePages from '../data/content/articles.json';
+import SiteHeader from '../components/SiteHeader.astro';
 
 interface Props {
   title: string;
@@ -74,9 +75,6 @@ const NAV_LABELS: Record<string, Record<string, string>> = {
     privacy: '隐私政策',
     terms: '服务条款',
     contact: '联系',
-    skip: '跳到主要内容',
-    langSubmit: '切换',
-    langSubmitAria: '应用语言切换',
     footer: `© ${new Date().getFullYear()} AICheck365 · 图片/视频仅在本地浏览器分析，不上传服务器`,
   },
   'zh-TW': {
@@ -89,9 +87,6 @@ const NAV_LABELS: Record<string, Record<string, string>> = {
     privacy: '隱私權政策',
     terms: '服務條款',
     contact: '聯絡',
-    skip: '跳至主要內容',
-    langSubmit: '切換',
-    langSubmitAria: '套用語言切換',
     footer: `© ${new Date().getFullYear()} AICheck365 · 圖片/影片僅在本機瀏覽器分析，不上傳伺服器`,
   },
   en: {
@@ -104,9 +99,6 @@ const NAV_LABELS: Record<string, Record<string, string>> = {
     privacy: 'Privacy',
     terms: 'Terms',
     contact: 'Contact',
-    skip: 'Skip to main content',
-    langSubmit: 'Go',
-    langSubmitAria: 'Apply selected language',
     footer: `© ${new Date().getFullYear()} AICheck365 · Images and videos are analyzed locally in your browser`,
   },
   ja: {
@@ -119,9 +111,6 @@ const NAV_LABELS: Record<string, Record<string, string>> = {
     privacy: 'プライバシー',
     terms: '利用規約',
     contact: 'お問い合わせ',
-    skip: 'メインコンテンツへスキップ',
-    langSubmit: '切替',
-    langSubmitAria: '選択した言語を適用',
     footer: `© ${new Date().getFullYear()} AICheck365 · 画像と動画はブラウザ内でローカル分析されます`,
   },
   ko: {
@@ -134,9 +123,6 @@ const NAV_LABELS: Record<string, Record<string, string>> = {
     privacy: '개인정보',
     terms: '약관',
     contact: '문의',
-    skip: '본문으로 건너뛰기',
-    langSubmit: '이동',
-    langSubmitAria: '선택한 언어 적용',
     footer: `© ${new Date().getFullYear()} AICheck365 · 이미지와 비디오는 브라우저에서 로컬로 분석됩니다`,
   },
   de: {
@@ -149,9 +135,6 @@ const NAV_LABELS: Record<string, Record<string, string>> = {
     privacy: 'Datenschutz',
     terms: 'Bedingungen',
     contact: 'Kontakt',
-    skip: 'Zum Hauptinhalt springen',
-    langSubmit: 'Los',
-    langSubmitAria: 'Ausgewählte Sprache anwenden',
     footer: `© ${new Date().getFullYear()} AICheck365 · Bilder und Videos werden lokal im Browser analysiert`,
   },
   fr: {
@@ -164,9 +147,6 @@ const NAV_LABELS: Record<string, Record<string, string>> = {
     privacy: 'Confidentialité',
     terms: 'Conditions',
     contact: 'Contact',
-    skip: 'Aller au contenu principal',
-    langSubmit: 'OK',
-    langSubmitAria: 'Appliquer la langue sélectionnée',
     footer: `© ${new Date().getFullYear()} AICheck365 · Images et vidéos sont analysées localement dans le navigateur`,
   },
   es: {
@@ -179,9 +159,6 @@ const NAV_LABELS: Record<string, Record<string, string>> = {
     privacy: 'Privacidad',
     terms: 'Términos',
     contact: 'Contacto',
-    skip: 'Saltar al contenido principal',
-    langSubmit: 'Ir',
-    langSubmitAria: 'Aplicar idioma seleccionado',
     footer: `© ${new Date().getFullYear()} AICheck365 · Las imágenes y videos se analizan localmente en el navegador`,
   },
   'pt-BR': {
@@ -194,9 +171,6 @@ const NAV_LABELS: Record<string, Record<string, string>> = {
     privacy: 'Privacidade',
     terms: 'Termos',
     contact: 'Contato',
-    skip: 'Ir para o conteúdo principal',
-    langSubmit: 'Ir',
-    langSubmitAria: 'Aplicar idioma selecionado',
     footer: `© ${new Date().getFullYear()} AICheck365 · Imagens e vídeos são analisados localmente no navegador`,
   },
 };
@@ -249,6 +223,26 @@ const FOOTER_LANGS = [
 ];
 const navLabels = NAV_LABELS[pageLang] ?? NAV_LABELS[DEFAULT_LANG];
 const pageAlternateLangs = (alternateLangs ?? SUPPORTED_LANGS).filter((lang) => SUPPORTED_LANGS.includes(lang));
+const headerNavItems = [
+  { href: platformsHref, label: navLabels.platforms, i18n: 'nav.platforms' },
+  { href: toolsHref, label: navLabels.tools, i18n: 'nav.tools', noLocalize: toolsNoLocalize },
+  { href: `${navPrefix}/blog/`, label: navLabels.blog, i18n: 'nav.blog' },
+  { href: `${navPrefix}/methodology/`, label: navLabels.methodology, i18n: 'nav.methodology' },
+  { href: aboutHref, label: navLabels.about, i18n: 'nav.about' },
+];
+const headerMobileItems = [
+  { href: homeHref, label: navLabels.tool, i18n: 'nav.tool' },
+  ...headerNavItems,
+  { href: `${navPrefix}/privacy/`, label: navLabels.privacy, i18n: 'nav.privacy' },
+  { href: `${navPrefix}/contact/`, label: navLabels.contact, i18n: 'nav.contact' },
+];
+const headerLangOptions = FOOTER_LANGS.map(([code, label]) => {
+  const hasLocalizedVariant = !singleLang && pageAlternateLangs.includes(code);
+  const href = hasLocalizedVariant
+    ? localizedPath(canonicalPath, code)
+    : (code === DEFAULT_LANG ? '/' : `/${code}/`);
+  return { code, label, href };
+});
 const BRAND_DESCRIPTOR = {
   'zh-CN': 'AI 图片视频检测',
   'zh-TW': 'AI 圖片影片檢測',
@@ -546,55 +540,15 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
     <link rel="stylesheet" href="/polish.css" />
   </head>
   <body data-i18n-page={i18nPage} data-single-lang={singleLang ? 'true' : undefined}>
-    <a class="skip-link" href="#main-content">{navLabels.skip}</a>
-    <header class="site-header">
-      <a href={homeHref} class="site-logo">AICheck365</a>
-      <nav class="site-nav" id="site-nav">
-        <a href={platformsHref} class="nav-link" data-i18n="nav.platforms">{navLabels.platforms}</a>
-        <a href={toolsHref} class="nav-link" data-i18n="nav.tools" data-no-localize={toolsNoLocalize ? true : undefined}>{navLabels.tools}</a>
-        <a href={`${navPrefix}/blog/`} class="nav-link" data-i18n="nav.blog">{navLabels.blog}</a>
-        <a href={`${navPrefix}/methodology/`} class="nav-link" data-i18n="nav.methodology">{navLabels.methodology}</a>
-        <a href={aboutHref} class="nav-link" data-i18n="nav.about">{navLabels.about}</a>
-      </nav>
-      <form class="lang-form" id="lang-form">
-        <select id="lang-switch" class="lang-select" aria-label="Select language">
-          <option value="zh-CN" selected={pageLang === 'zh-CN'}>中文（简）</option>
-          <option value="zh-TW" selected={pageLang === 'zh-TW'}>中文（繁）</option>
-          <option value="en" selected={pageLang === 'en'}>English</option>
-          <option value="ja" selected={pageLang === 'ja'}>日本語</option>
-          <option value="ko" selected={pageLang === 'ko'}>한국어</option>
-          <option value="de" selected={pageLang === 'de'}>Deutsch</option>
-          <option value="fr" selected={pageLang === 'fr'}>Français</option>
-          <option value="es" selected={pageLang === 'es'}>Español</option>
-          <option value="pt-BR" selected={pageLang === 'pt-BR'}>Português</option>
-        </select>
-        <button type="submit" id="lang-submit" class="lang-submit" aria-label={navLabels.langSubmitAria}>{navLabels.langSubmit}</button>
-      </form>
-      <button id="theme-toggle" class="theme-btn" aria-label="Toggle theme" title="Toggle light/dark theme">
-        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="4.5" />
-          <path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8" />
-        </svg>
-        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />
-        </svg>
-      </button>
-      <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
-        <span></span><span></span><span></span>
-      </button>
-    </header>
-    <div class="mobile-menu" id="mobile-menu" aria-hidden="true">
-      <a href={homeHref} class="mobile-link" data-i18n="nav.tool">{navLabels.tool}</a>
-      <a href={platformsHref} class="mobile-link" data-i18n="nav.platforms">{navLabels.platforms}</a>
-      <a href={toolsHref} class="mobile-link" data-i18n="nav.tools" data-no-localize={toolsNoLocalize ? true : undefined}>{navLabels.tools}</a>
-      <a href={`${navPrefix}/blog/`} class="mobile-link" data-i18n="nav.blog">{navLabels.blog}</a>
-      <a href={`${navPrefix}/methodology/`} class="mobile-link" data-i18n="nav.methodology">{navLabels.methodology}</a>
-      <a href={aboutHref} class="mobile-link" data-i18n="nav.about">{navLabels.about}</a>
-      <a href={`${navPrefix}/privacy/`} class="mobile-link" data-i18n="nav.privacy">{navLabels.privacy}</a>
-      <a href={`${navPrefix}/contact/`} class="mobile-link" data-i18n="nav.contact">{navLabels.contact}</a>
-    </div>
+    <SiteHeader
+      homeHref={homeHref}
+      currentLang={pageLang}
+      navItems={headerNavItems}
+      mobileItems={headerMobileItems}
+      langOptions={headerLangOptions}
+    />
 
-    <div id="main-content" tabindex="-1"></div>
+    <div id="main-content" class="skip-target" tabindex="-1"></div>
     <slot />
 
     <footer class="site-footer">
@@ -626,6 +580,7 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
 
     <script type="module" src="/scripts/market-analytics.js"></script>
     <script type="module" src="/scripts/consent.js"></script>
+    <script type="module" src="/scripts/header-controls.js"></script>
     <script type="module" src="/scripts/lang-init.js"></script>
   </body>
 </html>

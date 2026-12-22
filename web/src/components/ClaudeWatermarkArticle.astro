@@ -519,21 +519,6 @@ const jsonLd = [
     </aside>
     </div>
   </main>
-
-  <script is:inline>
-    (() => {
-      const supportedArticleLangs = new Set(['en', 'zh-TW']);
-      const form = document.getElementById('lang-form');
-      const select = document.getElementById('lang-switch');
-      form?.addEventListener('submit', (event) => {
-        const value = select?.value;
-        if (!value || supportedArticleLangs.has(value)) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        window.location.assign(value === 'zh-CN' ? '/' : `/${value}/`);
-      }, true);
-    })();
-  </script>
 </Base>
 
 <style>

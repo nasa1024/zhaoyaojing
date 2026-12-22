@@ -319,13 +319,13 @@ test('tool pages emit hreflang alternates for every localized tool language', as
 
 test('language switch keeps supported tool paths and avoids unsupported tool locales', async ({ page }) => {
   await page.goto('/tools/exif-xmp-reader/');
-  await page.locator('#lang-switch').selectOption('en');
-  await page.locator('#lang-submit').click();
+  await page.locator('#lang-switch').click();
+  await page.locator('#lang-menu a[lang="en"]').click();
   await page.waitForURL('/en/tools/exif-xmp-reader/');
   await expect(page.locator('h1')).toHaveText('EXIF/XMP Reader');
 
-  await page.locator('#lang-switch').selectOption('es');
-  await page.locator('#lang-submit').click();
+  await page.locator('#lang-switch').click();
+  await page.locator('#lang-menu a[lang="es"]').click();
   await page.waitForURL('/es/');
   const toolsLink = page.locator('.site-nav a[data-i18n="nav.tools"]');
   await expect(toolsLink).toHaveAttribute('href', '/en/tools/');
