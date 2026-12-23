@@ -44,6 +44,8 @@ const homeCopy = {
     usage: ['检测基于元数据信号，不是看像素猜图，所以不适合判断被清洗过的文件', '经过社交平台压缩或转码的文件，元数据通常被剥离', '截图、录屏和重新导出的文件也会丢失原始元数据', '结果适合做快速判断，不适合作为法律鉴定结论'],
     platformsLink: '平台检测指南',
     videoGuideLink: 'AI 视频检测指南',
+    tickerPause: '暂停滚动',
+    tickerResume: '继续滚动',
   },
   en: {
     title: 'Free AI Image & Video Detector — Runs in Your Browser | AICheck365',
@@ -70,6 +72,8 @@ const homeCopy = {
     usage: ['Detection is based on metadata and container signals, not pixel guessing', 'Social-media compression or transcoding often strips metadata', 'Screenshots, screen recordings, and re-exports lose original signals', 'Results are useful for quick triage, not legal attribution'],
     platformsLink: 'Platform guides',
     videoGuideLink: 'AI video detection guide',
+    tickerPause: 'Pause ticker',
+    tickerResume: 'Resume ticker',
   },
   ja: {
     title: '無料のAI画像・動画判定ツール｜ブラウザ内で確認 | AICheck365',
@@ -96,6 +100,8 @@ const homeCopy = {
     usage: ['検出はメタデータやコンテナ情報などの「シグナル」に基づきます。見た目（ピクセル）だけから AI かどうかを推測するものではありません', 'SNS やメッセージアプリを経由したファイルは、圧縮・再エンコードによってメタデータが失われていることがよくあります', 'スクリーンショットや画面録画、再書き出しを行うと、元ファイルにあったシグナルはほぼ失われます', '検出結果はあくまで一次的な参考情報です。法的な証拠や専門的な鑑定の代わりにはなりません'],
     platformsLink: 'プラットフォーム別検出ガイド',
     videoGuideLink: 'AI動画検出ガイド',
+    tickerPause: 'ティッカーを一時停止',
+    tickerResume: 'ティッカーを再開',
     article: {
       title: 'AI生成メディアの基礎知識：なぜ「見た目」だけでは見抜けないのか',
       sections: [
@@ -180,6 +186,8 @@ const homeCopy = {
     usage: ['감지는 픽셀 추측이 아니라 메타데이터와 컨테이너 신호에 기반합니다', '소셜 플랫폼 압축과 전송은 메타데이터를 제거할 수 있습니다', '스크린샷, 화면 녹화, 재내보내기는 원본 신호를 잃게 합니다', '결과는 빠른 참고용이며 법적 감정이 아닙니다'],
     platformsLink: '플랫폼 가이드',
     videoGuideLink: 'AI 비디오 감지 가이드',
+    tickerPause: '티커 일시정지',
+    tickerResume: '티커 재생',
   },
   de: {
     title: 'KI-Bilder & Videos kostenlos prüfen — im Browser | AICheck365',
@@ -206,6 +214,8 @@ const homeCopy = {
     usage: ['Die Prüfung basiert auf Metadaten und Container-Signalen, nicht auf Pixelraten', 'Social-Media-Kompression oder Transcoding entfernt oft Metadaten', 'Screenshots, Bildschirmaufnahmen und Re-Exports verlieren Originalsignale', 'Ergebnisse sind schnelle Hinweise, keine rechtliche Bewertung'],
     platformsLink: 'Plattform-Guides',
     videoGuideLink: 'KI-Videoerkennungs-Guide',
+    tickerPause: 'Ticker pausieren',
+    tickerResume: 'Ticker fortsetzen',
   },
   fr: {
     title: "Détecteur d'images et vidéos IA gratuit — navigateur | AICheck365",
@@ -232,6 +242,8 @@ const homeCopy = {
     usage: ["La détection repose sur métadonnées et conteneurs, pas sur une simple lecture des pixels", "La compression ou le transcodage social supprime souvent les métadonnées", "Captures, enregistrements écran et réexports perdent les signaux originaux", "Les résultats aident au tri rapide, pas à une conclusion juridique"],
     platformsLink: "Guides plateformes",
     videoGuideLink: "Guide de détection vidéo IA",
+    tickerPause: "Mettre en pause",
+    tickerResume: "Reprendre",
   },
   es: {
     title: 'AICheck365 · Detector de Imágenes y Videos IA Gratis',
@@ -258,6 +270,8 @@ const homeCopy = {
     usage: ['La detección se basa en metadatos y señales de contenedor, no en adivinar por píxeles', 'La compresión o transcodificación social suele eliminar metadatos', 'Capturas, grabaciones de pantalla y reexportaciones pierden señales originales', 'Los resultados sirven para revisión rápida, no atribución legal'],
     platformsLink: 'Guías de plataformas',
     videoGuideLink: 'Guía de detección de video IA',
+    tickerPause: 'Pausar banda',
+    tickerResume: 'Reanudar banda',
   },
   'pt-BR': {
     title: "Detector de imagens e vídeos de IA grátis, no navegador | AICheck365",
@@ -284,6 +298,8 @@ const homeCopy = {
     usage: ["A detecção usa metadados e sinais de contêiner, não apenas pixels", "Compressão ou transcodificação em redes sociais costuma remover metadados", "Capturas, gravações de tela e reexportações perdem sinais originais", "Os resultados ajudam na triagem rápida, não em atribuição legal"],
     platformsLink: "Guias de plataformas",
     videoGuideLink: "Guia de detecção de vídeo de IA",
+    tickerPause: "Pausar faixa",
+    tickerResume: "Retomar faixa",
   },
 };
 
@@ -300,6 +316,8 @@ homeCopy['zh-TW'] = {
   seoP2: '想判斷圖片或影片是不是 AI 生成？AICheck365 提供免費的 AI 圖片辨識與 AI 影片檢測，可識別 Gemini、Google Imagen、DALL-E / GPT Image、Midjourney、Stable Diffusion、Adobe Firefly、可靈 Kling、Sora、Runway、Pika 等平台留下的常見痕跡。',
   platformsLink: '平台檢測指南',
   videoGuideLink: 'AI 影片檢測指南',
+  tickerPause: '暫停捲動',
+  tickerResume: '繼續捲動',
   privacy: '隱私優先',
   privacyDesc: '檔案只在目前的瀏覽器內讀取',
   original: '適合原圖檢測',
@@ -392,11 +410,63 @@ const jsonLd = {
       <div class="notice warning" data-i18n-html="notice" set:html={copy.notice} />
     </section>
 
-    <div class="signal-ticker" aria-hidden="true">
-      <div class="signal-ticker__track">
-        {[0, 1].map(() => tickerItems.map((item) => <span>{item}</span>))}
+    <div class="signal-ticker" data-signal-ticker>
+      <div class="signal-ticker__viewport">
+        <div class="signal-ticker__track" aria-hidden="true">
+          {[0, 1].map(() => tickerItems.map((item) => <span>{item}</span>))}
+        </div>
       </div>
+      <button
+        type="button"
+        class="signal-ticker__toggle"
+        id="signal-ticker-toggle"
+        aria-pressed="false"
+        data-label-pause={copy.tickerPause ?? homeCopy.en.tickerPause}
+        data-label-resume={copy.tickerResume ?? homeCopy.en.tickerResume}
+      >
+        <svg class="signal-ticker__icon signal-ticker__icon--pause" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+          <rect x="3" y="2.5" width="3.5" height="11" rx="0.8" fill="currentColor" />
+          <rect x="9.5" y="2.5" width="3.5" height="11" rx="0.8" fill="currentColor" />
+        </svg>
+        <svg class="signal-ticker__icon signal-ticker__icon--play" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+          <path d="M4 2.5L13.5 8L4 13.5V2.5Z" fill="currentColor" />
+        </svg>
+        <span class="signal-ticker__toggle-label">{copy.tickerPause ?? homeCopy.en.tickerPause}</span>
+      </button>
     </div>
+    <script is:inline>
+      (() => {
+        const ticker = document.querySelector('[data-signal-ticker]');
+        const toggle = document.getElementById('signal-ticker-toggle');
+        if (!ticker || !toggle) return;
+        const label = toggle.querySelector('.signal-ticker__toggle-label');
+        const STORAGE_KEY = 'aicheck_ticker_paused';
+
+        const applyPaused = (paused) => {
+          ticker.dataset.paused = paused ? 'true' : 'false';
+          toggle.setAttribute('aria-pressed', String(paused));
+          if (label) {
+            label.textContent = paused
+              ? (toggle.dataset.labelResume || 'Resume ticker')
+              : (toggle.dataset.labelPause || 'Pause ticker');
+          }
+        };
+
+        let initialPaused = false;
+        try {
+          initialPaused = sessionStorage.getItem(STORAGE_KEY) === 'true';
+        } catch {}
+        applyPaused(initialPaused);
+
+        toggle.addEventListener('click', () => {
+          const nextPaused = ticker.dataset.paused !== 'true';
+          applyPaused(nextPaused);
+          try {
+            sessionStorage.setItem(STORAGE_KEY, String(nextPaused));
+          } catch {}
+        });
+      })();
+    </script>
 
     <section class="card content-section file-anatomy-section">
       <FileAnatomy />
