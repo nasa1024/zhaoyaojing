@@ -88,6 +88,13 @@ const CRITICAL_KEYS = [
   'status.retry',
   'video.frame_failed_detail',
   'video.retry_frames',
+  // Paste, additive queue chips, and cancel controls
+  'upload.zone.title',
+  'upload.zone.paste_hint',
+  'queue.remove_aria',
+  'queue.clear_all',
+  'btn.cancel',
+  'status.cancelled',
 ];
 
 test('all 9 language objects contain every critical Phase-1 i18n key with a non-empty value', async ({ page }) => {
