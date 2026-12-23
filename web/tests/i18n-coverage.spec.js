@@ -88,6 +88,21 @@ const CRITICAL_KEYS = [
   'status.retry',
   'video.frame_failed_detail',
   'video.retry_frames',
+  // Batch export, filter pills, and inline copy feedback
+  'share.copy_failed',
+  'batch.export_csv',
+  'batch.export_json',
+  'batch.visible_count',
+  'batch.filter.label',
+  'batch.filter.all',
+  'batch.filter.ai',
+  'batch.filter.none',
+  'batch.filter.high',
+  'batch.filter.medium',
+  'batch.filter.low',
+  'batch.filter.empty',
+  'receipt.copied',
+  'receipt.copy_failed',
 ];
 
 test('all 9 language objects contain every critical Phase-1 i18n key with a non-empty value', async ({ page }) => {
