@@ -32,6 +32,7 @@ pub mod detector;
 pub mod i18n;
 pub mod known_tools;
 mod mp4_metadata_core;
+mod png_text_core;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod scanner;
 mod watermark_core;
