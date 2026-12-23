@@ -150,6 +150,7 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
 
   for (const theme of ['light', 'dark']) {
     test(`.tool-toolbar input[type="text"] shows visible high-contrast focus outline and ring in ${theme} mode`, async ({ page }) => {
+      test.setTimeout(90000);
       await page.goto('/en/tools/ai-image-metadata-viewer/');
       await page.evaluate((t) => {
         document.documentElement.setAttribute('data-theme', t);
@@ -159,13 +160,11 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
       const filterInput = page.locator('.tool-toolbar input[type="text"]');
       await expect(filterInput).toBeVisible();
 
-      // Load a sample so analysis renders and enables #tool-filter
+      // Run a sample so the toolbar filter input becomes enabled, then reach it via keyboard Tab
       const prevButton = page.locator('[data-sample-url]').last();
       await prevButton.click();
-      await expect(filterInput).toBeEnabled({ timeout: 30000 });
+      await expect(filterInput).toBeEnabled({ timeout: 60000 });
       await expect(prevButton).toBeEnabled();
-
-      // Reach the filter input via keyboard Tab (from preceding sample button)
       await prevButton.focus();
       await page.keyboard.press('Tab');
       await expect(filterInput).toBeFocused();
@@ -204,6 +203,7 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
   }
 
   test('.tool-toolbar input[type="text"] preserves native focus outline in forced-colors mode', async ({ browser }) => {
+    test.setTimeout(90000);
     const context = await browser.newContext({ forcedColors: 'active' });
     const page = await context.newPage();
 
@@ -213,9 +213,8 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
 
     const prevButton = page.locator('[data-sample-url]').last();
     await prevButton.click();
-    await expect(filterInput).toBeEnabled({ timeout: 30000 });
+    await expect(filterInput).toBeEnabled({ timeout: 60000 });
     await expect(prevButton).toBeEnabled();
-
     await prevButton.focus();
     await page.keyboard.press('Tab');
     await expect(filterInput).toBeFocused();

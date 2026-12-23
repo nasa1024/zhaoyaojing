@@ -8,12 +8,18 @@ use crate::watermark_core::{analyze_invisible_rgba, WatermarkConfidence, INVISIB
 
 pub fn detect(path: &Path) -> Result<Vec<Signal>> {
     let img = image::open(path).context("Failed to open image for watermark analysis")?;
+    detect_image(&img)
+}
+
+pub fn detect_image(img: &image::DynamicImage) -> Result<Vec<Signal>> {
+    let resized;
     let img = if img.width() > INVISIBLE_MAX_DIM || img.height() > INVISIBLE_MAX_DIM {
-        img.resize(
+        resized = img.resize(
             INVISIBLE_MAX_DIM,
             INVISIBLE_MAX_DIM,
             image::imageops::FilterType::Lanczos3,
-        )
+        );
+        &resized
     } else {
         img
     };
@@ -139,8 +145,17 @@ pub fn detect_video(path: &Path) -> Result<Vec<Signal>> {
                         i, timestamp
                     );
                 }
+                let frame_img = match image::open(&frame_path) {
+                    Ok(img) => img,
+                    Err(e) => {
+                        if debug {
+                            eprintln!("  [debug] Watermark video frame {} open: {}", i, e);
+                        }
+                        continue;
+                    }
+                };
                 // Invisible watermark analysis
-                match detect(&frame_path) {
+                match detect_image(&frame_img) {
                     Ok(signals) if !signals.is_empty() => {
                         // Re-wrap signals with video frame context
                         for signal in signals {
@@ -181,8 +196,8 @@ pub fn detect_video(path: &Path) -> Result<Vec<Signal>> {
                     }
                 }
 
-                // Visible watermark analysis on the same frame
-                match super::visible_watermark::detect(&frame_path) {
+                // Visible watermark analysis on the same decoded frame
+                match super::visible_watermark::detect_image(&frame_img) {
                     Ok(signals) if !signals.is_empty() => {
                         all_signals.extend(signals);
                     }
@@ -215,4 +230,28 @@ fn get_video_duration(path: &Path) -> Option<f64> {
         .ok()?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     stdout.trim().parse::<f64>().ok()
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_detect_image_matches_detect_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sample.png");
+        let img = image::RgbImage::from_fn(256, 256, |x, y| {
+            image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8])
+        });
+        img.save(&path).unwrap();
+
+        let from_path = detect(&path).unwrap();
+        let decoded = image::open(&path).unwrap();
+        let from_image = detect_image(&decoded).unwrap();
+        assert_eq!(from_path.len(), from_image.len());
+        for (a, b) in from_path.iter().zip(from_image.iter()) {
+            assert_eq!(a.confidence, b.confidence);
+            assert_eq!(a.description, b.description);
+            assert_eq!(a.details, b.details);
+        }
+    }
 }

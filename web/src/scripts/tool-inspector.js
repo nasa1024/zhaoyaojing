@@ -692,7 +692,7 @@ function initToolInspector() {
 
   sampleBtns.forEach((btn) => {
     const loadSample = async () => {
-      if (isRunning || sampleRunning) return;
+      if (sampleRunning || isRunning) return;
       const sampleUrl = btn.getAttribute('data-sample-url');
       const sampleName = btn.getAttribute('data-sample-name') || sampleUrl?.split('/').pop() || 'sample.jpg';
       if (!sampleUrl) return;
