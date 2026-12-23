@@ -156,59 +156,61 @@ test.describe('Keyboard and focus accessibility across Base and ToolBase layouts
     });
   }
 
-  test('consent dialog manages focus, dismisses on Escape, and keeps footer links unobscured', async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-    const page = await context.newPage();
+  for (const route of ['/de/', '/de/tools/']) {
+    test(`consent dialog manages focus, dismisses on Escape, and keeps footer links unobscured on ${route}`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+      const page = await context.newPage();
 
-    await page.goto('/de/');
-    const banner = page.locator('#consent-banner');
-    await expect(banner).toBeVisible();
+      await page.goto(route);
+      const banner = page.locator('#consent-banner');
+      await expect(banner).toBeVisible();
 
-    // Focus moved inside #consent-banner on mount
-    const focusInsideBanner = await page.evaluate(() =>
-      Boolean(document.activeElement?.closest('#consent-banner'))
-    );
-    expect(focusInsideBanner).toBe(true);
+      // Focus moved inside #consent-banner on mount
+      const focusInsideBanner = await page.evaluate(() =>
+        Boolean(document.activeElement?.closest('#consent-banner'))
+      );
+      expect(focusInsideBanner).toBe(true);
 
-    // html has dynamic scroll-padding-bottom >= banner height
-    const paddingInfo = await page.evaluate(() => {
-      const htmlStyle = getComputedStyle(document.documentElement);
-      const bannerRect = document.getElementById('consent-banner')?.getBoundingClientRect();
-      return {
-        scrollPaddingBottom: Number.parseFloat(htmlStyle.scrollPaddingBottom) || 0,
-        bannerHeight: bannerRect?.height || 0,
-      };
+      // html has dynamic scroll-padding-bottom >= banner height
+      const paddingInfo = await page.evaluate(() => {
+        const htmlStyle = getComputedStyle(document.documentElement);
+        const bannerRect = document.getElementById('consent-banner')?.getBoundingClientRect();
+        return {
+          scrollPaddingBottom: Number.parseFloat(htmlStyle.scrollPaddingBottom) || 0,
+          bannerHeight: bannerRect?.height || 0,
+        };
+      });
+      expect(paddingInfo.scrollPaddingBottom).toBeGreaterThanOrEqual(paddingInfo.bannerHeight);
+
+      // Focus a footer link while consent banner is visible and verify it is not obscured by the banner
+      const lastFooterLink = page.locator('.site-footer a').last();
+      await lastFooterLink.scrollIntoViewIfNeeded();
+      await lastFooterLink.focus();
+
+      const overlapCheck = await page.evaluate(() => {
+        const activeRect = document.activeElement?.getBoundingClientRect();
+        const bannerRect = document.getElementById('consent-banner')?.getBoundingClientRect();
+        if (!activeRect || !bannerRect) return null;
+        return {
+          activeBottom: activeRect.bottom,
+          bannerTop: bannerRect.top,
+        };
+      });
+      expect(overlapCheck).not.toBeNull();
+      expect(overlapCheck.activeBottom).toBeLessThanOrEqual(overlapCheck.bannerTop + 1);
+
+      // Dismissing with Escape removes the banner and clears scroll-padding-bottom
+      await page.keyboard.press('Escape');
+      await expect(banner).toHaveCount(0);
+
+      const clearedPadding = await page.evaluate(() =>
+        Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0
+      );
+      expect(clearedPadding).toBe(0);
+
+      await context.close();
     });
-    expect(paddingInfo.scrollPaddingBottom).toBeGreaterThanOrEqual(paddingInfo.bannerHeight);
-
-    // Focus a footer link while consent banner is visible and verify it is not obscured by the banner
-    const lastFooterLink = page.locator('.site-footer a').last();
-    await lastFooterLink.scrollIntoViewIfNeeded();
-    await lastFooterLink.focus();
-
-    const overlapCheck = await page.evaluate(() => {
-      const activeRect = document.activeElement?.getBoundingClientRect();
-      const bannerRect = document.getElementById('consent-banner')?.getBoundingClientRect();
-      if (!activeRect || !bannerRect) return null;
-      return {
-        activeBottom: activeRect.bottom,
-        bannerTop: bannerRect.top,
-      };
-    });
-    expect(overlapCheck).not.toBeNull();
-    expect(overlapCheck.activeBottom).toBeLessThanOrEqual(overlapCheck.bannerTop + 1);
-
-    // Dismissing with Escape removes the banner and clears scroll-padding-bottom
-    await page.keyboard.press('Escape');
-    await expect(banner).toHaveCount(0);
-
-    const clearedPadding = await page.evaluate(() =>
-      Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0
-    );
-    expect(clearedPadding).toBe(0);
-
-    await context.close();
-  });
+  }
 
   test('consent dialog restores focus to prior focused element when dismissed', async ({ browser }) => {
     const context = await browser.newContext();
