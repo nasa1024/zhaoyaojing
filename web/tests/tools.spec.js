@@ -331,3 +331,131 @@ test('language switch keeps supported tool paths and avoids unsupported tool loc
   await expect(toolsLink).toHaveAttribute('href', '/en/tools/');
   await expect(toolsLink).toHaveAttribute('data-no-localize', 'true');
 });
+
+test('all 30 dedicated tool routes and AI Image Metadata Viewer render sample triggers and disabled empty toolbar', async ({ request }) => {
+  test.setTimeout(120000);
+  const prefixes = ['', '/zh-TW', '/en', '/ja', '/ko', '/de'];
+  const expectedSamples = {
+    'c2pa-validator': ['/samples/verified-ai-credentials.jpg', '/samples/tampered-signature.jpg'],
+    'c2pa-viewer': ['/samples/verified-ai-credentials.jpg', '/samples/tampered-signature.jpg'],
+    'exif-xmp-reader': ['/samples/verified-ai-credentials.jpg'],
+    'png-parameter-extractor': ['/samples/generation-parameters.png'],
+    'mp4-metadata-inspector': ['/samples/unboxing-video.mp4'],
+  };
+
+  for (const prefix of prefixes) {
+    for (const [slug, urls] of Object.entries(expectedSamples)) {
+      const pathname = `${prefix}/tools/${slug}/`;
+      const response = await request.get(pathname);
+      expect(response.ok(), pathname).toBeTruthy();
+      const html = await response.text();
+      for (const url of urls) {
+        expect(html, pathname).toContain(`data-sample-url="${url}"`);
+      }
+      expect(html, pathname).toMatch(/<input[^>]*id="tool-filter"[^>]*disabled/);
+      expect(html, pathname).toMatch(/<button[^>]*id="tool-copy"[^>]*disabled/);
+      expect(html, pathname).toMatch(/<button[^>]*id="tool-export"[^>]*disabled/);
+    }
+  }
+
+  const viewerResp = await request.get('/en/tools/ai-image-metadata-viewer/');
+  expect(viewerResp.ok()).toBeTruthy();
+  const viewerHtml = await viewerResp.text();
+  expect(viewerHtml).toMatch(/<input[^>]*id="tool-filter"[^>]*disabled/);
+  expect(viewerHtml).toMatch(/<button[^>]*id="tool-copy"[^>]*disabled/);
+  expect(viewerHtml).toMatch(/<button[^>]*id="tool-export"[^>]*disabled/);
+});
+
+test('empty toolbar controls start disabled with non-interactive styling and enable after sample click', async ({ page }) => {
+  test.setTimeout(120000);
+  const cases = [
+    {
+      path: '/en/tools/png-parameter-extractor/',
+      sampleUrl: '/samples/generation-parameters.png',
+      expectedText: /ComfyUI|PNG|prompt/i,
+    },
+    {
+      path: '/ja/tools/c2pa-validator/',
+      sampleUrl: '/samples/verified-ai-credentials.jpg',
+      expectedText: /valid|trusted/i,
+    },
+    {
+      path: '/tools/mp4-metadata-inspector/',
+      sampleUrl: '/samples/unboxing-video.mp4',
+      expectedText: /MP4|Google/i,
+    },
+    {
+      path: '/en/tools/ai-image-metadata-viewer/',
+      sampleUrl: '/samples/generation-parameters.png',
+      expectedText: /ComfyUI|prompt/i,
+    },
+  ];
+
+  for (const c of cases) {
+    await page.goto(c.path);
+    const filter = page.locator('#tool-filter');
+    const copy = page.locator('#tool-copy');
+    const exportBtn = page.locator('#tool-export');
+
+    await expect(filter).toBeVisible();
+    await expect(copy).toBeVisible();
+    await expect(exportBtn).toBeVisible();
+    await expect(filter).toBeDisabled();
+    await expect(copy).toBeDisabled();
+    await expect(exportBtn).toBeDisabled();
+
+    const styles = await page.evaluate(() => {
+      const f = getComputedStyle(document.querySelector('#tool-filter'));
+      const b = getComputedStyle(document.querySelector('#tool-copy'));
+      return { filterCursor: f.cursor, btnCursor: b.cursor, btnTransform: b.transform };
+    });
+    expect(styles.filterCursor).toBe('not-allowed');
+    expect(styles.btnCursor).toBe('not-allowed');
+    expect(styles.btnTransform).toBe('none');
+
+    const sampleBtn = page.locator(`[data-sample-url="${c.sampleUrl}"]`);
+    await expect(sampleBtn).toBeVisible();
+    await expect(sampleBtn).toBeEnabled();
+    await sampleBtn.click();
+
+    const out = page.locator('#tool-output');
+    await expect(out).toBeVisible({ timeout: 80000 });
+    await expect(out).toContainText(c.expectedText);
+
+    await expect(filter).toBeEnabled();
+    await expect(copy).toBeEnabled();
+    await expect(exportBtn).toBeEnabled();
+    await expect(sampleBtn).toBeEnabled();
+  }
+});
+
+test('sample buttons disable while a sample run is in progress to prevent duplicate fetches', async ({ page }) => {
+  test.setTimeout(90000);
+  let fetchCount = 0;
+  let releaseFetch;
+  const fetchStarted = new Promise((resolve) => {
+    page.route('**/samples/verified-ai-credentials.jpg', async (route) => {
+      fetchCount += 1;
+      resolve();
+      await new Promise((r) => { releaseFetch = r; });
+      await route.continue();
+    });
+  });
+
+  await page.goto('/en/tools/c2pa-validator/');
+  const fireflyBtn = page.locator('[data-sample-url="/samples/verified-ai-credentials.jpg"]');
+  const tamperedBtn = page.locator('[data-sample-url="/samples/tampered-signature.jpg"]');
+
+  await fireflyBtn.click();
+  await fetchStarted;
+
+  await expect(fireflyBtn).toBeDisabled();
+  await expect(tamperedBtn).toBeDisabled();
+  await fireflyBtn.click({ force: true });
+  expect(fetchCount).toBe(1);
+
+  releaseFetch();
+  await expect(page.locator('#tool-output')).toBeVisible({ timeout: 80000 });
+  await expect(fireflyBtn).toBeEnabled();
+  await expect(tamperedBtn).toBeEnabled();
+});
