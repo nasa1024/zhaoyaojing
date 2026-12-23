@@ -3,21 +3,7 @@
 // A/B/C/D state. Distinct from the homepage Detector by construction:
 // it never imports state.js / deriveEvidenceState and renders under .tool-raw-*.
 import { escapeHtml as esc } from './format.js';
-
-const wasmModuleUrl = '/pkg/aicheck.js';
-let wasmReadyPromise = null;
-
-async function ensureWasm() {
-  if (!wasmReadyPromise) {
-    wasmReadyPromise = (async () => {
-      const pkg = await import(/* @vite-ignore */ wasmModuleUrl);
-      if (typeof pkg.default === 'function') await pkg.default();
-      pkg.initPanicHook?.();
-      return pkg;
-    })();
-  }
-  return wasmReadyPromise;
-}
+import { ensureWasm, EngineLoadError } from './engine-loader.js';
 
 function readLabels() {
   try {
@@ -269,7 +255,22 @@ function renderProvenanceSummary(report, L) {
   return section(L.statusSummary || 'Status summary', `<div class="tool-state-summary">${table(rows)}</div>`);
 }
 
-function renderProvenanceRaw(report, L) {
+export function safeHttpUrl(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function renderProvenanceRaw(report, L) {
   const state = report.state || 'unsigned';
   const blocks = [];
 
@@ -281,9 +282,14 @@ function renderProvenanceRaw(report, L) {
   // validation_status
   const vs = Array.isArray(report.validation_status) ? report.validation_status : [];
   if (vs.length) {
-    const rows = vs.map((s) =>
-      `<tr data-search="${esc(`${s.code || ''} ${s.explanation || ''}`.toLowerCase())}"><th>${esc(s.code || '')}</th><td>${esc(s.explanation || '')}${s.url ? ` <a href="${esc(s.url)}" rel="noopener noreferrer" target="_blank">↗</a>` : ''}</td></tr>`
-    );
+    const rows = vs.map((s) => {
+      const rawUrl = typeof s.url === 'string' ? s.url.trim() : '';
+      const safeUrl = safeHttpUrl(rawUrl);
+      const urlRef = safeUrl
+        ? ` <a href="${esc(safeUrl)}" rel="noopener noreferrer" target="_blank">↗</a>`
+        : (rawUrl ? ` <code class="tool-raw-ref">${esc(rawUrl)}</code>` : '');
+      return `<tr data-search="${esc(`${s.code || ''} ${s.explanation || ''} ${rawUrl}`.toLowerCase())}"><th>${esc(s.code || '')}</th><td>${esc(s.explanation || '')}${urlRef}</td></tr>`;
+    });
     blocks.push(section(L.validation || 'Validation', table(rows)));
   }
 
@@ -465,8 +471,37 @@ function initToolInspector() {
   const exportBtn = mount.querySelector('#tool-export');
 
   let lastReport = null;
+  let lastFile = null;
+  let isRunning = false;
 
-  function setStatus(msg) { if (statusEl) statusEl.textContent = msg; }
+  function setStatus(msg, options = false) {
+    if (!statusEl) return;
+    const opts = typeof options === 'boolean' ? { isError: options } : (options || {});
+    const isError = Boolean(opts.isError);
+
+    statusEl.replaceChildren();
+    const textSpan = document.createElement('span');
+    textSpan.className = 'status-text';
+    textSpan.textContent = msg;
+    statusEl.appendChild(textSpan);
+
+    const hasAction = typeof opts.onRetry === 'function';
+    if (hasAction) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'status-retry-btn';
+      btn.textContent = opts.retryLabel || L.retry || '重试';
+      btn.addEventListener('click', () => {
+        if (isRunning) return;
+        opts.onRetry();
+      });
+      statusEl.appendChild(btn);
+    }
+
+    statusEl.classList.toggle('muted', !isError);
+    statusEl.classList.toggle('error', isError);
+    statusEl.classList.toggle('has-action', hasAction);
+  }
 
   function applyFilter() {
     const q = (filterEl?.value || '').trim().toLowerCase();
@@ -490,6 +525,9 @@ function initToolInspector() {
 
   async function run(file) {
     if (!file) { setStatus(L.noFile || '请选择文件'); return; }
+    if (isRunning) return;
+    lastFile = file;
+    isRunning = true;
     const startedAt = performance.now();
     const category = fileCategory(file);
     try {
@@ -509,11 +547,21 @@ function initToolInspector() {
       setStatus(L.done || '完成');
     } catch (err) {
       console.error(err);
-      setStatus((L.error || '错误：') + (err?.message || String(err)));
+      const isEngineError = err instanceof EngineLoadError || err?.name === 'EngineLoadError';
+      const msg = isEngineError
+        ? (L.engineLoadFailed || '本地解析引擎加载失败，请检查网络后重试。')
+        : (L.analysisFailed || '文件解析失败，请重试或更换文件。');
+      setStatus(msg, {
+        isError: true,
+        retryLabel: L.retry || '重试',
+        onRetry: () => { if (lastFile) run(lastFile); },
+      });
       ga('analysis_error', {
         sanitized_error_code: sanitizedErrorCode(err),
         file_category: category,
       });
+    } finally {
+      isRunning = false;
     }
   }
 
@@ -632,6 +680,9 @@ function initToolInspector() {
   });
 
   setStatus(L.empty || '选择一个文件开始');
+  if (fileInput?.files?.[0]) {
+    run(fileInput.files[0]);
+  }
 
   const sampleBtns = [...mount.querySelectorAll('[data-sample-url]')];
   let sampleRunning = false;
@@ -640,8 +691,8 @@ function initToolInspector() {
   }
 
   sampleBtns.forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (sampleRunning) return;
+    const loadSample = async () => {
+      if (sampleRunning || isRunning) return;
       const sampleUrl = btn.getAttribute('data-sample-url');
       const sampleName = btn.getAttribute('data-sample-name') || sampleUrl?.split('/').pop() || 'sample.jpg';
       if (!sampleUrl) return;
@@ -656,13 +707,21 @@ function initToolInspector() {
         ga('sample_run', { sample_name: cleanToken(sampleName), tool_type: toolType });
         await run(file);
       } catch (err) {
-        setStatus((L.error || '错误：') + (err?.message || String(err)));
+        console.error(err);
+        setStatus(L.sampleLoadFailed || L.analysisFailed || '样本加载失败，请重试。', {
+          isError: true,
+          retryLabel: L.retry || '重试',
+          onRetry: loadSample,
+        });
       } finally {
         sampleRunning = false;
         setSampleButtonsDisabled(false);
       }
-    });
+    };
+    btn.addEventListener('click', loadSample);
   });
 }
 
-initToolInspector();
+if (typeof document !== 'undefined') {
+  initToolInspector();
+}

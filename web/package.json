@@ -9,7 +9,7 @@
     "qa:seo": "node scripts/seo-qa.mjs",
     "preview": "astro preview",
     "test": "playwright test",
-    "test:worker": "node --test tests/worker.test.js tests/localize-tool-links.test.js tests/build-llms.test.js",
+    "test:worker": "node --test tests/worker.test.js tests/localize-tool-links.test.js tests/build-llms.test.js tests/tool-inspector.test.js",
     "test:market-report": "node --test tests/market-report.test.js",
     "report:countries": "node scripts/build-country-performance-report.mjs"
   },

@@ -1099,6 +1099,85 @@ for (const [lang, labels] of Object.entries(SYNTHID_LABELS)) {
   if (translations[lang]) Object.assign(translations[lang], labels);
 }
 
+// ─── Self-healing engine loader & inline retry labels (merged above) ──
+const LOADER_RETRY_LABELS = {
+  'zh-CN': {
+    'status.engine_load_failed': '本地检测引擎加载失败，请检查网络后重试。',
+    'status.analysis_failed': '文件分析未能完成，请重试或更换文件。',
+    'status.sample_load_failed': '样本加载失败，请检查网络后重试。',
+    'status.retry': '重试',
+    'video.frame_failed_detail': '视频帧水印分析未能完成，容器元数据结果仍可查看。',
+    'video.retry_frames': '重试视频帧分析',
+  },
+  'zh-TW': {
+    'status.engine_load_failed': '本機偵測引擎載入失敗，請檢查網路後重試。',
+    'status.analysis_failed': '檔案分析未能完成，請重試或更換檔案。',
+    'status.sample_load_failed': '樣本載入失敗，請檢查網路後重試。',
+    'status.retry': '重試',
+    'video.frame_failed_detail': '影片幀浮水印分析未能完成，容器元數據結果仍可查看。',
+    'video.retry_frames': '重試影片幀分析',
+  },
+  'en': {
+    'status.engine_load_failed': 'Could not load the local detection engine. Check your connection and try again.',
+    'status.analysis_failed': 'File analysis could not be completed. Please try again.',
+    'status.sample_load_failed': 'Could not load the sample file. Check your connection and try again.',
+    'status.retry': 'Retry',
+    'video.frame_failed_detail': 'Video frame watermark extraction could not be completed. Container metadata results above remain available.',
+    'video.retry_frames': 'Retry frame extraction',
+  },
+  'ja': {
+    'status.engine_load_failed': 'ローカル検出エンジンの読み込みに失敗しました。通信環境を確認して再試行してください。',
+    'status.analysis_failed': 'ファイルの分析を完了できませんでした。もう一度お試しください。',
+    'status.sample_load_failed': 'サンプルファイルの読み込みに失敗しました。もう一度お試しください。',
+    'status.retry': '再試行',
+    'video.frame_failed_detail': '動画フレームの透かし分析を完了できませんでした。コンテナのメタデータ結果は引き続き確認できます。',
+    'video.retry_frames': 'フレーム分析を再試行',
+  },
+  'ko': {
+    'status.engine_load_failed': '로컬 감지 엔진을 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 시도해 주세요.',
+    'status.analysis_failed': '파일 분석을 완료하지 못했습니다. 다시 시도해 주세요.',
+    'status.sample_load_failed': '샘플 파일을 불러오지 못했습니다. 다시 시도해 주세요.',
+    'status.retry': '다시 시도',
+    'video.frame_failed_detail': '동영상 프레임 워터마크 분석을 완료하지 못했습니다. 위의 컨테이너 메타데이터 결과는 계속 확인할 수 있습니다.',
+    'video.retry_frames': '프레임 분석 다시 시도',
+  },
+  'de': {
+    'status.engine_load_failed': 'Die lokale Erkennungs-Engine konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
+    'status.analysis_failed': 'Die Dateianalyse konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.',
+    'status.sample_load_failed': 'Die Beispieldatei konnte nicht geladen werden. Bitte versuchen Sie es erneut.',
+    'status.retry': 'Erneut versuchen',
+    'video.frame_failed_detail': 'Die Video-Frame-Wasserzeichenanalyse konnte nicht abgeschlossen werden. Die Container-Metadaten oben bleiben verfügbar.',
+    'video.retry_frames': 'Frame-Analyse wiederholen',
+  },
+  'fr': {
+    'status.engine_load_failed': 'Impossible de charger le moteur de détection local. Vérifiez votre connexion et réessayez.',
+    'status.analysis_failed': 'L’analyse du fichier n’a pas pu aboutir. Veuillez réessayer.',
+    'status.sample_load_failed': 'Impossible de charger le fichier d’exemple. Veuillez réessayer.',
+    'status.retry': 'Réessayer',
+    'video.frame_failed_detail': 'L’extraction des images vidéo n’a pas pu aboutir. Les métadonnées du conteneur ci-dessus restent disponibles.',
+    'video.retry_frames': 'Réessayer l’analyse des images',
+  },
+  'es': {
+    'status.engine_load_failed': 'No se pudo cargar el motor de detección local. Comprueba tu conexión e inténtalo de nuevo.',
+    'status.analysis_failed': 'No se pudo completar el análisis del archivo. Inténtalo de nuevo.',
+    'status.sample_load_failed': 'No se pudo cargar el archivo de muestra. Inténtalo de nuevo.',
+    'status.retry': 'Reintentar',
+    'video.frame_failed_detail': 'No se pudo completar el análisis de fotogramas del vídeo. Los metadatos del contenedor siguen disponibles arriba.',
+    'video.retry_frames': 'Reintentar análisis de fotogramas',
+  },
+  'pt-BR': {
+    'status.engine_load_failed': 'Não foi possível carregar o mecanismo local de detecção. Verifique sua conexão e tente novamente.',
+    'status.analysis_failed': 'Não foi possível concluir a análise do arquivo. Tente novamente.',
+    'status.sample_load_failed': 'Não foi possível carregar o arquivo de exemplo. Tente novamente.',
+    'status.retry': 'Tentar novamente',
+    'video.frame_failed_detail': 'Não foi possível concluir a extração de quadros do vídeo. Os metadados do contêiner acima continuam disponíveis.',
+    'video.retry_frames': 'Tentar extração de quadros novamente',
+  },
+};
+for (const [lang, labels] of Object.entries(LOADER_RETRY_LABELS)) {
+  if (translations[lang]) Object.assign(translations[lang], labels);
+}
+
 // ─── OG locale map ───────────────────────────────────────────────
 const OG_LOCALE = {
   'zh-CN': 'zh_CN', 'zh-TW': 'zh_TW', 'en': 'en_US',

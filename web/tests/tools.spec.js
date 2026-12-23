@@ -459,3 +459,72 @@ test('sample buttons disable while a sample run is in progress to prevent duplic
   await expect(fireflyBtn).toBeEnabled();
   await expect(tamperedBtn).toBeEnabled();
 });
+
+test('C2PA validator renders non-HTTP(S) validation_status URLs as escaped text instead of clickable links', async ({ page }) => {
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/javascript',
+      body: `
+        export default async function init() {}
+        export function initPanicHook() {}
+        export function verifyC2pa() {
+          return {
+            state: 'invalid',
+            manifest: null,
+            raw_json: null,
+            validation_status: [
+              {
+                code: 'ingredient.manifest.missing',
+                url: 'javascript:void(0)',
+                explanation: 'Ingredient manifest could not be resolved'
+              },
+              {
+                code: 'ingredient.manifest.data',
+                url: 'data:text/html,<script>alert(1)</script>',
+                explanation: 'Untrusted data URL'
+              },
+              {
+                code: 'assertion.hashedURI.match',
+                url: 'self#jumbf=/c2pa/urn:uuid:1234/c2pa.assertions/c2pa.hash.data',
+                explanation: 'Internal JUMBF reference'
+              },
+              {
+                code: 'spec.reference',
+                url: 'https://c2pa.org/specifications/',
+                explanation: 'Official C2PA specification'
+              }
+            ]
+          };
+        }
+      `,
+    });
+  });
+
+  await page.goto('/en/tools/c2pa-validator/');
+  await page.locator('#tool-file-input').setInputFiles({
+    name: 'crafted-c2pa.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
+  });
+
+  const out = page.locator('#tool-output');
+  await expect(out).toBeVisible({ timeout: 30000 });
+  await expect(out).toContainText('ingredient.manifest.missing');
+
+  const outHtml = await out.innerHTML();
+  expect(outHtml.match(/<a\s+[^>]*href="javascript:[^"]*"[^>]*>/i)).toBeNull();
+  expect(outHtml.match(/<a\s+[^>]*href="data:[^"]*"[^>]*>/i)).toBeNull();
+  expect(outHtml.match(/<a\s+[^>]*href="self#[^"]*"[^>]*>/i)).toBeNull();
+
+  const hrefs = await out.locator('a[href]').evaluateAll((els) => els.map((el) => el.getAttribute('href')));
+  expect(hrefs).toEqual(['https://c2pa.org/specifications/']);
+
+  const codeRefs = await out.locator('code.tool-raw-ref').allTextContents();
+  expect(codeRefs).toEqual([
+    'javascript:void(0)',
+    'data:text/html,<script>alert(1)</script>',
+    'self#jumbf=/c2pa/urn:uuid:1234/c2pa.assertions/c2pa.hash.data',
+  ]);
+  await expect(out.locator('script')).toHaveCount(0);
+});
