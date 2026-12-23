@@ -151,6 +151,44 @@ test('does not load the engine wasm until analysis is triggered', async ({ page 
   expect(pkgRequested).toBe(true);
 });
 
+test('preloads wasm concurrently when clicking Try Sample while keeping initial load lazy', async ({ page }) => {
+  let pkgRequested = false;
+  let pkgRequestedBeforeSampleFinish = false;
+  let releaseSample;
+  const sampleHeld = new Promise((resolve) => { releaseSample = resolve; });
+
+  page.on('request', (req) => {
+    if (req.url().includes('/pkg/aicheck.js')) pkgRequested = true;
+  });
+
+  await page.route('**/data/samples.json', async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify([{ id: 'sample-test', fileRef: '/samples/test-sample.png' }]),
+    });
+  });
+
+  await page.route('**/samples/test-sample.png', async (route) => {
+    await sampleHeld;
+    pkgRequestedBeforeSampleFinish = pkgRequested;
+    await route.fulfill({
+      contentType: 'image/png',
+      body: Buffer.from([137, 80, 78, 71]),
+    });
+  });
+
+  await page.goto('/');
+  await expect(page.locator('#open-sample')).toBeVisible();
+  expect(pkgRequested).toBe(false);
+
+  await page.locator('#open-sample').click();
+  await expect.poll(() => pkgRequested).toBe(true);
+  releaseSample();
+
+  await expect(page.locator('#report')).toBeVisible();
+  expect(pkgRequestedBeforeSampleFinish).toBe(true);
+});
+
 test('accepts and renders video metadata reports', async ({ page }) => {
   await page.goto('/');
 
