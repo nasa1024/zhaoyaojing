@@ -131,11 +131,9 @@ mod tests {
         height: u32,
         bg_lum: u8,
         text_lum: u8,
-        text_x: u32,
-        text_y: u32,
-        text_w: u32,
-        text_h: u32,
+        text_rect: (u32, u32, u32, u32),
     ) -> GrayImage {
+        let (text_x, text_y, text_w, text_h) = text_rect;
         let mut img = GrayImage::from_pixel(width, height, Luma([bg_lum]));
 
         // Simulate text runs (alternating bright/dark horizontal segments)
@@ -159,7 +157,7 @@ mod tests {
     #[test]
     fn test_detects_text_in_top_left() {
         // 800x600 image, gray background, white text overlay in top-left
-        let img = make_image_with_text_overlay(800, 600, 100, 220, 10, 10, 100, 30);
+        let img = make_image_with_text_overlay(800, 600, 100, 220, (10, 10, 100, 30));
         let dir = save_tmp_png(&img);
 
         let signals = detect(&dir.path().join("test.png")).unwrap();
@@ -178,7 +176,7 @@ mod tests {
     #[test]
     fn test_detects_text_in_bottom_right() {
         // Bright text in bottom-right corner
-        let img = make_image_with_text_overlay(800, 600, 80, 230, 690, 565, 100, 25);
+        let img = make_image_with_text_overlay(800, 600, 80, 230, (690, 565, 100, 25));
         let dir = save_tmp_png(&img);
 
         let signals = detect(&dir.path().join("test.png")).unwrap();

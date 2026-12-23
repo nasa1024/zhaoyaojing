@@ -23,7 +23,7 @@
   --accent-strong: var(--info);
   --danger-text: var(--fail);
   --border: rgba(244,240,232,0.14);
-  --border-strong: rgba(244,240,232,0.28);
+  --border-strong: #827e76;
   --text: #ECE7DC;
   --text-strong: #F4F0E8;
   --text-soft: #C9C3B6;
@@ -52,7 +52,7 @@
   --fail-strong: #ffb3b3;
 
   --shadow: 0 18px 60px rgba(0,0,0,0.35);
-  --focus-ring: 0 0 0 3px rgb(var(--accent-rgb) / 0.45);
+  --focus-ring: 0 0 0 3px #C8FF3D;
 
   /* 字体 */
   --font-display: "Space Grotesk", "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -76,7 +76,7 @@
   --accent-strong: var(--info);
   --danger-text: var(--fail);
   --border: rgba(21,21,21,0.14);
-  --border-strong: rgba(21,21,21,0.28);
+  --border-strong: #79756c;
   --text: var(--fp-ink);
   --text-strong: #101010;
   --text-soft: #4A463C;
@@ -90,16 +90,17 @@
   --fail-rgb: 185 28 28;
 
   --on-accent: #0f1a02;
-  --accent-text: #4d7c0f;        /* 骨白底上对比 ≈ 4.9:1 */
+  --accent-text: #3a5f0a;        /* 骨白底上对比 6.55:1，纯白底 7.44:1，surface-2 6.04:1 */
   --info: #1d4ed8;
   --info-strong: #1e40af;
   --info-text: #1d4ed8;
   --ok: #15803d;
-  --warn: #92600a;
+  --warn: #784c07;
   --fail: #b91c1c;
   --fail-strong: #b91c1c;
 
   --shadow: 0 16px 44px rgba(21,21,21,0.10);
+  --focus-ring: 0 0 0 3px #3a5f0a;
 }
 
 @media (prefers-reduced-motion: reduce) {

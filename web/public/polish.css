@@ -986,7 +986,7 @@ button.ghost:disabled, .tool-toolbar button:disabled {
   color: var(--text);
   font: 500 13px/1.4 var(--font-mono);
 }
-.tool-toolbar input[type="text"]:focus { outline: none; border-color: var(--pop-ink); box-shadow: var(--focus-ring); }
+.tool-toolbar input[type="text"]:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; border-color: var(--pop-ink); box-shadow: var(--focus-ring); }
 .tool-toolbar input[type="text"]:disabled {
   opacity: 0.55;
   cursor: not-allowed;

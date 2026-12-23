@@ -228,9 +228,7 @@ mod tests {
     #[test]
     fn test_find_bandwidth_cutoff_half() {
         let mut spectrum = vec![0.0; 1024];
-        for i in 0..300 {
-            spectrum[i] = 1.0;
-        }
+        spectrum[..300].fill(1.0);
         let result = find_bandwidth_cutoff(&spectrum, 48000);
         assert!(result.is_some());
         let (freq, ratio) = result.unwrap();
