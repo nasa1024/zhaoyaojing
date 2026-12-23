@@ -71,7 +71,16 @@
     "problemSignature": "Signature validation issue",
     "problemUnknown": "Validation issue",
     "noManifestProblem": "No readable C2PA manifest",
-    "noValidationProblems": "No validation problem reported"
+    "noValidationProblems": "No validation problem reported",
+    "localParser": "Browser-local inspection",
+    "fieldsGroup": "Fields",
+    "sensitive": "Sensitive",
+    "states": {
+      "trusted": "Trusted",
+      "valid": "Valid",
+      "invalid": "Invalid",
+      "unsigned": "Unsigned"
+    }
   },
   "tools": {
     "c2pa-validator": {

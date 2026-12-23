@@ -1,6 +1,7 @@
 ---
 import ToolBase from '../../layouts/ToolBase.astro';
 import { TOOL_LANGS, TOOL_LOCALES, TOOL_SLUGS, TOOL_TECH } from '../../data/localized-tools.js';
+import { getSiteChrome } from '../../data/site-chrome-i18n.js';
 
 const SITE_URL = 'https://www.aicheck365.com';
 const segment = Astro.url.pathname.split('/').filter(Boolean)[0];
@@ -8,6 +9,7 @@ const lang = TOOL_LANGS.includes(Astro.params.lang ?? segment) ? (Astro.params.l
 const slug = Astro.params.tool ?? Astro.url.pathname.split('/').filter(Boolean).at(-1);
 if (!slug || !TOOL_SLUGS.includes(slug)) throw new Error(`Unsupported tool route: ${slug}`);
 const locale = TOOL_LOCALES[lang] ?? TOOL_LOCALES.en;
+const chrome = getSiteChrome(lang);
 const copy = locale.tools[slug];
 const prefix = lang === 'zh-CN' ? '' : `/${lang}`;
 const homeHref = prefix ? `${prefix}/` : '/';
@@ -69,7 +71,7 @@ const jsonLd = [
 
 <ToolBase title={copy.title} description={copy.description} canonical={canonical} lang={lang} jsonLd={jsonLd} toolType={slug}>
   <main class="page content-page">
-    <nav class="breadcrumb" aria-label="breadcrumb">
+    <nav class="breadcrumb" aria-label={chrome.breadcrumb}>
       <a href={homeHref}>{locale.nav.home}</a>
       <span aria-hidden="true"> › </span>
       <a href={toolsHref}>{locale.nav.tools}</a>
@@ -79,7 +81,7 @@ const jsonLd = [
 
     <article class="card content-article priority-seo-page">
       <h1>{copy.h1}</h1>
-      <p class="article-meta">2026-08-10 · local browser parser · {slug}</p>
+      <p class="article-meta">2026-08-10 · {locale.ui.localParser}</p>
       <p class="lead-text">{copy.lead}</p>
 
       <section id="tool-inspector" data-tool={slug} class="card tool-card">

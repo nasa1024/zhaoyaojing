@@ -1,5 +1,6 @@
 ---
 import { TOOL_LANGS, TOOL_LOCALES } from '../data/localized-tools.js';
+import { getSiteChrome } from '../data/site-chrome-i18n.js';
 import SiteHeader from '../components/SiteHeader.astro';
 
 interface Props {
@@ -35,6 +36,7 @@ const FOOTER_LANGS = [
 const META_DESCRIPTION_MAX_LENGTH = 170;
 const META_DESCRIPTION_MIN_BOUNDARY = 50;
 const locale = TOOL_LOCALES[lang] ?? TOOL_LOCALES.en;
+const chrome = getSiteChrome(lang);
 const BLOG_LABELS: Record<string, string> = {
   'zh-CN': '博客',
   'zh-TW': '部落格',
@@ -299,7 +301,7 @@ const allJsonLd = [...siteJsonLd, ...customJsonLd];
           <a href={termsHref}>{legalLabels.terms}</a>
           <a href={contactHref}>{legalLabels.contact}</a>
         </div>
-        <nav class="footer-links footer-langs" aria-label="Languages">
+        <nav class="footer-links footer-langs" aria-label={chrome.footerLanguages}>
           {FOOTER_LANGS.map(([code, label]) => (
             <a
               href={TOOL_LANGS.includes(code) ? localizedPath(canonicalPath, code) : `/${code}/`}
@@ -310,11 +312,11 @@ const allJsonLd = [...siteJsonLd, ...customJsonLd];
             >{label}</a>
           ))}
         </nav>
-        <div class="footer-links footer-featured" aria-label="Featured">
+        <div class="footer-links footer-featured" aria-label={chrome.footerFeatured}>
           <a href="/en/ai-video-detector/" lang="en" data-no-localize>AI Video Detector</a>
           <a href="/research/ai-media-provenance-report-2026-q3/" lang="en" data-no-localize>AI Media Provenance Report 2026 Q3</a>
         </div>
-        <p class="footer-note">© {new Date().getFullYear()} AICheck365 · Local browser analysis · No file upload</p>
+        <p class="footer-note">{chrome.footerNote}</p>
       </div>
     </footer>
 
