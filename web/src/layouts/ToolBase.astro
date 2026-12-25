@@ -1,7 +1,7 @@
 ---
+import Base from './Base.astro';
 import { TOOL_LANGS, TOOL_LOCALES } from '../data/localized-tools.js';
 import { getSiteChrome } from '../data/site-chrome-i18n.js';
-import SiteHeader from '../components/SiteHeader.astro';
 
 interface Props {
   title: string;
@@ -15,47 +15,14 @@ interface Props {
   alternateLangs?: string[];
 }
 
-const {
-  title,
-  description,
-  canonical,
-  lang,
-  jsonLd,
-  toolType = 'hub',
-  robots = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
-  singleLang = false,
-  alternateLangs,
-} = Astro.props;
-const SITE_URL = 'https://www.aicheck365.com';
+const { title, description, canonical, lang, jsonLd, toolType = 'hub', robots, singleLang = false, alternateLangs } = Astro.props;
+
 const DEFAULT_LANG = 'zh-CN';
-const ALL_SITE_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
-const FOOTER_LANGS = [
+const FOOTER_LANGS: [string, string][] = [
   ['zh-CN', '中文（简）'], ['zh-TW', '中文（繁）'], ['en', 'English'], ['ja', '日本語'], ['ko', '한국어'],
   ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español'], ['pt-BR', 'Português'],
 ];
-const META_DESCRIPTION_MAX_LENGTH = 170;
-const META_DESCRIPTION_MIN_BOUNDARY = 50;
-const locale = TOOL_LOCALES[lang] ?? TOOL_LOCALES.en;
-const chrome = getSiteChrome(lang);
-const BLOG_LABELS: Record<string, string> = {
-  'zh-CN': '博客',
-  'zh-TW': '部落格',
-  en: 'Blog',
-  ja: 'ブログ',
-  ko: '블로그',
-  de: 'Blog',
-};
-const blogLabel = BLOG_LABELS[lang] ?? 'Blog';
-const prefix = lang === DEFAULT_LANG ? '' : `/${lang}`;
-const homeHref = prefix ? `${prefix}/` : '/';
-const toolsHref = `${prefix}/tools/`;
-const platformsHref = `${prefix}/platforms/`;
-const blogHref = `${prefix}/blog/`;
-const methodologyHref = `${prefix}/methodology/`;
-const aboutHref = `${prefix}/about/`;
-const privacyHref = `${prefix}/privacy/`;
-const termsHref = `${prefix}/terms/`;
-const contactHref = `${prefix}/contact/`;
+const BLOG_LABELS: Record<string, string> = { 'zh-CN': '博客', 'zh-TW': '部落格', en: 'Blog', ja: 'ブログ', ko: '블로그', de: 'Blog' };
 const LEGAL_LABELS: Record<string, { about: string; privacy: string; terms: string; contact: string }> = {
   'zh-CN': { about: '关于', privacy: '隐私政策', terms: '服务条款', contact: '联系' },
   'zh-TW': { about: '關於', privacy: '隱私權政策', terms: '服務條款', contact: '聯絡' },
@@ -64,264 +31,53 @@ const LEGAL_LABELS: Record<string, { about: string; privacy: string; terms: stri
   ko: { about: '소개', privacy: '개인정보', terms: '약관', contact: '문의' },
   de: { about: 'Über uns', privacy: 'Datenschutz', terms: 'Bedingungen', contact: 'Kontakt' },
 };
-const legalLabels = LEGAL_LABELS[lang] ?? LEGAL_LABELS.en;
-const OG_LOCALE = { 'zh-CN': 'zh_CN', 'zh-TW': 'zh_TW', en: 'en_US', ja: 'ja_JP', ko: 'ko_KR', de: 'de_DE' };
-const BRAND_DESCRIPTOR = {
-  'zh-CN': 'AI 图片视频检测',
-  'zh-TW': 'AI 圖片影片檢測',
-  en: 'AI Media Detector',
-  ja: 'AI画像・動画検出',
-  ko: 'AI 이미지·영상 검출',
-  de: 'KI-Medienerkennung',
-};
 
-function stripLocale(pathname: string) {
-  const parts = pathname.split('/').filter(Boolean);
-  if (parts.length && TOOL_LANGS.includes(parts[0])) parts.shift();
-  return parts.length ? `/${parts.join('/')}/` : '/';
-}
-
-function localizedPath(pathname: string, targetLang: string) {
-  const clean = stripLocale(pathname);
-  if (targetLang === DEFAULT_LANG) return clean;
-  return clean === '/' ? `/${targetLang}/` : `/${targetLang}${clean}`;
-}
-
-function normalizeMetaTitle(value: string, pageLang: string) {
-  let normalized = value;
-  if (normalized.length > 70) {
-    normalized = normalized
-      .replace(' | AICheck365 Blog', ' | AICheck365')
-      .replace('AICheck365 · AI Image/Video Detector | Free AI-Generated Media Detection', 'AICheck365 AI Media Detector | Local AI Image and Video Checks');
-  }
-  if (normalized.length > 70) {
-    normalized = `${normalized.slice(0, 67).replace(/\s+\S*$/, '')}...`;
-  }
-  const descriptor = BRAND_DESCRIPTOR[pageLang] ?? BRAND_DESCRIPTOR.en;
-  if (normalized.endsWith(' | AICheck365') && normalized.slice(0, -13).includes('AICheck365')) {
-    normalized = `${normalized.slice(0, -13)} | ${descriptor}`;
-  }
-  if (normalized.length < 30 && !normalized.includes(descriptor)) {
-    const [head] = normalized.split(' | AICheck365');
-    const suffix = head.includes('AICheck365') ? descriptor : `AICheck365 ${descriptor}`;
-    return normalized.includes(' | AICheck365')
-      ? normalized.replace(' | AICheck365', ` | ${suffix}`)
-      : `${normalized} | ${suffix}`;
-  }
-  return normalized;
-}
-
-function normalizeMetaDescription(value: string) {
-  const normalized = value.trim().replace(/\s+/g, ' ');
-  if (normalized.length <= META_DESCRIPTION_MAX_LENGTH) return normalized;
-  const candidate = normalized.slice(0, META_DESCRIPTION_MAX_LENGTH);
-  let sentenceEnd = -1;
-  for (const match of candidate.matchAll(/(?:[.!?](?=\s|$)|[。！？])/g)) sentenceEnd = (match.index ?? -1) + 1;
-  if (sentenceEnd >= META_DESCRIPTION_MIN_BOUNDARY) return candidate.slice(0, sentenceEnd).trim();
-  const wordEnd = candidate.lastIndexOf(' ', META_DESCRIPTION_MAX_LENGTH - 1);
-  if (wordEnd >= META_DESCRIPTION_MIN_BOUNDARY) return `${candidate.slice(0, wordEnd).replace(/[,;:，；：-]+$/u, '').trimEnd()}…`;
-  let clauseEnd = -1;
-  for (const match of candidate.matchAll(/[,;:，、；：]/gu)) clauseEnd = (match.index ?? -1) + 1;
-  if (clauseEnd >= META_DESCRIPTION_MIN_BOUNDARY) return `${candidate.slice(0, clauseEnd).replace(/[,;:，、；：]+$/u, '').trimEnd()}…`;
-  return normalized;
-}
-
+const locale = TOOL_LOCALES[lang] ?? TOOL_LOCALES.en;
+const chrome = getSiteChrome(lang);
+const legal = LEGAL_LABELS[lang] ?? LEGAL_LABELS.en;
+const prefix = lang === DEFAULT_LANG ? '' : `/${lang}`;
+const homeHref = prefix ? `${prefix}/` : '/';
 const canonicalPath = new URL(canonical).pathname;
-const seoTitle = normalizeMetaTitle(title, lang);
-const seoDescription = normalizeMetaDescription(description);
+const toolPath = prefix && canonicalPath.startsWith(`${prefix}/`) ? canonicalPath.slice(prefix.length) : canonicalPath;
 const pageAlternateLangs = (alternateLangs ?? TOOL_LANGS).filter((targetLang) => TOOL_LANGS.includes(targetLang));
-const headerNavItems = [
-  { href: platformsHref, label: locale.nav.platforms },
-  { href: toolsHref, label: locale.nav.tools },
-  { href: blogHref, label: blogLabel },
-  { href: methodologyHref, label: locale.nav.methodology },
+
+const navItems = [
+  { href: `${prefix}/platforms/`, label: locale.nav.platforms },
+  { href: `${prefix}/tools/`, label: locale.nav.tools },
+  { href: `${prefix}/blog/`, label: BLOG_LABELS[lang] ?? 'Blog' },
+  { href: `${prefix}/methodology/`, label: locale.nav.methodology },
 ];
-const headerMobileItems = [
+const mobileItems = [
   { href: homeHref, label: locale.nav.home },
-  ...headerNavItems,
-  { href: aboutHref, label: legalLabels.about },
-  { href: privacyHref, label: legalLabels.privacy },
-  { href: contactHref, label: legalLabels.contact },
+  ...navItems,
+  { href: `${prefix}/about/`, label: legal.about },
+  { href: `${prefix}/privacy/`, label: legal.privacy },
+  { href: `${prefix}/contact/`, label: legal.contact },
 ];
-const headerLangOptions = FOOTER_LANGS.map(([code, label]) => {
-  const hasLocalizedVariant = !singleLang && TOOL_LANGS.includes(code) && pageAlternateLangs.includes(code);
-  const href = hasLocalizedVariant
-    ? localizedPath(canonicalPath, code)
-    : (code === DEFAULT_LANG ? '/' : `/${code}/`);
-  return { code, label, href };
-});
-const siteJsonLd = [
-  {
-    '@context': 'https://schema.org',
-    '@type': 'Organization',
-    '@id': `${SITE_URL}/#organization`,
-    name: 'AICheck365',
-    url: SITE_URL,
-    logo: `${SITE_URL}/og.png`,
-    sameAs: ['https://github.com/nasa1024/zhaoyaojing'],
-    contactPoint: {
-      '@type': 'ContactPoint',
-      contactType: 'customer support',
-      email: 'contact@aicheck365.com',
-      availableLanguage: ALL_SITE_LANGS,
-    },
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'WebSite',
-    '@id': `${SITE_URL}/#website`,
-    name: 'AICheck365',
-    alternateName: ['AI Check 365', 'AICheck'],
-    url: SITE_URL,
-    inLanguage: ALL_SITE_LANGS,
-    publisher: { '@id': `${SITE_URL}/#organization` },
-  },
+const footerLinks = [
+  { href: homeHref, label: locale.nav.home },
+  { href: `${prefix}/platforms/`, label: locale.nav.platforms },
+  { href: `${prefix}/tools/`, label: locale.nav.tools },
+  { href: `${prefix}/methodology/`, label: locale.nav.methodology },
+  { href: `${prefix}/about/`, label: legal.about },
+  { href: `${prefix}/privacy/`, label: legal.privacy },
+  { href: `${prefix}/terms/`, label: legal.terms },
+  { href: `${prefix}/contact/`, label: legal.contact },
 ];
-const customJsonLd = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
-const allJsonLd = [...siteJsonLd, ...customJsonLd];
+const footerLangs = FOOTER_LANGS.map(([code, label]) => ({
+  code,
+  label,
+  href: TOOL_LANGS.includes(code) ? (code === DEFAULT_LANG ? toolPath : `/${code}${toolPath}`) : `/${code}/`,
+}));
 ---
 
-<!doctype html>
-<html lang={lang}>
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>{seoTitle}</title>
-    <meta name="description" content={seoDescription} />
-    <meta name="robots" content={robots} />
-    <meta name="application-name" content="AICheck365" />
-    <meta name="author" content="AICheck365" />
-    <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <meta name="theme-color" content="#101727" />
-    <meta name="color-scheme" content="dark light" />
-    <link rel="canonical" href={canonical} />
-    {!singleLang && (
-      <>
-        <link rel="alternate" hreflang="x-default" href={`${SITE_URL}${localizedPath(canonicalPath, 'en')}`} />
-        {pageAlternateLangs.map((targetLang) => (
-          <link
-            rel="alternate"
-            hreflang={targetLang}
-            href={`${SITE_URL}${localizedPath(canonicalPath, targetLang)}`}
-          />
-        ))}
-      </>
-    )}
-    <link rel="sitemap" type="application/xml" href={`${SITE_URL}/sitemap-index.xml`} />
-    <link rel="llms-txt" href={`${SITE_URL}/llms.txt`} />
-    <link rel="llms-full-txt" href={`${SITE_URL}/llms-full.txt`} />
-    <link rel="author" href={`${SITE_URL}${aboutHref}`} />
-    <link rel="privacy-policy" href={`${SITE_URL}${privacyHref}`} />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content={canonical} />
-    <meta property="og:title" content={seoTitle} />
-    <meta property="og:description" content={seoDescription} />
-    <meta property="og:image" content={`${SITE_URL}/og.png`} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="AICheck365 local AI media metadata tools" />
-    <meta property="og:site_name" content="AICheck365" />
-    <meta property="og:locale" content={OG_LOCALE[lang] ?? 'en_US'} />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={seoTitle} />
-    <meta name="twitter:description" content={seoDescription} />
-    <meta name="twitter:image" content={`${SITE_URL}/og.png`} />
-    {allJsonLd.length > 0 && <script type="application/ld+json" set:html={JSON.stringify(allJsonLd)} />}
-
-    <script is:inline>
-      window.dataLayer = window.dataLayer || [];
-      window.gtag = window.gtag || function gtag(){ dataLayer.push(arguments); };
-      (function initConsentDefault() {
-        var key = 'aicheck_consent_v1';
-        var stored = null;
-        try { stored = JSON.parse(localStorage.getItem(key) || 'null'); } catch {}
-        var lang = document.documentElement.lang || '';
-        var tz = '';
-        try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch {}
-        var europeTz = /^Europe\//.test(tz) || ['Atlantic/Canary', 'Atlantic/Madeira', 'Atlantic/Azores'].includes(tz);
-        var consentRequired = ['de', 'fr', 'es'].includes(lang) || europeTz;
-        var state = stored && stored.state ? stored.state : (consentRequired ? 'unset_required' : 'granted_all');
-        var granted = state === 'granted_all';
-        window.__AICHECK_CONSENT_REQUIRED__ = consentRequired;
-        window.__AICHECK_CONSENT_STATE__ = state;
-        window.__AICHECK_IMPACT_STAT_SRC__ = 'https://utt.impactcdn.com/P-A8151808-6473-4831-b4b6-3341eeb5b97c1.js';
-        window.gtag('consent', 'default', {
-          ad_storage: granted ? 'granted' : 'denied',
-          analytics_storage: granted ? 'granted' : 'denied',
-          ad_user_data: granted ? 'granted' : 'denied',
-          ad_personalization: granted ? 'granted' : 'denied',
-        });
-      })();
-      window.gtag('js', new Date());
-      window.gtag('config', 'G-8RF8YQ5YB1', { anonymize_ip: true });
-    </script>
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-8RF8YQ5YB1"></script>
-
-    <script is:inline>
-      // Same pre-paint theme as the main layout: saved choice, else the OS setting.
-      (function () {
-        var t = null;
-        try { t = localStorage.getItem('theme') || localStorage.getItem('aicheck_theme'); } catch (e) {}
-        if (!t) t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', t);
-      })();
-    </script>
-
-    <link rel="icon" type="image/svg+xml" href="/og.svg" />
-    <link rel="alternate icon" type="image/png" href="/og.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" media="print" onload="this.media='all'" />
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" /></noscript>
-    <link rel="stylesheet" href="/tokens.css" />
-    <link rel="stylesheet" href="/style.css" />
-    <link rel="stylesheet" href="/polish.css" />
-  </head>
-  <body data-page-type={toolType === 'hub' ? 'tool_hub' : 'tool'} data-tool-type={toolType} data-page-locale={lang}>
-    <SiteHeader
-      homeHref={homeHref}
-      currentLang={lang}
-      navItems={headerNavItems}
-      mobileItems={headerMobileItems}
-      langOptions={headerLangOptions}
-    />
-
-    <div id="main-content" class="skip-target" tabindex="-1"></div>
-    <slot />
-
-    <footer class="site-footer">
-      <div class="footer-inner">
-        <div class="footer-links">
-          <a href={homeHref}>{locale.nav.home}</a>
-          <a href={platformsHref}>{locale.nav.platforms}</a>
-          <a href={toolsHref}>{locale.nav.tools}</a>
-          <a href={methodologyHref}>{locale.nav.methodology}</a>
-          <a href={aboutHref}>{legalLabels.about}</a>
-          <a href={privacyHref}>{legalLabels.privacy}</a>
-          <a href={termsHref}>{legalLabels.terms}</a>
-          <a href={contactHref}>{legalLabels.contact}</a>
-        </div>
-        <nav class="footer-links footer-langs" aria-label={chrome.footerLanguages}>
-          {FOOTER_LANGS.map(([code, label]) => (
-            <a
-              href={TOOL_LANGS.includes(code) ? localizedPath(canonicalPath, code) : `/${code}/`}
-              lang={code}
-              hreflang={code}
-              data-no-localize
-              aria-current={code === lang ? 'true' : undefined}
-            >{label}</a>
-          ))}
-        </nav>
-        <div class="footer-links footer-featured" aria-label={chrome.footerFeatured}>
-          <a href="/en/ai-video-detector/" lang="en" data-no-localize>AI Video Detector</a>
-          <a href="/research/ai-media-provenance-report-2026-q3/" lang="en" data-no-localize>AI Media Provenance Report 2026 Q3</a>
-        </div>
-        <p class="footer-note">{chrome.footerNote}</p>
-      </div>
-    </footer>
-
-    <script type="module" src="/scripts/market-analytics.js"></script>
-    <script type="module" src="/scripts/consent.js"></script>
-    <script type="module" src="/scripts/header-controls.js"></script>
-  </body>
-</html>
+<Base
+  title={title} description={description} canonical={canonical} lang={lang} jsonLd={jsonLd} robots={robots}
+  singleLang={singleLang} alternateLangs={pageAlternateLangs}
+  ogImageAlt="AICheck365 local AI media metadata tools"
+  bodyPageType={toolType === 'hub' ? 'tool_hub' : 'tool'} bodyToolType={toolType} bodyPageLocale={lang}
+  loadLangInit={false}
+  navItems={navItems} mobileItems={mobileItems} footerLinks={footerLinks} footerLangs={footerLangs} footerNote={chrome.footerNote}
+>
+  <slot />
+</Base>

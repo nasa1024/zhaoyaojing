@@ -380,9 +380,22 @@ test('marks /samples/ assets noindex and adds Cache-Control on public CSS/JS', a
   const sample = await worker.fetch(new Request('https://www.aicheck365.com/samples/plain-photo.jpg'), env);
   assert.equal(sample.headers.get('x-robots-tag'), 'noindex');
 
-  for (const assetPath of ['/tokens.css', '/style.css', '/polish.css', '/scripts/i18n.js']) {
+  for (const assetPath of [
+    '/tokens.css',
+    '/style.css',
+    '/polish.css',
+    '/scripts/i18n.js',
+    '/pkg/aicheck.js',
+    '/pkg/aicheck_bg.wasm',
+  ]) {
     const asset = await worker.fetch(new Request(`https://www.aicheck365.com${assetPath}`), env);
     assert.equal(asset.headers.get('cache-control'), 'public, max-age=86400, stale-while-revalidate=604800', assetPath);
     assert.equal(asset.headers.get('x-robots-tag'), null, assetPath);
   }
+
+  const missingWasm = await worker.fetch(
+    new Request('https://www.aicheck365.com/pkg/aicheck_bg.wasm'),
+    { ASSETS: { fetch: async () => new Response('not found', { status: 404 }) } },
+  );
+  assert.equal(missingWasm.headers.get('cache-control'), null);
 });
