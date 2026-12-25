@@ -1,6 +1,14 @@
 import { ensureWasm, getFfmpeg, EngineLoadError } from './engine-loader.js';
 import { saveHistory, loadHistoryRaw, renderHistory } from './history.js';
 import { escapeHtml, labelForConfidence } from './format.js';
+import {
+  BATCH_FILTERS,
+  matchesBatchFilter,
+  filterBatchResults,
+  buildBatchCsv,
+  buildBatchJson,
+  downloadBlob,
+} from './batch-export.js';
 
 const i18nModuleUrl = '/scripts/i18n.js';
 const renderModuleUrl = '/scripts/render.js';
@@ -24,11 +32,12 @@ export function initDetector() {
   const historyListEl  = document.querySelector('#history-list');
   const expertModeEl   = document.getElementById('expert-mode');
 
-  let wasmApi          = null;
-  let selectedFiles    = [];
-  let isAnalyzing      = false;
-  let lastSingleReport = null;
-  let lastStatusSpec   = null;
+  let wasmApi           = null;
+  let selectedFiles     = [];
+  let isAnalyzing       = false;
+  let lastSingleReport  = null;
+  let lastStatusSpec    = null;
+  let activeBatchFilter = 'all';
 
   // ─── Init ────────────────────────────────────────────────────────
   // Theme, language switch, and hamburger menu are owned by /scripts/lang-init.js
@@ -152,6 +161,7 @@ export function initDetector() {
         file_count: results.length,
       });
 
+      activeBatchFilter = 'all';
       renderReports(results);
       saveHistory(results);
       renderHistory({ historyListEl, emptyStateEl, reportEl, t, renderSingleReport });
@@ -437,15 +447,43 @@ export function initDetector() {
     // Summary bar for batch
     const aiCount = results.filter(r => r.report.ai_generated).length;
     const expertOn = expertModeEl?.checked ?? false;
+    const filterFallbacks = {
+      all: 'All',
+      ai: 'AI detected',
+      none: 'No signals',
+      high: 'High',
+      medium: 'Medium',
+      low: 'Low',
+    };
+    const filterPillsHtml = BATCH_FILTERS.map((key) => {
+      const count = filterBatchResults(results, key).length;
+      const isActive = key === activeBatchFilter;
+      const label = t(`batch.filter.${key}`) || filterFallbacks[key];
+      return `<button type="button" class="batch-filter-pill${isActive ? ' is-active' : ''}" data-batch-filter="${key}" aria-pressed="${isActive ? 'true' : 'false'}">${escapeHtml(label)} <span class="batch-filter-count">${count}</span></button>`;
+    }).join('');
+
     const summaryHtml = `
       <div class="batch-summary">
-        <strong>${results.length} ${t('batch.files') || 'files'}</strong> —
-        <span class="badge ${aiCount > 0 ? 'high' : 'none'}">${aiCount} ${t('batch.ai_detected') || 'AI signals detected'}</span>
-        <button class="share-btn" id="share-btn">${t('share.button') || '📋 Copy Report'}</button>
+        <div class="batch-summary-top">
+          <div class="batch-summary-meta">
+            <strong>${results.length} ${escapeHtml(t('batch.files') || 'files')}</strong> —
+            <span class="badge ${aiCount > 0 ? 'high' : 'none'}">${aiCount} ${escapeHtml(t('batch.ai_detected') || 'AI signals detected')}</span>
+            <span class="batch-visible-count" data-batch-visible-count></span>
+          </div>
+          <div class="batch-actions">
+            <button type="button" class="share-btn" id="share-btn">${escapeHtml(t('share.button') || '📋 Copy Report')}</button>
+            <button type="button" class="share-btn batch-export-btn" id="export-csv-btn">${escapeHtml(t('batch.export_csv') || 'Export CSV')}</button>
+            <button type="button" class="share-btn batch-export-btn" id="export-json-btn">${escapeHtml(t('batch.export_json') || 'Export JSON')}</button>
+            <span class="batch-copy-status sr-only" role="status" aria-live="polite"></span>
+          </div>
+        </div>
+        <div class="batch-filters" role="group" aria-label="${escapeHtml(t('batch.filter.label') || 'Filter results')}">
+          ${filterPillsHtml}
+        </div>
       </div>
       <div class="batch-results">
         ${results.map((r, i) => `
-          <details class="batch-item" ${i === 0 ? 'open' : ''}>
+          <details class="batch-item" data-batch-idx="${i}" ${i === 0 ? 'open' : ''}>
             <summary class="batch-item-header">
               <span class="badge ${r.report.overall_confidence || 'none'}">${escapeHtml(labelForConfidence(r.report.overall_confidence))}</span>
               <span class="batch-item-name">${escapeHtml(r.file.name)}</span>
@@ -453,6 +491,7 @@ export function initDetector() {
             <div class="batch-item-body" data-batch-idx="${i}"></div>
           </details>
         `).join('')}
+        <div class="batch-empty-filter hidden" role="status">${escapeHtml(t('batch.filter.empty') || 'No files match this filter.')}</div>
       </div>
     `;
     reportEl.innerHTML = summaryHtml;
@@ -461,7 +500,64 @@ export function initDetector() {
       const bodyEl = reportEl.querySelector(`.batch-item-body[data-batch-idx="${i}"]`);
       if (bodyEl) renderResult(bodyEl, r.report, { expert: expertOn });
     });
-    document.getElementById('share-btn')?.addEventListener('click', () => copyReport(results));
+
+    const applyBatchFilter = (filter) => {
+      activeBatchFilter = BATCH_FILTERS.includes(filter) ? filter : 'all';
+      let visibleCount = 0;
+      reportEl.querySelectorAll('.batch-item').forEach((itemEl) => {
+        const idx = Number(itemEl.dataset.batchIdx);
+        const visible = matchesBatchFilter(results[idx], activeBatchFilter);
+        itemEl.classList.toggle('hidden', !visible);
+        if (visible) visibleCount += 1;
+      });
+      reportEl.querySelectorAll('.batch-filter-pill').forEach((pillEl) => {
+        const active = pillEl.dataset.batchFilter === activeBatchFilter;
+        pillEl.classList.toggle('is-active', active);
+        pillEl.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      const countEl = reportEl.querySelector('[data-batch-visible-count]');
+      if (countEl) {
+        const tpl = t('batch.visible_count') || 'Showing {visible} of {total} files';
+        countEl.textContent = tpl
+          .replace('{visible}', String(visibleCount))
+          .replace('{total}', String(results.length));
+      }
+      const emptyEl = reportEl.querySelector('.batch-empty-filter');
+      if (emptyEl) emptyEl.classList.toggle('hidden', visibleCount > 0);
+      const isEmpty = visibleCount === 0;
+      ['share-btn', 'export-csv-btn', 'export-json-btn'].forEach((id) => {
+        const btn = document.getElementById(id);
+        if (btn) btn.disabled = isEmpty;
+      });
+    };
+
+    applyBatchFilter(activeBatchFilter);
+
+    reportEl.querySelector('.batch-filters')?.addEventListener('click', (event) => {
+      const pill = event.target?.closest?.('.batch-filter-pill[data-batch-filter]');
+      if (!pill) return;
+      applyBatchFilter(pill.dataset.batchFilter);
+    });
+
+    document.getElementById('share-btn')?.addEventListener('click', () => {
+      copyReport(filterBatchResults(results, activeBatchFilter));
+    });
+    document.getElementById('export-csv-btn')?.addEventListener('click', () => {
+      const subset = filterBatchResults(results, activeBatchFilter);
+      if (!subset.length) return;
+      const csv = buildBatchCsv(subset, deriveEvidenceState);
+      const suffix = activeBatchFilter === 'all' ? '' : `-${activeBatchFilter}`;
+      downloadBlob(`aicheck365-batch-report${suffix}.csv`, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      ga('report_exported', { format: 'batch_csv' });
+    });
+    document.getElementById('export-json-btn')?.addEventListener('click', () => {
+      const subset = filterBatchResults(results, activeBatchFilter);
+      if (!subset.length) return;
+      const json = buildBatchJson(results, subset, activeBatchFilter, deriveEvidenceState);
+      const suffix = activeBatchFilter === 'all' ? '' : `-${activeBatchFilter}`;
+      downloadBlob(`aicheck365-batch-report${suffix}.json`, new Blob([json], { type: 'application/json;charset=utf-8' }));
+      ga('report_exported', { format: 'batch_json' });
+    });
   }
 
   function renderSingleReport(report) {
@@ -528,8 +624,10 @@ export function initDetector() {
   }
 
   // ─── Share / copy ────────────────────────────────────────────────
-  function copyReport(results) {
+  async function copyReport(results) {
+    if (!results?.length) return;
     const btn = document.getElementById('share-btn');
+    const liveStatus = reportEl.querySelector('.batch-copy-status');
     const lines = results.map(({ file, report }) => {
       const signals = (report.signals || []).map(s => `  • [${s.confidence?.toUpperCase()}] ${s.description}`).join('\n');
       return [
@@ -542,16 +640,33 @@ export function initDetector() {
       ].filter(Boolean).join('\n');
     }).join('\n\n---\n\n');
 
-    navigator.clipboard.writeText(lines).then(() => {
-      if (btn) {
-        btn.textContent = t('share.copied') || '✓ Copied!';
-        btn.classList.add('copied');
-        setTimeout(() => {
-          btn.textContent = t('share.button') || '📋 Copy Report';
-          btn.classList.remove('copied');
-        }, 2000);
+    let ok = false;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('clipboard_unavailable');
+      await navigator.clipboard.writeText(lines);
+      ok = true;
+    } catch {
+      ok = false;
+    }
+
+    if (btn) {
+      if (btn._copyResetTimer) window.clearTimeout(btn._copyResetTimer);
+      const feedbackText = ok
+        ? (t('share.copied') || '✓ Copied!')
+        : (t('share.copy_failed') || 'Copy failed');
+      btn.textContent = feedbackText;
+      btn.classList.toggle('copied', ok);
+      btn.classList.toggle('copy-failed', !ok);
+      if (liveStatus) {
+        liveStatus.textContent = '';
+        liveStatus.textContent = feedbackText;
       }
-    }).catch(() => {});
+      btn._copyResetTimer = window.setTimeout(() => {
+        btn.textContent = t('share.button') || '📋 Copy Report';
+        btn.classList.remove('copied', 'copy-failed');
+        btn._copyResetTimer = null;
+      }, 2000);
+    }
   }
 
   // ─── Utils ───────────────────────────────────────────────────────
