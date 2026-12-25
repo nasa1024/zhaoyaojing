@@ -309,29 +309,39 @@ fn parse_ilst_standard(data: &[u8], start: usize, end: usize) -> Vec<(String, St
 }
 
 fn parse_keys(data: &[u8], start: usize, end: usize) -> Vec<String> {
-    if end - start < 8 {
+    let end = end.min(data.len());
+    let remaining = end.saturating_sub(start);
+    if remaining < 8 {
         return vec![];
     }
     let count = match read_u32_be(data, start + 4) {
         Some(c) => c as usize,
         None => return vec![],
     };
-    let mut keys = Vec::with_capacity(count);
+    let max_entries = (remaining - 8) / 8;
+    let bounded_count = count.min(max_entries);
+    let mut keys = Vec::with_capacity(bounded_count.min(4096));
     let mut offset = start + 8;
-    for _ in 0..count {
-        if offset + 8 > end {
+    for _ in 0..bounded_count {
+        let Some(name_start) = offset.checked_add(8) else {
+            break;
+        };
+        if name_start > end {
             break;
         }
         let key_size = match read_u32_be(data, offset) {
             Some(s) => s as usize,
             None => break,
         };
-        if key_size < 8 || offset + key_size > end {
+        let Some(next_offset) = offset.checked_add(key_size) else {
+            break;
+        };
+        if key_size < 8 || next_offset > end {
             break;
         }
-        let name = String::from_utf8_lossy(&data[offset + 8..offset + key_size]).to_string();
+        let name = String::from_utf8_lossy(&data[name_start..next_offset]).to_string();
         keys.push(name);
-        offset += key_size;
+        offset = next_offset;
     }
     keys
 }
@@ -452,8 +462,8 @@ fn detect_aigc_label(entries: &[(String, String)]) -> Vec<Mp4MetadataHit> {
         if !has_ai_label {
             continue;
         }
-        let produce_id = extract_json_field(value, "ProduceID");
-        let content_producer = extract_json_field(value, "ContentProducer");
+        let produce_id = crate::metadata_core::extract_json_field(value, "ProduceID");
+        let content_producer = crate::metadata_core::extract_json_field(value, "ContentProducer");
         let tool = content_producer.as_deref().and_then(|cp| {
             AIGC_PRODUCER_MAPPINGS
                 .iter()
@@ -472,18 +482,6 @@ fn detect_aigc_label(entries: &[(String, String)]) -> Vec<Mp4MetadataHit> {
         });
     }
     hits
-}
-
-fn extract_json_field(json: &str, field: &str) -> Option<String> {
-    let pattern = format!("\"{}\"", field);
-    let idx = json.find(&pattern)?;
-    let after = &json[idx + pattern.len()..];
-    let after = after.trim_start();
-    let after = after.strip_prefix(':')?;
-    let after = after.trim_start();
-    let after = after.strip_prefix('"')?;
-    let end = after.find('"')?;
-    Some(after[..end].to_string())
 }
 
 pub(crate) fn find_sei_markers_in_slice(scan_data: &[u8]) -> Vec<(&'static [u8], &'static str)> {
@@ -520,17 +518,26 @@ mod tests {
     #[test]
     fn test_extract_json_field() {
         let json = r#"{"Label":"1","ProduceID":"abc-123","Other":"val"}"#;
-        assert_eq!(extract_json_field(json, "Label"), Some("1".to_string()));
         assert_eq!(
-            extract_json_field(json, "ProduceID"),
+            crate::metadata_core::extract_json_field(json, "Label"),
+            Some("1".to_string())
+        );
+        assert_eq!(
+            crate::metadata_core::extract_json_field(json, "ProduceID"),
             Some("abc-123".to_string())
         );
-        assert_eq!(extract_json_field(json, "Missing"), None);
+        assert_eq!(
+            crate::metadata_core::extract_json_field(json, "Missing"),
+            None
+        );
 
         let json2 = r#"{"Label": "1", "ProduceID": "xyz"}"#;
-        assert_eq!(extract_json_field(json2, "Label"), Some("1".to_string()));
         assert_eq!(
-            extract_json_field(json2, "ProduceID"),
+            crate::metadata_core::extract_json_field(json2, "Label"),
+            Some("1".to_string())
+        );
+        assert_eq!(
+            crate::metadata_core::extract_json_field(json2, "ProduceID"),
             Some("xyz".to_string())
         );
     }
@@ -619,5 +626,87 @@ mod tests {
         let hits = detect_aigc_label(&entries);
 
         assert!(hits.is_empty());
+    }
+
+    fn build_mp4_box(box_type: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+        let size = (8 + payload.len()) as u32;
+        let mut out = Vec::with_capacity(8 + payload.len());
+        out.extend_from_slice(&size.to_be_bytes());
+        out.extend_from_slice(box_type);
+        out.extend_from_slice(payload);
+        out
+    }
+
+    #[test]
+    fn test_parse_keys_malformed_huge_count_does_not_oom() {
+        let mut keys_payload = Vec::new();
+        keys_payload.extend_from_slice(&0u32.to_be_bytes()); // version + flags
+        keys_payload.extend_from_slice(&u32::MAX.to_be_bytes()); // untrusted count
+
+        let mut meta_payload = vec![0u8; 4]; // fullbox version + flags
+        meta_payload.extend_from_slice(&build_mp4_box(b"keys", &keys_payload));
+        meta_payload.extend_from_slice(&build_mp4_box(b"ilst", b""));
+
+        let mut mp4 = build_mp4_box(b"ftyp", b"isom");
+        mp4.extend_from_slice(&build_mp4_box(
+            b"moov",
+            &build_mp4_box(b"udta", &build_mp4_box(b"meta", &meta_payload)),
+        ));
+        assert_eq!(mp4.len(), 64);
+
+        let hits = detect(&mp4);
+        assert!(hits.is_empty());
+
+        let inspection = inspect(&mp4);
+        assert!(!inspection.boxes.is_empty());
+        assert!(inspection.ilst_entries.is_empty());
+        assert!(inspection.hits.is_empty());
+    }
+
+    #[test]
+    fn test_parse_keys_edge_cases_and_valid_entries() {
+        // end < start must not underflow
+        assert!(parse_keys(&[0u8; 16], 12, 4).is_empty());
+
+        // count = 0 returns empty without allocating
+        let mut zero_count = Vec::new();
+        zero_count.extend_from_slice(&0u32.to_be_bytes());
+        zero_count.extend_from_slice(&0u32.to_be_bytes());
+        assert!(parse_keys(&zero_count, 0, zero_count.len()).is_empty());
+
+        // key_size = u32::MAX must not overflow offset + key_size
+        let mut overflow_key = Vec::new();
+        overflow_key.extend_from_slice(&0u32.to_be_bytes()); // version + flags
+        overflow_key.extend_from_slice(&1u32.to_be_bytes()); // count = 1
+        overflow_key.extend_from_slice(&u32::MAX.to_be_bytes()); // key_size = u32::MAX
+        overflow_key.extend_from_slice(b"mdta"); // namespace
+        assert!(parse_keys(&overflow_key, 0, overflow_key.len()).is_empty());
+
+        // Valid keyed metadata entry parses and detects normally
+        let key_name = b"encoder";
+        let mut keys_payload = Vec::new();
+        keys_payload.extend_from_slice(&0u32.to_be_bytes()); // version + flags
+        keys_payload.extend_from_slice(&1u32.to_be_bytes()); // count = 1
+        keys_payload.extend_from_slice(&((8 + key_name.len()) as u32).to_be_bytes());
+        keys_payload.extend_from_slice(b"mdta");
+        keys_payload.extend_from_slice(key_name);
+
+        let mut data_payload = vec![0u8; 8];
+        data_payload.extend_from_slice(b"Sora v2");
+        let item_box = build_mp4_box(&1u32.to_be_bytes(), &build_mp4_box(b"data", &data_payload));
+
+        let mut meta_payload = vec![0u8; 4];
+        meta_payload.extend_from_slice(&build_mp4_box(b"keys", &keys_payload));
+        meta_payload.extend_from_slice(&build_mp4_box(b"ilst", &item_box));
+
+        let mut mp4 = build_mp4_box(b"ftyp", b"isom");
+        mp4.extend_from_slice(&build_mp4_box(
+            b"moov",
+            &build_mp4_box(b"udta", &build_mp4_box(b"meta", &meta_payload)),
+        ));
+
+        let hits = detect(&mp4);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].tool.as_deref(), Some("sora"));
     }
 }

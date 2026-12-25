@@ -23,12 +23,12 @@ cargo fmt -- --check
 # Strict Clippy lint across library, binary, and test targets (CI: lint job)
 cargo clippy --all-targets -- -D warnings
 
-# Non-LFS test suite (CI: test job)
+# Non-LFS test suite (CI: test (ubuntu-latest) job on PRs/pushes, test-macos on main pushes/weekly schedule)
 # Git LFS fixtures (videos and most AI images) are not present on the remote,
 # so CI runs only targets that use non-LFS fixtures.
 cargo test --lib --bins --test audio_detection --test audio_id3
 
-# Release build verification (CI: test job)
+# Release build verification (CI: test (ubuntu-latest) job)
 cargo build --release
 ```
 

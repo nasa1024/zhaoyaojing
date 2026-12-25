@@ -11,6 +11,7 @@ export const FFMPEG_CORE_MIRRORS = [
 const DEFAULT_FFMPEG_FETCH_TIMEOUT_MS = 20_000;
 
 let wasmReadyPromise = null;
+let wasmLoadAttempt = 0;
 let ffmpegLoader = null;
 let ffmpegCoreAssetUrls = null;
 
@@ -46,9 +47,19 @@ function withTimeout(promise, timeoutMs, code, message) {
   });
 }
 
-async function loadWasmOnce(moduleUrl, timeoutMs) {
+function buildWasmModuleUrl(moduleUrl, attemptIndex) {
+  if (attemptIndex <= 0) return moduleUrl;
+  const hashIndex = moduleUrl.indexOf('#');
+  const base = hashIndex >= 0 ? moduleUrl.slice(0, hashIndex) : moduleUrl;
+  const hash = hashIndex >= 0 ? moduleUrl.slice(hashIndex) : '';
+  const separator = base.includes('?') ? '&' : '?';
+  return `${base}${separator}retry=${attemptIndex}${hash}`;
+}
+
+async function loadWasmOnce(moduleUrl, timeoutMs, attemptIndex = 0) {
+  const requestUrl = buildWasmModuleUrl(moduleUrl, attemptIndex);
   const attempt = (async () => {
-    const pkg = await import(/* @vite-ignore */ moduleUrl);
+    const pkg = await import(/* @vite-ignore */ requestUrl);
     if (typeof pkg.default === 'function') {
       await pkg.default();
     }
@@ -80,8 +91,9 @@ export function ensureWasm(options = {}) {
     wasmReadyPromise = (async () => {
       let lastError = null;
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        const attemptIndex = wasmLoadAttempt++;
         try {
-          return await loadWasmOnce(moduleUrl, timeoutMs);
+          return await loadWasmOnce(moduleUrl, timeoutMs, attemptIndex);
         } catch (error) {
           lastError = error;
           if (attempt < maxRetries && retryDelayMs > 0) {
