@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 
-test('hero has upload-first CTA, hides empty ads by default, and keeps active ads below the fold', async ({ page }) => {
+test('hero has upload-first CTA, hides empty ads by default, and keeps active ads below the fold', async ({
+  page,
+}) => {
   await page.goto('/');
   await expect(page.locator('.hero-cta a[href="#upload-zone"]')).toBeVisible();
 

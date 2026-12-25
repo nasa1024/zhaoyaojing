@@ -16,9 +16,18 @@ function readLabels() {
 function guessMime(name = '') {
   const ext = name.split('.').pop()?.toLowerCase();
   const map = {
-    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
-    gif: 'image/gif', bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff',
-    mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/x-m4v', webm: 'video/webm',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    webp: 'image/webp',
+    gif: 'image/gif',
+    bmp: 'image/bmp',
+    tif: 'image/tiff',
+    tiff: 'image/tiff',
+    mp4: 'video/mp4',
+    mov: 'video/quicktime',
+    m4v: 'video/x-m4v',
+    webm: 'video/webm',
   };
   return map[ext] || 'application/octet-stream';
 }
@@ -72,7 +81,11 @@ function resultCategory(report) {
   if (state) return `c2pa_${state}`;
   if (report?.supported === false) return 'unsupported';
   if (Array.isArray(report?.signals) && report.signals.length) return 'signals_found';
-  if ((Array.isArray(report?.fields) && report.fields.length) || (Array.isArray(report?.blobs) && report.blobs.length)) return 'metadata_found';
+  if (
+    (Array.isArray(report?.fields) && report.fields.length) ||
+    (Array.isArray(report?.blobs) && report.blobs.length)
+  )
+    return 'metadata_found';
   return 'empty';
 }
 
@@ -93,12 +106,15 @@ function trackDetectorView(mount, toolType) {
     return;
   }
 
-  const observer = new IntersectionObserver((entries) => {
-    if (entries.some((entry) => entry.isIntersecting)) {
-      fire();
-      observer.disconnect();
-    }
-  }, { threshold: 0.2 });
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        fire();
+        observer.disconnect();
+      }
+    },
+    { threshold: 0.2 },
+  );
   observer.observe(mount);
 }
 
@@ -129,18 +145,24 @@ function groupedFields(fields = []) {
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group).push(field);
   }
-  return [...groups.entries()].map(([group, rows]) => {
-    const body = rows.map((field) => {
-      const flags = [
-        field.ai_related ? '<span class="tool-pill tool-pill--ai">AI</span>' : '',
-        field.sensitive ? '<span class="tool-pill tool-pill--sensitive">Sensitive</span>' : '',
-      ].filter(Boolean).join(' ');
-      const key = flags ? `${esc(field.key || '')} ${flags}` : esc(field.key || '');
-      const source = field.source ? `<small class="tool-source">${esc(field.source)}</small>` : '';
-      return `<tr data-search="${esc(`${field.key || ''} ${field.value || ''} ${field.source || ''} ${group}`.toLowerCase())}"><th>${key}${source}</th><td class="tool-raw-val tool-raw-val--text">${esc(field.value ?? '')}</td></tr>`;
-    });
-    return section(group, table(body));
-  }).join('');
+  return [...groups.entries()]
+    .map(([group, rows]) => {
+      const body = rows.map((field) => {
+        const flags = [
+          field.ai_related ? '<span class="tool-pill tool-pill--ai">AI</span>' : '',
+          field.sensitive ? '<span class="tool-pill tool-pill--sensitive">Sensitive</span>' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        const key = flags ? `${esc(field.key || '')} ${flags}` : esc(field.key || '');
+        const source = field.source
+          ? `<small class="tool-source">${esc(field.source)}</small>`
+          : '';
+        return `<tr data-search="${esc(`${field.key || ''} ${field.value || ''} ${field.source || ''} ${group}`.toLowerCase())}"><th>${key}${source}</th><td class="tool-raw-val tool-raw-val--text">${esc(field.value ?? '')}</td></tr>`;
+      });
+      return section(group, table(body));
+    })
+    .join('');
 }
 
 function renderSignals(signals = [], L) {
@@ -156,17 +178,21 @@ function renderSignals(signals = [], L) {
 
 function renderBlobs(blobs = [], L) {
   if (!Array.isArray(blobs) || !blobs.length) return '';
-  const items = blobs.map((blob, idx) => {
-    const flags = [
-      blob.kind ? `<span class="tool-pill">${esc(blob.kind)}</span>` : '',
-      blob.ai_related ? '<span class="tool-pill tool-pill--ai">AI</span>' : '',
-      blob.sensitive ? '<span class="tool-pill tool-pill--sensitive">Sensitive</span>' : '',
-    ].filter(Boolean).join(' ');
-    return `<details class="tool-blob" data-search="${esc(`${blob.title || ''} ${blob.kind || ''} ${blob.value || ''}`.toLowerCase())}" ${idx === 0 ? 'open' : ''}>
-      <summary>${esc(blob.title || (L.rawData || 'Raw data'))} ${flags}</summary>
+  const items = blobs
+    .map((blob, idx) => {
+      const flags = [
+        blob.kind ? `<span class="tool-pill">${esc(blob.kind)}</span>` : '',
+        blob.ai_related ? '<span class="tool-pill tool-pill--ai">AI</span>' : '',
+        blob.sensitive ? '<span class="tool-pill tool-pill--sensitive">Sensitive</span>' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      return `<details class="tool-blob" data-search="${esc(`${blob.title || ''} ${blob.kind || ''} ${blob.value || ''}`.toLowerCase())}" ${idx === 0 ? 'open' : ''}>
+      <summary>${esc(blob.title || L.rawData || 'Raw data')} ${flags}</summary>
       <pre class="tool-raw-json mono">${esc(blob.value || '')}</pre>
     </details>`;
-  }).join('');
+    })
+    .join('');
   return section(L.rawData || 'Raw data', items);
 }
 
@@ -174,11 +200,18 @@ function renderInspectorRaw(report, L) {
   const blocks = [];
   const summary = Array.isArray(report.summary) ? report.summary : [];
   if (summary.length) {
-    blocks.push(`<div class="tool-summary">${summary.map((s) => badge(s, report.supported === false ? 'unsigned' : 'valid')).join('')}</div>`);
+    blocks.push(
+      `<div class="tool-summary">${summary.map((s) => badge(s, report.supported === false ? 'unsigned' : 'valid')).join('')}</div>`,
+    );
   }
   const warnings = Array.isArray(report.warnings) ? report.warnings : [];
   if (warnings.length) {
-    blocks.push(section(L.warnings || 'Warnings', `<ul class="tool-raw-list">${warnings.map((w) => `<li data-search="${esc(w.toLowerCase())}">${esc(w)}</li>`).join('')}</ul>`));
+    blocks.push(
+      section(
+        L.warnings || 'Warnings',
+        `<ul class="tool-raw-list">${warnings.map((w) => `<li data-search="${esc(w.toLowerCase())}">${esc(w)}</li>`).join('')}</ul>`,
+      ),
+    );
   }
   blocks.push(renderSignals(report.signals, L));
   blocks.push(groupedFields(report.fields));
@@ -190,7 +223,8 @@ function renderInspectorRaw(report, L) {
     (Array.isArray(report.fields) && report.fields.length) ||
     (Array.isArray(report.blobs) && report.blobs.length) ||
     (Array.isArray(report.signals) && report.signals.length);
-  if (!hasContent) blocks.push(`<p class="tool-raw-empty">${esc(L.none || 'No readable metadata found.')}</p>`);
+  if (!hasContent)
+    blocks.push(`<p class="tool-raw-empty">${esc(L.none || 'No readable metadata found.')}</p>`);
   return blocks.join('');
 }
 
@@ -198,7 +232,11 @@ function renderInspectorRaw(report, L) {
 function activeManifest(rawJson) {
   if (!rawJson) return null;
   let data;
-  try { data = JSON.parse(rawJson); } catch { return null; }
+  try {
+    data = JSON.parse(rawJson);
+  } catch {
+    return null;
+  }
   const id = data.active_manifest;
   if (id && data.manifests && data.manifests[id]) return data.manifests[id];
   // Fall back to the first manifest if active id is absent.
@@ -209,9 +247,11 @@ function activeManifest(rawJson) {
 function validationProblemLabel(issue, L) {
   const text = `${issue?.code || ''} ${issue?.explanation || ''}`.toLowerCase();
   if (text.includes('expired')) return L.problemExpired || 'Certificate expired';
-  if (text.includes('hash') && text.includes('mismatch')) return L.problemHashMismatch || 'Content hash mismatch';
+  if (text.includes('hash') && text.includes('mismatch'))
+    return L.problemHashMismatch || 'Content hash mismatch';
   if (text.includes('untrusted')) return L.problemUntrusted || 'Signer is not in the trust list';
-  if (text.includes('parse') || text.includes('jumbf') || text.includes('malformed')) return L.problemParse || 'Manifest parse error';
+  if (text.includes('parse') || text.includes('jumbf') || text.includes('malformed'))
+    return L.problemParse || 'Manifest parse error';
   if (text.includes('signature')) return L.problemSignature || 'Signature validation issue';
   return issue?.code || L.problemUnknown || 'Validation issue';
 }
@@ -228,31 +268,46 @@ function provenanceSummary(report, L) {
 
   const signatureValidity =
     state === 'trusted' || state === 'valid'
-      ? (L.signatureValid || 'Cryptographically valid')
+      ? L.signatureValid || 'Cryptographically valid'
       : state === 'invalid'
-        ? (L.signatureInvalid || 'Invalid or unverifiable')
-        : (L.signatureNotFound || 'No C2PA signature found');
+        ? L.signatureInvalid || 'Invalid or unverifiable'
+        : L.signatureNotFound || 'No C2PA signature found';
 
   const trustStatus =
     state === 'trusted'
-      ? (L.trustTrusted || 'Signer trusted by this engine')
+      ? L.trustTrusted || 'Signer trusted by this engine'
       : state === 'valid'
-        ? (L.trustUnlisted || 'Signature valid, signer not trusted here')
+        ? L.trustUnlisted || 'Signature valid, signer not trusted here'
         : state === 'invalid'
-          ? (problems.length ? problems.join(' | ') : (L.trustInvalid || 'Trust could not be established'))
-          : (L.trustNone || 'No signer to evaluate');
+          ? problems.length
+            ? problems.join(' | ')
+            : L.trustInvalid || 'Trust could not be established'
+          : L.trustNone || 'No signer to evaluate';
 
   return [
-    [L.manifestPresence || 'Manifest', hasManifest ? (L.manifestFound || 'Found') : (L.manifestMissing || 'Not found')],
+    [
+      L.manifestPresence || 'Manifest',
+      hasManifest ? L.manifestFound || 'Found' : L.manifestMissing || 'Not found',
+    ],
     [L.signatureValidity || 'Signature validity', signatureValidity],
     [L.trustStatus || 'Trust status', trustStatus],
-    [L.problemSummary || 'Problem summary', problems.length ? problems.join(' | ') : (state === 'unsigned' ? (L.noManifestProblem || 'No readable C2PA manifest') : (L.noValidationProblems || 'No validation problem reported'))],
+    [
+      L.problemSummary || 'Problem summary',
+      problems.length
+        ? problems.join(' | ')
+        : state === 'unsigned'
+          ? L.noManifestProblem || 'No readable C2PA manifest'
+          : L.noValidationProblems || 'No validation problem reported',
+    ],
   ];
 }
 
 function renderProvenanceSummary(report, L) {
   const rows = provenanceSummary(report, L).map(([key, value]) => row(key, value));
-  return section(L.statusSummary || 'Status summary', `<div class="tool-state-summary">${table(rows)}</div>`);
+  return section(
+    L.statusSummary || 'Status summary',
+    `<div class="tool-state-summary">${table(rows)}</div>`,
+  );
 }
 
 export function safeHttpUrl(raw) {
@@ -275,7 +330,7 @@ export function renderProvenanceRaw(report, L) {
   const blocks = [];
 
   blocks.push(
-    `<div class="tool-raw-badge tool-raw-badge--${esc(state)}">${esc(L.state || 'State')}: ${esc(state)}</div>`
+    `<div class="tool-raw-badge tool-raw-badge--${esc(state)}">${esc(L.state || 'State')}: ${esc(state)}</div>`,
   );
   blocks.push(renderProvenanceSummary(report, L));
 
@@ -287,7 +342,9 @@ export function renderProvenanceRaw(report, L) {
       const safeUrl = safeHttpUrl(rawUrl);
       const urlRef = safeUrl
         ? ` <a href="${esc(safeUrl)}" rel="noopener noreferrer" target="_blank">↗</a>`
-        : (rawUrl ? ` <code class="tool-raw-ref">${esc(rawUrl)}</code>` : '');
+        : rawUrl
+          ? ` <code class="tool-raw-ref">${esc(rawUrl)}</code>`
+          : '';
       return `<tr data-search="${esc(`${s.code || ''} ${s.explanation || ''} ${rawUrl}`.toLowerCase())}"><th>${esc(s.code || '')}</th><td>${esc(s.explanation || '')}${urlRef}</td></tr>`;
     });
     blocks.push(section(L.validation || 'Validation', table(rows)));
@@ -304,7 +361,9 @@ export function renderProvenanceRaw(report, L) {
     if (rows.length) blocks.push(section(L.manifest || 'Manifest', table(rows)));
     const labels = Array.isArray(m.assertions) ? m.assertions : [];
     if (labels.length) {
-      const items = labels.map((l) => `<li data-search="${esc(String(l).toLowerCase())}">${esc(l)}</li>`).join('');
+      const items = labels
+        .map((l) => `<li data-search="${esc(String(l).toLowerCase())}">${esc(l)}</li>`)
+        .join('');
       blocks.push(section(L.assertions || 'Assertions', `<ul class="tool-raw-list">${items}</ul>`));
     }
   }
@@ -315,7 +374,10 @@ export function renderProvenanceRaw(report, L) {
     const ingredients = Array.isArray(am.ingredients) ? am.ingredients : [];
     if (ingredients.length) {
       const rows = ingredients.map((ing) =>
-        row(ing.title || ing.relationship || 'ingredient', `${ing.relationship || ''} ${ing.format || ''} ${ing.validation_status ? '[' + (Array.isArray(ing.validation_status) ? ing.validation_status.map((x) => x.code).join(',') : ing.validation_status) + ']' : ''}`.trim())
+        row(
+          ing.title || ing.relationship || 'ingredient',
+          `${ing.relationship || ''} ${ing.format || ''} ${ing.validation_status ? '[' + (Array.isArray(ing.validation_status) ? ing.validation_status.map((x) => x.code).join(',') : ing.validation_status) + ']' : ''}`.trim(),
+        ),
       );
       blocks.push(section(L.ingredients || 'Ingredients', table(rows)));
     }
@@ -323,7 +385,8 @@ export function renderProvenanceRaw(report, L) {
     if (sig) {
       const rows = [];
       if (sig.issuer) rows.push(row('issuer', sig.issuer));
-      if (sig.cert_serial_number || sig.certSerialNumber) rows.push(row('cert_serial_number', sig.cert_serial_number || sig.certSerialNumber));
+      if (sig.cert_serial_number || sig.certSerialNumber)
+        rows.push(row('cert_serial_number', sig.cert_serial_number || sig.certSerialNumber));
       if (sig.time) rows.push(row('time', sig.time));
       if (sig.alg) rows.push(row('alg', sig.alg));
       if (rows.length) blocks.push(section(L.signature || 'Signature / Certificate', table(rows)));
@@ -332,7 +395,12 @@ export function renderProvenanceRaw(report, L) {
 
   // raw JSON (ground truth)
   if (report.raw_json) {
-    blocks.push(section(L.rawJson || 'Raw manifest JSON', `<pre class="tool-raw-json mono" data-search="${esc(String(report.raw_json).toLowerCase())}">${esc(report.raw_json)}</pre>`));
+    blocks.push(
+      section(
+        L.rawJson || 'Raw manifest JSON',
+        `<pre class="tool-raw-json mono" data-search="${esc(String(report.raw_json).toLowerCase())}">${esc(report.raw_json)}</pre>`,
+      ),
+    );
   }
 
   // Empty state is derived from the data, not from how many blocks were pushed,
@@ -342,7 +410,9 @@ export function renderProvenanceRaw(report, L) {
     Boolean(report.manifest) ||
     Boolean(report.raw_json);
   if (!hasContent) {
-    blocks.push(`<p class="tool-raw-empty">${esc(L.none || 'No C2PA manifest found in this file.')}</p>`);
+    blocks.push(
+      `<p class="tool-raw-empty">${esc(L.none || 'No C2PA manifest found in this file.')}</p>`,
+    );
   }
   return blocks.join('');
 }
@@ -355,11 +425,15 @@ function formattedManifestJson(report, L) {
       return String(report.raw_json);
     }
   }
-  return JSON.stringify({
-    state: report?.state || 'unsigned',
-    message: L.none || 'No readable C2PA manifest found.',
-    validation_status: Array.isArray(report?.validation_status) ? report.validation_status : [],
-  }, null, 2);
+  return JSON.stringify(
+    {
+      state: report?.state || 'unsigned',
+      message: L.none || 'No readable C2PA manifest found.',
+      validation_status: Array.isArray(report?.validation_status) ? report.validation_status : [],
+    },
+    null,
+    2,
+  );
 }
 
 function renderC2paViewerRaw(report, L) {
@@ -380,10 +454,19 @@ function isPngBytes(bytes, mime = '') {
 
 async function inspectAllImageMetadata(api, bytes, mime) {
   const [exifRes, c2paRes, pngRes] = await Promise.all([
-    Promise.resolve().then(() => api.inspectExifXmp(bytes)).catch((err) => ({ warnings: [String(err?.message || err)] })),
-    Promise.resolve().then(() => api.verifyC2pa(bytes, mime)).catch((err) => ({ state: 'invalid', validation_status: [{ code: 'c2pa_error', explanation: String(err?.message || err) }] })),
+    Promise.resolve()
+      .then(() => api.inspectExifXmp(bytes))
+      .catch((err) => ({ warnings: [String(err?.message || err)] })),
+    Promise.resolve()
+      .then(() => api.verifyC2pa(bytes, mime))
+      .catch((err) => ({
+        state: 'invalid',
+        validation_status: [{ code: 'c2pa_error', explanation: String(err?.message || err) }],
+      })),
     isPngBytes(bytes, mime)
-      ? Promise.resolve().then(() => api.inspectPngMetadata(bytes)).catch((err) => ({ warnings: [String(err?.message || err)] }))
+      ? Promise.resolve()
+          .then(() => api.inspectPngMetadata(bytes))
+          .catch((err) => ({ warnings: [String(err?.message || err)] }))
       : Promise.resolve(null),
   ]);
 
@@ -392,7 +475,11 @@ async function inspectAllImageMetadata(api, bytes, mime) {
   if (pngRes?.summary?.length) summary.push(...pngRes.summary);
   if (exifRes?.summary?.length) summary.push(...exifRes.summary);
 
-  const warnings = unique([...(c2paRes?.warnings || []), ...(pngRes?.warnings || []), ...(exifRes?.warnings || [])]);
+  const warnings = unique([
+    ...(c2paRes?.warnings || []),
+    ...(pngRes?.warnings || []),
+    ...(exifRes?.warnings || []),
+  ]);
   const signals = [...(pngRes?.signals || []), ...(exifRes?.signals || [])];
   const fields = [...(pngRes?.fields || []), ...(exifRes?.fields || [])];
   const blobs = [...(pngRes?.blobs || []), ...(exifRes?.blobs || [])];
@@ -402,7 +489,10 @@ async function inspectAllImageMetadata(api, bytes, mime) {
     parser_version: exifRes?.parser_version || pngRes?.parser_version || '0.2.0',
     mime_type: mime,
     media_type: 'image',
-    supported: exifRes?.supported !== false || pngRes?.supported !== false || Boolean(c2paRes?.manifest || c2paRes?.raw_json),
+    supported:
+      exifRes?.supported !== false ||
+      pngRes?.supported !== false ||
+      Boolean(c2paRes?.manifest || c2paRes?.raw_json),
     summary: unique(summary),
     warnings,
     signals,
@@ -414,8 +504,15 @@ async function inspectAllImageMetadata(api, bytes, mime) {
 
 function renderAllImageMetadata(report, L) {
   const blocks = [];
-  if (report.c2pa && (report.c2pa.manifest || report.c2pa.raw_json || (Array.isArray(report.c2pa.validation_status) && report.c2pa.validation_status.length))) {
-    blocks.push(section(L.c2paLayer || 'C2PA Content Credentials', renderProvenanceRaw(report.c2pa, L)));
+  if (
+    report.c2pa &&
+    (report.c2pa.manifest ||
+      report.c2pa.raw_json ||
+      (Array.isArray(report.c2pa.validation_status) && report.c2pa.validation_status.length))
+  ) {
+    blocks.push(
+      section(L.c2paLayer || 'C2PA Content Credentials', renderProvenanceRaw(report.c2pa, L)),
+    );
   }
   const restHtml = renderInspectorRaw(report, L);
   if (restHtml) blocks.push(restHtml);
@@ -476,7 +573,7 @@ function initToolInspector() {
 
   function setStatus(msg, options = false) {
     if (!statusEl) return;
-    const opts = typeof options === 'boolean' ? { isError: options } : (options || {});
+    const opts = typeof options === 'boolean' ? { isError: options } : options || {};
     const isError = Boolean(opts.isError);
 
     statusEl.replaceChildren();
@@ -519,7 +616,10 @@ function initToolInspector() {
   }
 
   async function run(file) {
-    if (!file) { setStatus(L.noFile || '请选择文件'); return; }
+    if (!file) {
+      setStatus(L.noFile || '请选择文件');
+      return;
+    }
     if (isRunning) return;
     lastFile = file;
     isRunning = true;
@@ -544,12 +644,14 @@ function initToolInspector() {
       console.error(err);
       const isEngineError = err instanceof EngineLoadError || err?.name === 'EngineLoadError';
       const msg = isEngineError
-        ? (L.engineLoadFailed || '本地解析引擎加载失败，请检查网络后重试。')
-        : (L.analysisFailed || '文件解析失败，请重试或更换文件。');
+        ? L.engineLoadFailed || '本地解析引擎加载失败，请检查网络后重试。'
+        : L.analysisFailed || '文件解析失败，请重试或更换文件。';
       setStatus(msg, {
         isError: true,
         retryLabel: L.retry || '重试',
-        onRetry: () => { if (lastFile) run(lastFile); },
+        onRetry: () => {
+          if (lastFile) run(lastFile);
+        },
       });
       ga('analysis_error', {
         sanitized_error_code: sanitizedErrorCode(err),
@@ -573,10 +675,16 @@ function initToolInspector() {
   });
 
   ['dragenter', 'dragover'].forEach((n) =>
-    dropZone?.addEventListener(n, (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); })
+    dropZone?.addEventListener(n, (e) => {
+      e.preventDefault();
+      dropZone.classList.add('drag-over');
+    }),
   );
   ['dragleave', 'drop'].forEach((n) =>
-    dropZone?.addEventListener(n, (e) => { e.preventDefault(); dropZone.classList.remove('drag-over'); })
+    dropZone?.addEventListener(n, (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+    }),
   );
   dropZone?.addEventListener('drop', (e) => {
     const f = e.dataTransfer?.files?.[0];
@@ -596,10 +704,8 @@ function initToolInspector() {
   function hasSensitiveReportData(report) {
     return Boolean(
       report &&
-      (
-        (Array.isArray(report.fields) && report.fields.some((f) => f.sensitive)) ||
-        (Array.isArray(report.blobs) && report.blobs.some((b) => b.sensitive))
-      )
+      ((Array.isArray(report.fields) && report.fields.some((f) => f.sensitive)) ||
+        (Array.isArray(report.blobs) && report.blobs.some((b) => b.sensitive))),
     );
   }
 
@@ -648,10 +754,14 @@ function initToolInspector() {
       await writeClipboard(payloadText(payload));
       ga('copy_result', { copy_type: 'json_summary' });
       copyBtn.textContent = L.copied || '✓';
-      setTimeout(() => { copyBtn.textContent = L.copy || 'Copy JSON'; }, 1500);
+      setTimeout(() => {
+        copyBtn.textContent = L.copy || 'Copy JSON';
+      }, 1500);
     } catch {
       copyBtn.textContent = L.copyFailed || L.error || 'Copy failed';
-      setTimeout(() => { copyBtn.textContent = L.copy || 'Copy JSON'; }, 1500);
+      setTimeout(() => {
+        copyBtn.textContent = L.copy || 'Copy JSON';
+      }, 1500);
     }
   });
 
@@ -659,7 +769,10 @@ function initToolInspector() {
     if (!lastReport) return;
     const payload = cfg.exportPayload ? cfg.exportPayload(lastReport, L) : lastReport;
     if (!cfg.exportPayload && hasSensitiveReportData(lastReport)) {
-      const ok = window.confirm(L.sensitiveExport || 'This export may include sensitive metadata such as GPS, author/contact data, prompts, or workflow JSON. Continue?');
+      const ok = window.confirm(
+        L.sensitiveExport ||
+          'This export may include sensitive metadata such as GPS, author/contact data, prompts, or workflow JSON. Continue?',
+      );
       if (!ok) return;
     }
     const blob = new Blob([payloadText(payload)], { type: 'application/json' });
@@ -683,7 +796,8 @@ function initToolInspector() {
     const loadSample = async () => {
       if (isRunning) return;
       const sampleUrl = btn.getAttribute('data-sample-url');
-      const sampleName = btn.getAttribute('data-sample-name') || sampleUrl?.split('/').pop() || 'sample.jpg';
+      const sampleName =
+        btn.getAttribute('data-sample-name') || sampleUrl?.split('/').pop() || 'sample.jpg';
       if (!sampleUrl) return;
       try {
         setStatus(L.loading || '正在加载样本…');

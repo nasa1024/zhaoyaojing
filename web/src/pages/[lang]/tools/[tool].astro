@@ -7,4 +7,5 @@ export function getStaticPaths() {
   return langs.flatMap((lang) => tools.map((tool) => ({ params: { lang, tool } })));
 }
 ---
+
 <UnifiedToolPage />

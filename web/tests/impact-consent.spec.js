@@ -15,7 +15,9 @@ async function interceptImpact(page) {
   return requests;
 }
 
-test('EEA locale /de/ blocks Impact.com STAT before consent and links localized privacy policy', async ({ browser }) => {
+test('EEA locale /de/ blocks Impact.com STAT before consent and links localized privacy policy', async ({
+  browser,
+}) => {
   const context = await browser.newContext();
   const page = await context.newPage();
   const impactRequests = await interceptImpact(page);
@@ -60,7 +62,9 @@ test('choosing essential_only on /de/ keeps Impact.com unloaded', async ({ brows
   await context.close();
 });
 
-test('choosing granted_all on /de/ injects Impact.com STAT once and queues transformLinks + trackImpression', async ({ browser }) => {
+test('choosing granted_all on /de/ injects Impact.com STAT once and queues transformLinks + trackImpression', async ({
+  browser,
+}) => {
   const context = await browser.newContext();
   const page = await context.newPage();
   const impactRequests = await interceptImpact(page);
@@ -93,7 +97,9 @@ test('choosing granted_all on /de/ injects Impact.com STAT once and queues trans
   await context.close();
 });
 
-test('ToolBase /de/tools/ and /fr/, /es/ localize consent privacy href and gate Impact.com', async ({ browser }) => {
+test('ToolBase /de/tools/ and /fr/, /es/ localize consent privacy href and gate Impact.com', async ({
+  browser,
+}) => {
   const context = await browser.newContext();
   const page = await context.newPage();
   const impactRequests = await interceptImpact(page);
@@ -118,7 +124,9 @@ test('ToolBase /de/tools/ and /fr/, /es/ localize consent privacy href and gate 
   await context.close();
 });
 
-test('non-EEA /en/ loads Impact.com after page load without banner interaction', async ({ browser }) => {
+test('non-EEA /en/ loads Impact.com after page load without banner interaction', async ({
+  browser,
+}) => {
   const context = await browser.newContext({ timezoneId: 'America/New_York' });
   const page = await context.newPage();
   const impactRequests = await interceptImpact(page);
@@ -130,27 +138,47 @@ test('non-EEA /en/ loads Impact.com after page load without banner interaction',
   expect(impactRequests[0]).toBe(IMPACT_URL);
 
   const queue = await page.evaluate(() =>
-    Array.from(window.impactStat?.a || []).map((args) => Array.from(args))
+    Array.from(window.impactStat?.a || []).map((args) => Array.from(args)),
   );
   expect(queue).toEqual([['transformLinks'], ['trackImpression']]);
 
   await context.close();
 });
 
-test('ToolBase /en/tools/ and Base layouts localize footer legal links and author/privacy link tags', async ({ page }) => {
+test('ToolBase /en/tools/ and Base layouts localize footer legal links and author/privacy link tags', async ({
+  page,
+}) => {
   await page.goto('/en/tools/');
   const footer = page.locator('.site-footer .footer-links').first();
   for (const href of ['/en/about/', '/en/privacy/', '/en/terms/', '/en/contact/']) {
     await expect(footer.locator(`a[href="${href}"]`)).toHaveCount(1);
   }
-  await expect(page.locator('link[rel="author"]')).toHaveAttribute('href', 'https://www.aicheck365.com/en/about/');
-  await expect(page.locator('link[rel="privacy-policy"]')).toHaveAttribute('href', 'https://www.aicheck365.com/en/privacy/');
+  await expect(page.locator('link[rel="author"]')).toHaveAttribute(
+    'href',
+    'https://www.aicheck365.com/en/about/',
+  );
+  await expect(page.locator('link[rel="privacy-policy"]')).toHaveAttribute(
+    'href',
+    'https://www.aicheck365.com/en/privacy/',
+  );
 
   await page.goto('/de/');
-  await expect(page.locator('link[rel="author"]')).toHaveAttribute('href', 'https://www.aicheck365.com/de/about/');
-  await expect(page.locator('link[rel="privacy-policy"]')).toHaveAttribute('href', 'https://www.aicheck365.com/de/privacy/');
+  await expect(page.locator('link[rel="author"]')).toHaveAttribute(
+    'href',
+    'https://www.aicheck365.com/de/about/',
+  );
+  await expect(page.locator('link[rel="privacy-policy"]')).toHaveAttribute(
+    'href',
+    'https://www.aicheck365.com/de/privacy/',
+  );
 
   await page.goto('/');
-  await expect(page.locator('link[rel="author"]')).toHaveAttribute('href', 'https://www.aicheck365.com/about/');
-  await expect(page.locator('link[rel="privacy-policy"]')).toHaveAttribute('href', 'https://www.aicheck365.com/privacy/');
+  await expect(page.locator('link[rel="author"]')).toHaveAttribute(
+    'href',
+    'https://www.aicheck365.com/about/',
+  );
+  await expect(page.locator('link[rel="privacy-policy"]')).toHaveAttribute(
+    'href',
+    'https://www.aicheck365.com/privacy/',
+  );
 });

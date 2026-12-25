@@ -11,37 +11,106 @@ const locale = TOOL_LOCALES.en;
 const tech = TOOL_TECH['exif-xmp-reader'];
 
 const title = 'AI Image Metadata Viewer: EXIF, XMP, PNG & C2PA | AICheck365';
-const description = 'Free AI image metadata viewer in your browser: inspect EXIF, XMP, C2PA, ComfyUI/A1111 prompts and hidden GPS fields with no file upload.';
+const description =
+  'Free AI image metadata viewer in your browser: inspect EXIF, XMP, C2PA, ComfyUI/A1111 prompts and hidden GPS fields with no file upload.';
 
 const layers = [
-  ['1. C2PA Content Credentials', 'Reads cryptographic JUMBF manifests, signature validity, claim_generator, digitalSourceType (such as trainedAlgorithmicMedia), and ingredient chains from ChatGPT/GPT Image, Adobe Firefly, and Gemini exports.'],
-  ['2. PNG Text Chunks (tEXt / iTXt / zTXt)', 'Extracts ComfyUI prompt and workflow JSON, AUTOMATIC1111 parameters strings, NovelAI tags, seed, sampler, CFG scale, and checkpoint names that standard EXIF readers ignore.'],
-  ['3. EXIF, XMP & IPTC Fields', 'Inspects CreatorTool, Software, DigitalSourceType, UserComment AIGC JSON (including Unicode encoding headers), and camera tags in JPEG, WebP, PNG, TIFF, GIF, and BMP files.'],
-  ['4. Privacy & Sensitive Fields', 'Flags GPS coordinates, artist/owner names, camera serial numbers, and local file paths inside workflows so you can strip them before sharing a summary.'],
+  [
+    '1. C2PA Content Credentials',
+    'Reads cryptographic JUMBF manifests, signature validity, claim_generator, digitalSourceType (such as trainedAlgorithmicMedia), and ingredient chains from ChatGPT/GPT Image, Adobe Firefly, and Gemini exports.',
+  ],
+  [
+    '2. PNG Text Chunks (tEXt / iTXt / zTXt)',
+    'Extracts ComfyUI prompt and workflow JSON, AUTOMATIC1111 parameters strings, NovelAI tags, seed, sampler, CFG scale, and checkpoint names that standard EXIF readers ignore.',
+  ],
+  [
+    '3. EXIF, XMP & IPTC Fields',
+    'Inspects CreatorTool, Software, DigitalSourceType, UserComment AIGC JSON (including Unicode encoding headers), and camera tags in JPEG, WebP, PNG, TIFF, GIF, and BMP files.',
+  ],
+  [
+    '4. Privacy & Sensitive Fields',
+    'Flags GPS coordinates, artist/owner names, camera serial numbers, and local file paths inside workflows so you can strip them before sharing a summary.',
+  ],
 ];
 
 const cheatSheet = [
-  ['ChatGPT / GPT Image / DALL-E 3', 'C2PA JUMBF manifest + XMP', 'High (cryptographic signature when original)'],
-  ['Adobe Firefly / Photoshop GenFill', 'C2PA Content Credentials + XMP CreatorTool', 'High (signed Adobe CAI manifest)'],
-  ['Google Gemini / Imagen', 'C2PA (caBX/JUMBF) + digitalSourceType', 'High when intact (SynthID pixels require Google detector)'],
-  ['ComfyUI', 'PNG tEXt / iTXt prompt & workflow JSON', 'Medium (rich node graph, unsigned & editable)'],
-  ['Stable Diffusion WebUI (A1111 / Forge)', 'PNG tEXt parameters string', 'Medium (prompt, seed, sampler, CFG, unsigned)'],
+  [
+    'ChatGPT / GPT Image / DALL-E 3',
+    'C2PA JUMBF manifest + XMP',
+    'High (cryptographic signature when original)',
+  ],
+  [
+    'Adobe Firefly / Photoshop GenFill',
+    'C2PA Content Credentials + XMP CreatorTool',
+    'High (signed Adobe CAI manifest)',
+  ],
+  [
+    'Google Gemini / Imagen',
+    'C2PA (caBX/JUMBF) + digitalSourceType',
+    'High when intact (SynthID pixels require Google detector)',
+  ],
+  [
+    'ComfyUI',
+    'PNG tEXt / iTXt prompt & workflow JSON',
+    'Medium (rich node graph, unsigned & editable)',
+  ],
+  [
+    'Stable Diffusion WebUI (A1111 / Forge)',
+    'PNG tEXt parameters string',
+    'Medium (prompt, seed, sampler, CFG, unsigned)',
+  ],
   ['NovelAI', 'PNG tEXt Software / Comment', 'Medium (prompt & seed, unsigned)'],
-  ['Midjourney', 'XMP/IPTC Software & file-name patterns', 'Medium to Low (depends on export channel)'],
+  [
+    'Midjourney',
+    'XMP/IPTC Software & file-name patterns',
+    'Medium to Low (depends on export channel)',
+  ],
 ];
 
 const compressionTable = [
-  ['Original PNG from ComfyUI / SDXL (/samples/generation-parameters.png)', 'Retained (prompt + workflow JSON + sampler + seed)', 'None unless C2PA added', 'Best input for inspection'],
-  ['PNG converted to JPEG (standard export)', 'Dropped (PNG text chunks do not exist in JPEG)', 'Depends on encoder', 'Workflow prompts usually lost'],
-  ['Discord / WhatsApp / WeChat forwarded image', 'Stripped during re-encoding', 'Usually stripped', 'No metadata remains on recipient copy'],
-  ['OS Screenshot / Screen Capture', 'Completely replaced with display metadata', 'Stripped', 'Cannot verify original generator from metadata'],
+  [
+    'Original PNG from ComfyUI / SDXL (/samples/generation-parameters.png)',
+    'Retained (prompt + workflow JSON + sampler + seed)',
+    'None unless C2PA added',
+    'Best input for inspection',
+  ],
+  [
+    'PNG converted to JPEG (standard export)',
+    'Dropped (PNG text chunks do not exist in JPEG)',
+    'Depends on encoder',
+    'Workflow prompts usually lost',
+  ],
+  [
+    'Discord / WhatsApp / WeChat forwarded image',
+    'Stripped during re-encoding',
+    'Usually stripped',
+    'No metadata remains on recipient copy',
+  ],
+  [
+    'OS Screenshot / Screen Capture',
+    'Completely replaced with display metadata',
+    'Stripped',
+    'Cannot verify original generator from metadata',
+  ],
 ];
 
 const faq = [
-  ['Why do regular EXIF viewers not show AI prompts?', 'Tools like Stable Diffusion WebUI, Forge, NovelAI, and ComfyUI store prompts and node graphs in PNG text chunks (tEXt, iTXt, zTXt) rather than camera EXIF tags, so EXIF-only readers miss them.'],
-  ['What does this AI image metadata viewer check besides EXIF?', 'In a single browser pass, it inspects C2PA Content Credentials, PNG tEXt/iTXt/zTXt generation parameters, EXIF, XMP, IPTC DigitalSourceType, and privacy-sensitive GPS or path fields.'],
-  ['Does this metadata viewer upload my image?', 'No. All parsing runs locally inside your browser using WebAssembly. You can also copy a safe summary that automatically omits GPS coordinates, serial numbers, and raw workflow blobs.'],
-  ['If no AI metadata is found, is the image definitely real?', 'No. Screenshots, JPEG conversions, and social media uploads routinely strip C2PA, PNG chunks, and EXIF/XMP metadata. An empty report means no readable provenance survives in that copy.'],
+  [
+    'Why do regular EXIF viewers not show AI prompts?',
+    'Tools like Stable Diffusion WebUI, Forge, NovelAI, and ComfyUI store prompts and node graphs in PNG text chunks (tEXt, iTXt, zTXt) rather than camera EXIF tags, so EXIF-only readers miss them.',
+  ],
+  [
+    'What does this AI image metadata viewer check besides EXIF?',
+    'In a single browser pass, it inspects C2PA Content Credentials, PNG tEXt/iTXt/zTXt generation parameters, EXIF, XMP, IPTC DigitalSourceType, and privacy-sensitive GPS or path fields.',
+  ],
+  [
+    'Does this metadata viewer upload my image?',
+    'No. All parsing runs locally inside your browser using WebAssembly. You can also copy a safe summary that automatically omits GPS coordinates, serial numbers, and raw workflow blobs.',
+  ],
+  [
+    'If no AI metadata is found, is the image definitely real?',
+    'No. Screenshots, JPEG conversions, and social media uploads routinely strip C2PA, PNG chunks, and EXIF/XMP metadata. An empty report means no readable provenance survives in that copy.',
+  ],
 ];
 
 const toolUi = {
@@ -96,7 +165,14 @@ const jsonLd = {
 };
 ---
 
-<Base title={title} description={description} canonical={canonical} lang="en" jsonLd={jsonLd} singleLang={true}>
+<Base
+  title={title}
+  description={description}
+  canonical={canonical}
+  lang="en"
+  jsonLd={jsonLd}
+  singleLang={true}
+>
   <main class="page content-page">
     <nav class="breadcrumb" aria-label="breadcrumb">
       <a href="/en/">Home</a>
@@ -106,53 +182,89 @@ const jsonLd = {
       <span>AI Image Metadata Viewer</span>
     </nav>
 
-    <article class="card content-article priority-seo-page" data-seo-intent="transactional-tool" data-tool-owner="ai-image-metadata-viewer">
+    <article
+      class="card content-article priority-seo-page"
+      data-seo-intent="transactional-tool"
+      data-tool-owner="ai-image-metadata-viewer"
+    >
       <h1>AI Image Metadata Viewer: Inspect EXIF, XMP, C2PA &amp; Prompts</h1>
       <p class="article-meta">Free · No upload · Local WebAssembly parser · Updated {updatedAt}</p>
       <p class="lead-text">
-        Inspect every provenance and generation metadata layer inside an image in one pass—C2PA Content Credentials,
-        ComfyUI workflow JSON, A1111 PNG parameters, EXIF, XMP, IPTC, and sensitive GPS tags—entirely inside your browser.
+        Inspect every provenance and generation metadata layer inside an image in one pass—C2PA
+        Content Credentials, ComfyUI workflow JSON, A1111 PNG parameters, EXIF, XMP, IPTC, and
+        sensitive GPS tags—entirely inside your browser.
       </p>
 
       <section id="tool-inspector" data-tool={slug} class="card tool-card">
         <h2>Upload an image to view all metadata layers</h2>
         <div class="tool-upload">
           <label class="tool-drop-zone" id="tool-drop-zone" for="tool-file-input">
-            <input id="tool-file-input" type="file" accept={tech.accept} aria-label="Upload an image to inspect EXIF, XMP, PNG prompts, and C2PA metadata" />
-            <span class="upload-icon" aria-hidden="true">↥</span>
+            <input
+              id="tool-file-input"
+              type="file"
+              accept={tech.accept}
+              aria-label="Upload an image to inspect EXIF, XMP, PNG prompts, and C2PA metadata"
+            />
+            <span class="upload-icon" aria-hidden="true">
+              ↥
+            </span>
             <span>Click or drag an original PNG, JPEG, WebP, or TIFF here</span>
-            <small class="muted">Reads C2PA, PNG tEXt/iTXt/zTXt, EXIF, XMP &amp; IPTC locally · no file upload</small>
+            <small class="muted">
+              Reads C2PA, PNG tEXt/iTXt/zTXt, EXIF, XMP &amp; IPTC locally · no file upload
+            </small>
           </label>
           <div class="related-links" style="margin-top: 10px;">
-            <button type="button" class="ghost" data-sample-url="/samples/generation-parameters.png" data-sample-name="generation-parameters.png">
+            <button
+              type="button"
+              class="ghost"
+              data-sample-url="/samples/generation-parameters.png"
+              data-sample-name="generation-parameters.png"
+            >
               Try ComfyUI / SDXL PNG sample →
             </button>
-            <button type="button" class="ghost" data-sample-url="/samples/verified-ai-credentials.jpg" data-sample-name="verified-ai-credentials.jpg">
+            <button
+              type="button"
+              class="ghost"
+              data-sample-url="/samples/verified-ai-credentials.jpg"
+              data-sample-name="verified-ai-credentials.jpg"
+            >
               Try Adobe Firefly C2PA sample →
             </button>
           </div>
           <p id="tool-status" class="status muted" role="status" aria-live="polite"></p>
           <div class="tool-toolbar">
-            <input id="tool-filter" type="text" placeholder={locale.ui.filterPlaceholder} aria-label={locale.ui.filterPlaceholder} />
-            <button id="tool-copy" class="ghost" type="button">{locale.ui.copy}</button>
-            <button id="tool-export" class="ghost" type="button">{locale.ui.exportJson}</button>
+            <input
+              id="tool-filter"
+              type="text"
+              placeholder={locale.ui.filterPlaceholder}
+              aria-label={locale.ui.filterPlaceholder}
+            />
+            <button id="tool-copy" class="ghost" type="button">
+              {locale.ui.copy}
+            </button>
+            <button id="tool-export" class="ghost" type="button">
+              {locale.ui.exportJson}
+            </button>
           </div>
           <div id="tool-output" class="tool-output hidden"></div>
         </div>
-        <noscript><p class="notice warning">{locale.section.noScript}</p></noscript>
+        <noscript>
+          <p class="notice warning">{locale.section.noScript}</p>
+        </noscript>
       </section>
       <script type="application/json" id="tool-i18n" set:html={JSON.stringify(toolUi)} />
-
       <AdSlot placement="after-detector-results" lang="en" />
 
       <section>
         <h2>Why standard EXIF viewers miss AI image metadata</h2>
         <p>
-          Conventional camera EXIF readers only look for photography tags such as aperture, shutter speed, ISO, and lens model.
-          AI generators rarely store their key evidence there: ComfyUI and AUTOMATIC1111 write prompts and node graphs into PNG
-          <code>tEXt</code>, <code>iTXt</code>, and <code>zTXt</code> chunks, while ChatGPT, Adobe Firefly, and Google Gemini
-          embed cryptographic Content Credentials inside C2PA JUMBF boxes alongside XMP fields. Some encoders also place AIGC JSON
-          inside EXIF <code>UserComment</code> after an 8-byte encoding prefix.
+          Conventional camera EXIF readers only look for photography tags such as aperture, shutter
+          speed, ISO, and lens model. AI generators rarely store their key evidence there: ComfyUI
+          and AUTOMATIC1111 write prompts and node graphs into PNG
+          <code>tEXt</code>, <code>iTXt</code>, and <code>zTXt</code> chunks, while ChatGPT, Adobe
+          Firefly, and Google Gemini embed cryptographic Content Credentials inside C2PA JUMBF boxes
+          alongside XMP fields. Some encoders also place AIGC JSON inside EXIF{' '}
+          <code>UserComment</code> after an 8-byte encoding prefix.
         </p>
       </section>
 
@@ -160,7 +272,12 @@ const jsonLd = {
         <h2>What each metadata layer reveals</h2>
         <table class="tool-glossary">
           <tbody>
-            {layers.map(([label, value]) => <tr><th>{label}</th><td>{value}</td></tr>)}
+            {layers.map(([label, value]) => (
+              <tr>
+                <th>{label}</th>
+                <td>{value}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </section>
@@ -170,11 +287,19 @@ const jsonLd = {
         <div class="comparison-table">
           <table>
             <thead>
-              <tr><th>AI Platform / Tool</th><th>Primary Metadata Location</th><th>Evidence Strength</th></tr>
+              <tr>
+                <th>AI Platform / Tool</th>
+                <th>Primary Metadata Location</th>
+                <th>Evidence Strength</th>
+              </tr>
             </thead>
             <tbody>
               {cheatSheet.map(([platform, loc, strength]) => (
-                <tr><td>{platform}</td><td>{loc}</td><td>{strength}</td></tr>
+                <tr>
+                  <td>{platform}</td>
+                  <td>{loc}</td>
+                  <td>{strength}</td>
+                </tr>
               ))}
             </tbody>
           </table>
@@ -186,11 +311,21 @@ const jsonLd = {
         <div class="comparison-table">
           <table>
             <thead>
-              <tr><th>File State</th><th>PNG Prompts / EXIF</th><th>C2PA Signature</th><th>Takeaway</th></tr>
+              <tr>
+                <th>File State</th>
+                <th>PNG Prompts / EXIF</th>
+                <th>C2PA Signature</th>
+                <th>Takeaway</th>
+              </tr>
             </thead>
             <tbody>
               {compressionTable.map(([state, png, c2pa, note]) => (
-                <tr><td>{state}</td><td>{png}</td><td>{c2pa}</td><td>{note}</td></tr>
+                <tr>
+                  <td>{state}</td>
+                  <td>{png}</td>
+                  <td>{c2pa}</td>
+                  <td>{note}</td>
+                </tr>
               ))}
             </tbody>
           </table>
@@ -201,7 +336,12 @@ const jsonLd = {
         <h2>Frequently asked questions</h2>
         <dl class="faq-list">
           {faq.map(([question, answer]) => (
-            <div class="faq-item"><dt>{question}</dt><dd><p>{answer}</p></dd></div>
+            <div class="faq-item">
+              <dt>{question}</dt>
+              <dd>
+                <p>{answer}</p>
+              </dd>
+            </div>
           ))}
         </dl>
       </section>
@@ -209,7 +349,9 @@ const jsonLd = {
       <section>
         <h2>Related forensic tools &amp; guides</h2>
         <div class="related-links">
-          <a href="/en/tools/png-parameter-extractor/">PNG Parameter Extractor (ComfyUI &amp; A1111) →</a>
+          <a href="/en/tools/png-parameter-extractor/">
+            PNG Parameter Extractor (ComfyUI &amp; A1111) →
+          </a>
           <a href="/en/tools/c2pa-viewer/">C2PA Viewer (Raw JUMBF JSON) →</a>
           <a href="/en/tools/c2pa-validator/">C2PA Validator →</a>
           <a href="/en/tools/exif-xmp-reader/">EXIF/XMP Reader →</a>
@@ -222,4 +364,6 @@ const jsonLd = {
   </main>
 </Base>
 
-<script>import '../../../scripts/tool-inspector.js';</script>
+<script>
+  import '../../../scripts/tool-inspector.js';
+</script>

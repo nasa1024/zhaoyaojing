@@ -24,7 +24,8 @@ function initHeaderControls() {
       onClose: closeLangMenu,
       closeOnOutsideClick: true,
       closeOnEscape: true,
-      initialFocus: (el) => el.querySelector('a[aria-current="true"]') || el.querySelector('a[href]'),
+      initialFocus: (el) =>
+        el.querySelector('a[aria-current="true"]') || el.querySelector('a[href]'),
     });
 
     langBtn.addEventListener('click', () => {
@@ -43,7 +44,9 @@ function initHeaderControls() {
       if (!link) return;
       const targetLang = link.getAttribute('lang');
       if (targetLang) {
-        try { localStorage.setItem('lang', targetLang); } catch {}
+        try {
+          localStorage.setItem('lang', targetLang);
+        } catch {}
       }
     });
   }
@@ -82,11 +85,15 @@ function initHeaderControls() {
   function applyTheme(theme) {
     document.body.dataset.theme = theme;
     document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem('theme', theme); } catch {}
+    try {
+      localStorage.setItem('theme', theme);
+    } catch {}
   }
 
   let savedTheme = null;
-  try { savedTheme = localStorage.getItem('theme') || localStorage.getItem('aicheck_theme'); } catch {}
+  try {
+    savedTheme = localStorage.getItem('theme') || localStorage.getItem('aicheck_theme');
+  } catch {}
   if (!savedTheme) {
     savedTheme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   }

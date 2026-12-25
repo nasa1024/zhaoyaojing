@@ -17,11 +17,17 @@ export function saveHistory(results) {
     report,
   }));
   const merged = [...newItems, ...existing].slice(0, HISTORY_MAX);
-  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(merged)); } catch {}
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(merged));
+  } catch {}
 }
 
 export function loadHistoryRaw() {
-  try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); } catch { return []; }
+  try {
+    return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+  } catch {
+    return [];
+  }
 }
 
 // renderHistory needs t, emptyStateEl, reportEl, renderSingleReport from the
@@ -33,13 +39,17 @@ export function renderHistory({ historyListEl, emptyStateEl, reportEl, t, render
     historyListEl.innerHTML = `<p class="history-empty">${t('history.empty') || 'No recent detections.'}</p>`;
     return;
   }
-  historyListEl.innerHTML = items.map((item, idx) => `
+  historyListEl.innerHTML = items
+    .map(
+      (item, idx) => `
     <button type="button" class="history-item" data-idx="${idx}">
       <span class="badge ${escapeHtml(item.confidence)}">${escapeHtml(labelForConfidence(item.confidence))}</span>
       <span class="history-name">${escapeHtml(item.name)}</span>
       <span class="history-time">${timeAgo(item.ts)}</span>
     </button>
-  `).join('');
+  `,
+    )
+    .join('');
 
   historyListEl.querySelectorAll('.history-item').forEach((el) => {
     const openHistoryItem = () => {

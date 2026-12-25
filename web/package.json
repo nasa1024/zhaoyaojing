@@ -4,6 +4,10 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
+    "lint": "eslint --max-warnings=0 .",
+    "format": "prettier --write \"**/*.{astro,js,mjs,ts}\"",
+    "format:check": "prettier --check \"**/*.{astro,js,mjs,ts}\"",
+    "check": "astro check",
     "build": "astro build && node scripts/minify-public-assets.mjs && node scripts/localize-tool-links.mjs && node scripts/build-llms.mjs && node scripts/seo-qa.mjs",
     "build:astro": "astro build",
     "qa:seo": "node scripts/seo-qa.mjs",
@@ -20,6 +24,18 @@
     "astro": "^5.0.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.60.0"
+    "@astrojs/check": "^0.9.12",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.60.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-astro": "^3.2.3",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "prettier-plugin-astro": "^1.1.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0"
+  },
+  "overrides": {
+    "@astrojs/astro2tsx": "0.1.5"
   }
 }

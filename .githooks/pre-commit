@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root"
+
+staged_files="$(git diff --cached --name-only --diff-filter=ACMRD)"
+if [ -z "$staged_files" ]; then
+  exit 0
+fi
+
+has_rust_changes=0
+has_web_changes=0
+
+if printf '%s\n' "$staged_files" | grep -Eq '(^|/)(Cargo\.toml|Cargo\.lock)$|\.rs$'; then
+  has_rust_changes=1
+fi
+
+if printf '%s\n' "$staged_files" | grep -Eq '^web/'; then
+  has_web_changes=1
+fi
+
+if [ "$has_rust_changes" -eq 1 ]; then
+  echo "[pre-commit] Staged Rust changes detected; running Rust checks..."
+  cargo fmt -- --check
+  cargo clippy --all-targets -- -D warnings
+fi
+
+if [ "$has_web_changes" -eq 1 ]; then
+  echo "[pre-commit] Staged web/ changes detected; running web static checks..."
+  if [ ! -d "$repo_root/web/node_modules" ]; then
+    echo "[pre-commit] Error: web/node_modules is missing. Run 'cd web && npm ci' first." >&2
+    exit 1
+  fi
+  (
+    cd "$repo_root/web"
+    npm run lint
+    npm run format:check
+    npm run check
+  )
+fi

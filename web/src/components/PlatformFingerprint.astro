@@ -21,17 +21,16 @@ const platforms = [
 ];
 ---
 
-<section class="card content-section platform-fingerprint" aria-labelledby="platform-fingerprint-heading">
+<section
+  class="card content-section platform-fingerprint"
+  aria-labelledby="platform-fingerprint-heading"
+>
   <h2 id="platform-fingerprint-heading">{h.platforms.title}</h2>
   <p class="muted">{h.platforms.subtitle}</p>
 
   <nav class="platform-capsule-row" aria-label={h.platforms.title}>
     {platforms.map((p) => (
-      <a
-        class="platform-capsule"
-        href={`${prefix}/platforms/${p.slug}/`}
-        lang="en"
-      >
+      <a class="platform-capsule" href={`${prefix}/platforms/${p.slug}/`} lang="en">
         {p.name}
       </a>
     ))}

@@ -9,16 +9,22 @@ const m = homeStrings(resolveLang(Astro.url.pathname)).methodology;
     <div class="methodology-col methodology-col--can">
       <h3 class="methodology-col-title">{m.can}</h3>
       <ul class="methodology-list methodology-list--can">
-        {m.canList.map((item) => <li>{item}</li>)}
+        {m.canList.map((item) => (
+          <li>{item}</li>
+        ))}
       </ul>
     </div>
     <div class="methodology-col methodology-col--cannot">
       <h3 class="methodology-col-title">{m.cannot}</h3>
       <ul class="methodology-list methodology-list--cannot">
-        {m.cannotList.map((item) => <li>{item}</li>)}
+        {m.cannotList.map((item) => (
+          <li>{item}</li>
+        ))}
       </ul>
     </div>
   </div>
   <p class="methodology-slogan">{m.slogan}</p>
-  <a href="/methodology/" class="methodology-link">{m.link} →</a>
+  <a href="/methodology/" class="methodology-link">
+    {m.link} →
+  </a>
 </section>

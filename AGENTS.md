@@ -4,6 +4,14 @@ This repository contains the `aicheck` Rust CLI/library (root) and the `aicheck3
 
 Run the checks below locally before committing or opening a pull request so local verification matches `.github/workflows/ci.yml`.
 
+## Git Hooks Setup (Repository Root)
+
+Enable the repository-managed pre-commit hook once per clone so staged Rust and `web/` changes are checked automatically before commit:
+
+```bash
+git config core.hooksPath .githooks
+```
+
 ## Rust Checks (Repository Root)
 
 Requires Rust 1.86+ with `rustfmt` and `clippy` components installed.
@@ -34,6 +42,11 @@ cd web
 # Install dependencies from lockfile
 npm ci
 
+# ESLint, Prettier format check, and Astro type/template diagnostics
+npm run lint
+npm run format:check
+npm run check
+
 # Build site, minify public assets, localize tool links, generate llms.txt, and run SEO QA
 npm run build
 
@@ -53,6 +66,7 @@ npm test
 ### Additional `web/package.json` Scripts
 
 - `npm run dev` — Start the Astro development server.
+- `npm run format` — Format `.astro`, `.js`, `.mjs`, and `.ts` files with Prettier.
 - `npm run build:astro` — Run `astro build` without post-build asset/SEO steps.
 - `npm run qa:seo` — Run `node scripts/seo-qa.mjs` against the built site.
 - `npm run preview` — Preview the built Astro site locally.

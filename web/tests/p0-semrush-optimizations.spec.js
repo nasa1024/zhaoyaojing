@@ -1,14 +1,20 @@
 import { test, expect } from '@playwright/test';
 
-test('AI Image Metadata Viewer runs sample inspection locally and carries unified schema', async ({ page, request }) => {
+test('AI Image Metadata Viewer runs sample inspection locally and carries unified schema', async ({
+  page,
+  request,
+}) => {
   await page.goto('/en/tools/ai-image-metadata-viewer/');
 
   await expect(page).toHaveTitle('AI Image Metadata Viewer: EXIF, XMP, PNG & C2PA | AICheck365');
   await expect(page.locator('h1')).toHaveCount(1);
-  await expect(page.locator('#tool-inspector')).toHaveAttribute('data-tool', 'ai-image-metadata-viewer');
+  await expect(page.locator('#tool-inspector')).toHaveAttribute(
+    'data-tool',
+    'ai-image-metadata-viewer',
+  );
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     'href',
-    'https://www.aicheck365.com/en/tools/ai-image-metadata-viewer/'
+    'https://www.aicheck365.com/en/tools/ai-image-metadata-viewer/',
   );
 
   await page.locator('[data-sample-url="/samples/generation-parameters.png"]').click();
@@ -22,7 +28,10 @@ test('AI Image Metadata Viewer runs sample inspection locally and carries unifie
   expect(sitemap).toContain('https://www.aicheck365.com/en/tools/ai-image-metadata-viewer/');
 });
 
-test('Japanese general AI image checker is single-lang, indexed, and linked from /ja/ and /ja/ai-illust-checker/', async ({ page, request }) => {
+test('Japanese general AI image checker is single-lang, indexed, and linked from /ja/ and /ja/ai-illust-checker/', async ({
+  page,
+  request,
+}) => {
   await page.goto('/ja/ai-image-checker/');
 
   await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
@@ -38,7 +47,9 @@ test('Japanese general AI image checker is single-lang, indexed, and linked from
   expect(sitemap).toContain('https://www.aicheck365.com/ja/ai-image-checker/');
 });
 
-test('50 shell platform pages are marked noindex, follow and excluded from sitemap', async ({ request }) => {
+test('50 shell platform pages are marked noindex, follow and excluded from sitemap', async ({
+  request,
+}) => {
   const sitemap = await (await request.get('/sitemap-0.xml')).text();
 
   for (const path of ['/es/platforms/sora/', '/fr/platforms/gemini/', '/de/platforms/firefly/']) {
@@ -51,7 +62,10 @@ test('50 shell platform pages are marked noindex, follow and excluded from sitem
   }
 });
 
-test('ToolBase hubs expose Organization JSON-LD, ItemList, hamburger menu, and footer language links', async ({ page, request }) => {
+test('ToolBase hubs expose Organization JSON-LD, ItemList, hamburger menu, and footer language links', async ({
+  page,
+  request,
+}) => {
   for (const path of ['/tools/', '/en/tools/']) {
     await page.goto(path);
     await expect(page.locator('#hamburger')).toHaveCount(1);

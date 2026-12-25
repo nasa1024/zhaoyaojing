@@ -59,7 +59,7 @@ async function loadWasmOnce(moduleUrl, timeoutMs) {
     attempt,
     timeoutMs,
     'wasm_timeout',
-    'Timed out while loading the local analysis engine.'
+    'Timed out while loading the local analysis engine.',
   );
 }
 
@@ -73,7 +73,8 @@ export function ensureWasm(options = {}) {
     const runtimeCfg = readRuntimeConfig();
     const moduleUrl = options.moduleUrl || runtimeCfg.wasmModuleUrl || DEFAULT_WASM_MODULE_URL;
     const timeoutMs = options.timeoutMs ?? runtimeCfg.wasmTimeoutMs ?? DEFAULT_WASM_TIMEOUT_MS;
-    const retryDelayMs = options.retryDelayMs ?? runtimeCfg.wasmRetryDelayMs ?? DEFAULT_WASM_RETRY_DELAY_MS;
+    const retryDelayMs =
+      options.retryDelayMs ?? runtimeCfg.wasmRetryDelayMs ?? DEFAULT_WASM_RETRY_DELAY_MS;
     const maxRetries = options.maxRetries ?? runtimeCfg.wasmMaxRetries ?? DEFAULT_WASM_MAX_RETRIES;
 
     wasmReadyPromise = (async () => {
@@ -90,7 +91,9 @@ export function ensureWasm(options = {}) {
       }
       throw lastError instanceof EngineLoadError
         ? lastError
-        : new EngineLoadError('wasm_load_failed', 'Failed to load the local analysis engine.', { cause: lastError });
+        : new EngineLoadError('wasm_load_failed', 'Failed to load the local analysis engine.', {
+            cause: lastError,
+          });
     })().catch((error) => {
       wasmReadyPromise = null;
       throw error;
@@ -121,13 +124,17 @@ export async function toBlobUrl(url, mimeType, timeoutMs = DEFAULT_FFMPEG_FETCH_
   try {
     const response = await fetch(url, controller ? { signal: controller.signal } : undefined);
     if (!response.ok) {
-      throw new EngineLoadError('ffmpeg_asset_http_error', `Failed to load FFmpeg asset: ${response.status}`);
+      throw new EngineLoadError(
+        'ffmpeg_asset_http_error',
+        `Failed to load FFmpeg asset: ${response.status}`,
+      );
     }
     const buffer = await response.arrayBuffer();
     return URL.createObjectURL(new Blob([buffer], { type: mimeType }));
   } catch (error) {
     if (error instanceof EngineLoadError) throw error;
-    const code = error?.name === 'AbortError' ? 'ffmpeg_asset_timeout' : 'ffmpeg_asset_fetch_failed';
+    const code =
+      error?.name === 'AbortError' ? 'ffmpeg_asset_timeout' : 'ffmpeg_asset_fetch_failed';
     throw new EngineLoadError(code, 'Failed to fetch video decoder assets.', { cause: error });
   } finally {
     if (timerId !== null) clearTimeout(timerId);
@@ -141,12 +148,14 @@ export async function toBlobUrl(url, mimeType, timeoutMs = DEFAULT_FFMPEG_FETCH_
 export function getFfmpegCoreAssetUrls(options = {}) {
   if (!ffmpegCoreAssetUrls) {
     const runtimeCfg = readRuntimeConfig();
-    const mirrors = Array.isArray(options.mirrors) && options.mirrors.length
-      ? options.mirrors
-      : (Array.isArray(runtimeCfg.ffmpegMirrors) && runtimeCfg.ffmpegMirrors.length
-        ? runtimeCfg.ffmpegMirrors
-        : FFMPEG_CORE_MIRRORS);
-    const timeoutMs = options.timeoutMs ?? runtimeCfg.ffmpegTimeoutMs ?? DEFAULT_FFMPEG_FETCH_TIMEOUT_MS;
+    const mirrors =
+      Array.isArray(options.mirrors) && options.mirrors.length
+        ? options.mirrors
+        : Array.isArray(runtimeCfg.ffmpegMirrors) && runtimeCfg.ffmpegMirrors.length
+          ? runtimeCfg.ffmpegMirrors
+          : FFMPEG_CORE_MIRRORS;
+    const timeoutMs =
+      options.timeoutMs ?? runtimeCfg.ffmpegTimeoutMs ?? DEFAULT_FFMPEG_FETCH_TIMEOUT_MS;
 
     ffmpegCoreAssetUrls = (async () => {
       let lastError = null;
@@ -171,7 +180,11 @@ export function getFfmpegCoreAssetUrls(options = {}) {
 
       throw lastError instanceof EngineLoadError
         ? lastError
-        : new EngineLoadError('ffmpeg_load_failed', 'Failed to load video decoder assets from all CDN mirrors.', { cause: lastError });
+        : new EngineLoadError(
+            'ffmpeg_load_failed',
+            'Failed to load video decoder assets from all CDN mirrors.',
+            { cause: lastError },
+          );
     })().catch((error) => {
       ffmpegCoreAssetUrls = null;
       throw error;
@@ -199,7 +212,11 @@ export function getFfmpeg(options = {}) {
         ffmpegCoreAssetUrls = null;
         throw error instanceof EngineLoadError
           ? error
-          : new EngineLoadError('ffmpeg_init_failed', 'Failed to initialize the local video decoder.', { cause: error });
+          : new EngineLoadError(
+              'ffmpeg_init_failed',
+              'Failed to initialize the local video decoder.',
+              { cause: error },
+            );
       }
     })().catch((error) => {
       ffmpegLoader = null;

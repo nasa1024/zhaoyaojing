@@ -1,4 +1,4 @@
-import { test, expect, chromium } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 
 test('/methodology/ h1 renders', async ({ page }) => {
   await page.goto('/methodology/');
@@ -28,7 +28,9 @@ test('/methodology/ slogan renders', async ({ page }) => {
   expect(text).toMatch(/证据比感觉重要|Evidence beats/);
 });
 
-test('/methodology/ page content is visible with JavaScript DISABLED (SSR)', async ({ browser }) => {
+test('/methodology/ page content is visible with JavaScript DISABLED (SSR)', async ({
+  browser,
+}) => {
   const noJsContext = await browser.newContext({ javaScriptEnabled: false });
   const page = await noJsContext.newPage();
   await page.goto('/methodology/');

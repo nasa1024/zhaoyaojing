@@ -20,13 +20,16 @@ const title = `${experiment.platform} provenance experiment (${experiment.testDa
 const description = `${experiment.platform} research note: ${experiment.mainFindings} Includes sample count, source license, parser version, expected and actual signals, misses, limitations, and reproducible steps.`;
 const reportUrl = 'https://www.aicheck365.com/research/ai-media-provenance-report-2026-q3/';
 const pageUpdatedAt = '2026-07-10';
-const localizeInternalLink = (href: string) => href.startsWith('/platforms/') || href.startsWith('/methodology/')
-  ? `/en${href}`
-  : href.startsWith('/tools/')
+const localizeInternalLink = (href: string) =>
+  href.startsWith('/platforms/') || href.startsWith('/methodology/')
     ? `/en${href}`
-    : href;
+    : href.startsWith('/tools/')
+      ? `/en${href}`
+      : href;
 const relatedTools = experiment.relatedLinks.filter((link: any) => link.href.startsWith('/tools/'));
-const relatedGuides = experiment.relatedLinks.filter((link: any) => !link.href.startsWith('/tools/'));
+const relatedGuides = experiment.relatedLinks.filter(
+  (link: any) => !link.href.startsWith('/tools/'),
+);
 
 const jsonLd = [
   {
@@ -60,7 +63,12 @@ const jsonLd = [
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.aicheck365.com/' },
-      { '@type': 'ListItem', position: 2, name: 'Research', item: 'https://www.aicheck365.com/research/' },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: 'Research',
+        item: 'https://www.aicheck365.com/research/',
+      },
       { '@type': 'ListItem', position: 3, name: experiment.platform, item: canonical },
     ],
   },
@@ -78,7 +86,14 @@ const rows = [
 ];
 ---
 
-<Base title={title} description={description} canonical={canonical} jsonLd={jsonLd} lang="en" singleLang={true}>
+<Base
+  title={title}
+  description={description}
+  canonical={canonical}
+  jsonLd={jsonLd}
+  lang="en"
+  singleLang={true}
+>
   <main class="page content-page research-page">
     <article class="research-detail">
       <nav class="breadcrumb" aria-label="breadcrumb">
@@ -90,7 +105,10 @@ const rows = [
       </nav>
 
       <header class="content-hero">
-        <p class="muted compact">{experiment.testDate} · {experiment.fileFormat} · {experiment.sampleCount} sample{experiment.sampleCount === 1 ? '' : 's'}</p>
+        <p class="muted compact">
+          {experiment.testDate} · {experiment.fileFormat} · {experiment.sampleCount} sample
+          {experiment.sampleCount === 1 ? '' : 's'}
+        </p>
         <h1>{experiment.platform}</h1>
         <p class="lead-text">{experiment.mainFindings}</p>
       </header>
@@ -98,8 +116,16 @@ const rows = [
       <section class="research-answer" aria-labelledby="short-answer">
         <p class="eyebrow">Answer</p>
         <h2 id="short-answer">What did this experiment find?</h2>
-        <p><strong>{experiment.mainFindings}</strong></p>
-        <p>This result applies to the {experiment.sampleCount} documented sample{experiment.sampleCount === 1 ? '' : 's'} tested on <time datetime={experiment.testDate}>{experiment.testDate}</time> with {experiment.parserVersion}. It should not be generalized to every file exported by {experiment.platform}.</p>
+        <p>
+          <strong>{experiment.mainFindings}</strong>
+        </p>
+        <p>
+          This result applies to the {experiment.sampleCount} documented sample
+          {experiment.sampleCount === 1 ? '' : 's'} tested on{' '}
+          <time datetime={experiment.testDate}>{experiment.testDate}</time> with{' '}
+          {experiment.parserVersion}. It should not be generalized to every file exported by{' '}
+          {experiment.platform}.
+        </p>
       </section>
 
       <section>
@@ -107,7 +133,10 @@ const rows = [
         <table class="tool-glossary research-table">
           <tbody>
             {rows.map(([key, value]) => (
-              <tr><th scope="row">{key}</th><td>{value}</td></tr>
+              <tr>
+                <th scope="row">{key}</th>
+                <td>{value}</td>
+              </tr>
             ))}
           </tbody>
         </table>
@@ -117,43 +146,88 @@ const rows = [
         <p class="eyebrow">Provenance of this research record</p>
         <h2 id="source-license-heading">Source, license, and authorship</h2>
         <dl class="research-meta source-license-grid">
-          <div><dt>Fixture source</dt><dd><a href={experiment.detailUrl} rel="noopener" target="_blank">Open the upstream fixture repository ↗</a></dd></div>
-          <div><dt>Declared license</dt><dd>{experiment.sourceLicense}</dd></div>
-          <div><dt>Research operator</dt><dd><a href="/en/about/">AICheck365</a>, an organization; no individual author is claimed.</dd></div>
-          <div><dt>Environment</dt><dd>{experiment.environment}</dd></div>
+          <div>
+            <dt>Fixture source</dt>
+            <dd>
+              <a href={experiment.detailUrl} rel="noopener" target="_blank">
+                Open the upstream fixture repository ↗
+              </a>
+            </dd>
+          </div>
+          <div>
+            <dt>Declared license</dt>
+            <dd>{experiment.sourceLicense}</dd>
+          </div>
+          <div>
+            <dt>Research operator</dt>
+            <dd>
+              <a href="/en/about/">AICheck365</a>, an organization; no individual author is claimed.
+            </dd>
+          </div>
+          <div>
+            <dt>Environment</dt>
+            <dd>{experiment.environment}</dd>
+          </div>
         </dl>
       </section>
 
       <section class="research-columns">
         <div>
           <h2>Expected Signals</h2>
-          <ul class="content-list">{experiment.expectedSignals.map((item: string) => <li>{item}</li>)}</ul>
+          <ul class="content-list">
+            {experiment.expectedSignals.map((item: string) => (
+              <li>{item}</li>
+            ))}
+          </ul>
         </div>
         <div>
           <h2>Actual Signals</h2>
-          <ul class="content-list">{experiment.actualSignals.map((item: string) => <li>{item}</li>)}</ul>
+          <ul class="content-list">
+            {experiment.actualSignals.map((item: string) => (
+              <li>{item}</li>
+            ))}
+          </ul>
         </div>
       </section>
 
       <section class="research-columns">
         <div>
           <h2>Misses</h2>
-          <ul class="content-list">{experiment.misses.map((item: string) => <li>{item}</li>)}</ul>
+          <ul class="content-list">
+            {experiment.misses.map((item: string) => (
+              <li>{item}</li>
+            ))}
+          </ul>
         </div>
         <div>
           <h2>Limitations</h2>
-          <ul class="content-list">{experiment.limitations.map((item: string) => <li>{item}</li>)}</ul>
+          <ul class="content-list">
+            {experiment.limitations.map((item: string) => (
+              <li>{item}</li>
+            ))}
+          </ul>
         </div>
       </section>
 
       <section>
         <h2>Reproducible Steps</h2>
         {relatedTools.length > 0 && (
-          <p>Run the test locally with {relatedTools.map((link: any, index: number) => (
-            <><a href={localizeInternalLink(link.href)}>{link.label}</a>{index < relatedTools.length - 1 ? ', ' : ''}</>
-          ))}. The file remains in the browser.</p>
+          <p>
+            Run the test locally with{' '}
+            {relatedTools.map((link: any, index: number) => (
+              <>
+                <a href={localizeInternalLink(link.href)}>{link.label}</a>
+                {index < relatedTools.length - 1 ? ', ' : ''}
+              </>
+            ))}
+            . The file remains in the browser.
+          </p>
         )}
-        <ol class="content-list">{experiment.reproSteps.map((item: string) => <li>{item}</li>)}</ol>
+        <ol class="content-list">
+          {experiment.reproSteps.map((item: string) => (
+            <li>{item}</li>
+          ))}
+        </ol>
       </section>
 
       {relatedSamples.length > 0 && (
@@ -164,12 +238,29 @@ const rows = [
               <article class="research-sample">
                 <h3>{sample.title}</h3>
                 <dl class="research-meta">
-                  <div><dt>Source</dt><dd>{sample.source}</dd></div>
-                  <div><dt>Format</dt><dd>{sample.fileFormat}</dd></div>
-                  <div><dt>Test date</dt><dd><time datetime={sample.testDate}>{sample.testDate}</time></dd></div>
+                  <div>
+                    <dt>Source</dt>
+                    <dd>{sample.source}</dd>
+                  </div>
+                  <div>
+                    <dt>Format</dt>
+                    <dd>{sample.fileFormat}</dd>
+                  </div>
+                  <div>
+                    <dt>Test date</dt>
+                    <dd>
+                      <time datetime={sample.testDate}>{sample.testDate}</time>
+                    </dd>
+                  </div>
                 </dl>
-                <p><a href={sample.fileRef}>Open the tested sample file →</a></p>
-                <ul class="content-list compact">{sample.knownLimits.map((item: string) => <li>{item}</li>)}</ul>
+                <p>
+                  <a href={sample.fileRef}>Open the tested sample file →</a>
+                </p>
+                <ul class="content-list compact">
+                  {sample.knownLimits.map((item: string) => (
+                    <li>{item}</li>
+                  ))}
+                </ul>
               </article>
             ))}
           </div>
@@ -179,9 +270,21 @@ const rows = [
       <section>
         <h2>Related Tools and Platform Guides</h2>
         <ul class="content-list">
-          {relatedTools.map((link: any) => <li><a href={localizeInternalLink(link.href)}>{link.label} →</a></li>)}
-          {relatedGuides.map((link: any) => <li><a href={localizeInternalLink(link.href)}>{link.label} →</a></li>)}
-          <li><a href="/research/ai-media-provenance-report-2026-q3/">Compare this result in the 2026 Q3 report →</a></li>
+          {relatedTools.map((link: any) => (
+            <li>
+              <a href={localizeInternalLink(link.href)}>{link.label} →</a>
+            </li>
+          ))}
+          {relatedGuides.map((link: any) => (
+            <li>
+              <a href={localizeInternalLink(link.href)}>{link.label} →</a>
+            </li>
+          ))}
+          <li>
+            <a href="/research/ai-media-provenance-report-2026-q3/">
+              Compare this result in the 2026 Q3 report →
+            </a>
+          </li>
         </ul>
       </section>
 
@@ -189,11 +292,21 @@ const rows = [
         <p class="eyebrow">References</p>
         <h2 id="sources-heading">Sources</h2>
         <ol class="content-list sources-list">
-          <li><a href={experiment.detailUrl} rel="noopener" target="_blank">Upstream fixture repository ↗</a> — {experiment.sourceLicense}.</li>
+          <li>
+            <a href={experiment.detailUrl} rel="noopener" target="_blank">
+              Upstream fixture repository ↗
+            </a>{' '}
+            — {experiment.sourceLicense}.
+          </li>
           {relatedSamples.map((sample: any) => (
-            <li><a href={sample.fileRef}>{sample.title}</a> — {sample.source}.</li>
+            <li>
+              <a href={sample.fileRef}>{sample.title}</a> — {sample.source}.
+            </li>
           ))}
-          <li><a href="/data/experiments.json">AICheck365 experiment registry (JSON)</a> — record ID <code>{experiment.id}</code>, tested {experiment.testDate}.</li>
+          <li>
+            <a href="/data/experiments.json">AICheck365 experiment registry (JSON)</a> — record ID{' '}
+            <code>{experiment.id}</code>, tested {experiment.testDate}.
+          </li>
         </ol>
       </section>
     </article>

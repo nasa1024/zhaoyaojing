@@ -9,26 +9,74 @@ Thanks for your interest in contributing! Here's how to get started.
 git clone https://github.com/MatrixA/aicheck.git
 cd aicheck
 
+# Enable repository-managed Git hooks (runs CI Rust & web checks on staged changes)
+git config core.hooksPath .githooks
+
 # Build
 cargo build
 
-# Run tests
-cargo test
+# Run non-LFS tests
+cargo test --lib --bins --test audio_detection --test audio_id3
 
 # Run the CLI
 cargo run -- check photo.jpg
 ```
 
-Requires [**Rust 1.86+**](https://rust-lang.org/tools/install/).
+Requires [**Rust 1.86+**](https://rust-lang.org/tools/install/) with `rustfmt` and `clippy` components installed, and Node.js for `web/` changes.
 
 ## Before Submitting a PR
 
-Please make sure all checks pass locally:
+Enable the native Git pre-commit hook once per clone:
 
 ```bash
-cargo fmt -- --check   # formatting
-cargo clippy -- -D warnings   # lints
-cargo test   # tests
+git config core.hooksPath .githooks
+```
+
+Please make sure all local checks pass before pushing (matching `.github/workflows/ci.yml`):
+
+### Rust Checks (Repository Root)
+
+```bash
+# Formatting check (CI: lint job)
+cargo fmt -- --check
+
+# Strict Clippy lint across library, binary, and test targets (CI: lint job)
+cargo clippy --all-targets -- -D warnings
+
+# Non-LFS test suite (CI: test job)
+cargo test --lib --bins --test audio_detection --test audio_id3
+
+# Release build verification (CI: test job)
+cargo build --release
+```
+
+### Web Checks (`web/`)
+
+```bash
+cd web
+
+# Install dependencies from lockfile
+npm ci
+
+# ESLint, Prettier format check, and Astro type/template diagnostics
+npm run lint
+npm run format:check
+npm run check
+
+# Build site, minify public assets, localize tool links, generate llms.txt, and run SEO QA
+npm run build
+
+# Run canonical-host Worker, tool-link localization, and llms.txt unit tests
+npm run test:worker
+
+# Run country performance report unit tests
+npm run test:market-report
+
+# Install Playwright Chromium browser and system dependencies (once per environment)
+npx playwright install --with-deps chromium
+
+# Run Playwright web regression tests
+npm test
 ```
 
 ## Pull Request Process

@@ -5,23 +5,57 @@ function ga(name, params) {
   if (typeof window.gtag === 'function') window.gtag('event', name, params);
 }
 
-const SIG_CLASS = { verified: 'sig-verified', neutral: 'sig-neutral', weak: 'sig-weak', fail: 'sig-fail', unknown: 'sig-unknown' };
-const LEVEL_CLASS = { verified: 'sig-verified', weak: 'sig-weak', unknown: 'sig-unknown', fail: 'sig-fail' };
+const SIG_CLASS = {
+  verified: 'sig-verified',
+  neutral: 'sig-neutral',
+  weak: 'sig-weak',
+  fail: 'sig-fail',
+  unknown: 'sig-unknown',
+};
+const LEVEL_CLASS = {
+  verified: 'sig-verified',
+  weak: 'sig-weak',
+  unknown: 'sig-unknown',
+  fail: 'sig-fail',
+};
 
 // Evidence-level human labels keyed by derived state level
 const LEVEL_LABEL = {
   verified: { key: 'result.level.a', fallback: '已验证来源（数字签名）' },
-  weak:     { key: 'result.level.b', fallback: '弱信号（未签名元数据）' },
-  unknown:  { key: 'result.level.c', fallback: '未发现可识别信号' },
-  fail:     { key: 'result.level.d', fallback: '验证失败 / 字段冲突' },
+  weak: { key: 'result.level.b', fallback: '弱信号（未签名元数据）' },
+  unknown: { key: 'result.level.c', fallback: '未发现可识别信号' },
+  fail: { key: 'result.level.d', fallback: '验证失败 / 字段冲突' },
 };
 
 // Keywords that qualify a signal as an editing/creation-software clue (not AI tool)
-const EDIT_KEYWORDS = ['software', '软件', '编辑', '导出', 'premiere', 'photoshop', 'ffmpeg', 'lightroom', 'capcut', '剪映'];
-const COMPRESS_KEYWORDS = ['压缩', '截图', '转码', '导出', '转发', 'compress', 'screenshot', 'transcod'];
+const EDIT_KEYWORDS = [
+  'software',
+  '软件',
+  '编辑',
+  '导出',
+  'premiere',
+  'photoshop',
+  'ffmpeg',
+  'lightroom',
+  'capcut',
+  '剪映',
+];
+const COMPRESS_KEYWORDS = [
+  '压缩',
+  '截图',
+  '转码',
+  '导出',
+  '转发',
+  'compress',
+  'screenshot',
+  'transcod',
+];
 
 function esc(v) {
-  return String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return String(v).replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
 }
 
 // detect.js injects its own translator via setTranslator(t) once i18n loads.
@@ -29,12 +63,14 @@ function esc(v) {
 // time, so rendering a result before detect.js finishes bootstrapping still
 // gets the right language instead of falling back to the Chinese copy below.
 let _t = null;
-export function setTranslator(fn) { _t = fn; }
+export function setTranslator(fn) {
+  _t = fn;
+}
 function tt(key, fallback) {
   try {
     const translate = _t || builtinT;
     const v = translate ? translate(key) : null;
-    return (v && v !== key) ? v : fallback;
+    return v && v !== key ? v : fallback;
   } catch {
     return fallback;
   }
@@ -49,7 +85,8 @@ const STATE_COPY = {
 const STATE_DISCLAIMER = {
   C: {
     key: 'result.state.c.note',
-    fallback: '这不能证明文件由人类创作。来源信息可能从未写入，也可能在截图、压缩、转码或重新导出时被删除。',
+    fallback:
+      '这不能证明文件由人类创作。来源信息可能从未写入，也可能在截图、压缩、转码或重新导出时被删除。',
   },
   D: {
     key: 'result.state.d.note',
@@ -78,17 +115,27 @@ export function renderResult(container, report, { expert = false } = {}) {
 
   // 2. Evidence note for states C and D
   if (STATE_DISCLAIMER[d.state]) {
-    sections.push(`<p class="evidence-note">${esc(tt(STATE_DISCLAIMER[d.state].key, STATE_DISCLAIMER[d.state].fallback))}</p>`);
+    sections.push(
+      `<p class="evidence-note">${esc(tt(STATE_DISCLAIMER[d.state].key, STATE_DISCLAIMER[d.state].fallback))}</p>`,
+    );
   }
 
   // 2a. State D: surface the specific failure / conflict reasons (state.js fills d.conflicts)
   if (d.state === 'D' && (d.conflicts || []).length) {
     const CONFLICT_LABEL = {
-      'signature-invalid': tt('result.conflict.signature', '数字签名验证失败：来源声明存在，但无法被验证。'),
-      'field-conflict': tt('result.conflict.fields', '字段之间存在冲突：例如相机 EXIF 与 AI 工具标记同时出现。'),
+      'signature-invalid': tt(
+        'result.conflict.signature',
+        '数字签名验证失败：来源声明存在，但无法被验证。',
+      ),
+      'field-conflict': tt(
+        'result.conflict.fields',
+        '字段之间存在冲突：例如相机 EXIF 与 AI 工具标记同时出现。',
+      ),
     };
     const items = d.conflicts.map((c) => `<li>${esc(CONFLICT_LABEL[c] || c)}</li>`).join('');
-    sections.push(`<div class="conflict-block"><h4>${esc(tt('result.conflict', '失败 / 冲突详情'))}</h4><ul class="conflict-list">${items}</ul></div>`);
+    sections.push(
+      `<div class="conflict-block"><h4>${esc(tt('result.conflict', '失败 / 冲突详情'))}</h4><ul class="conflict-list">${items}</ul></div>`,
+    );
   }
 
   // 2b. Standalone "证据等级" (Evidence Level) block — Fix 1
@@ -127,9 +174,9 @@ export function renderResult(container, report, { expert = false } = {}) {
   const found = report.signals || [];
   sections.push(
     `<h3>${esc(tt('result.found', '发现的信号'))}</h3>` +
-    (found.length
-      ? `<div class="signal-list">${found.map(renderEvidenceCard).join('')}</div>`
-      : `<p class="muted">${esc(tt('result.none', '无'))}</p>`)
+      (found.length
+        ? `<div class="signal-list">${found.map(renderEvidenceCard).join('')}</div>`
+        : `<p class="muted">${esc(tt('result.none', '无'))}</p>`),
   );
 
   // 4. Not-found signals
@@ -145,9 +192,8 @@ export function renderResult(container, report, { expert = false } = {}) {
   const lims = report.limitations || [];
   sections.push(
     `<h3>${esc(tt('result.limits', '限制说明'))}</h3><ul class="limitation-list">${
-      lims.map((l) => `<li>${esc(l)}</li>`).join('') ||
-      `<li>${esc(tt('result.none', '无'))}</li>`
-    }</ul>`
+      lims.map((l) => `<li>${esc(l)}</li>`).join('') || `<li>${esc(tt('result.none', '无'))}</li>`
+    }</ul>`,
   );
 
   // 8. Next-steps decision tree
@@ -171,7 +217,10 @@ export function renderResult(container, report, { expert = false } = {}) {
   // render — only when the user toggles one back open after collapsing it.
   container.querySelectorAll('details.evidence-card').forEach((card) => {
     card.addEventListener('toggle', () => {
-      if (card.open) ga('evidence_card_expanded', { evidence_source: card.querySelector('.signal-source')?.textContent || '' });
+      if (card.open)
+        ga('evidence_card_expanded', {
+          evidence_source: card.querySelector('.signal-source')?.textContent || '',
+        });
     });
   });
 
@@ -190,7 +239,9 @@ export function renderResult(container, report, { expert = false } = {}) {
     else if (href.includes('/blog/')) ga('related_guide_clicked', { href });
   });
 
-  import('./receipt.js').then(m => m.mountReceipt(container.querySelector('#receipt-mount'), report, tt)).catch(() => {});
+  import('./receipt.js')
+    .then((m) => m.mountReceipt(container.querySelector('#receipt-mount'), report, tt))
+    .catch(() => {});
 }
 
 // Confidence-level → CSS class. Never maps to sig-verified (green is reserved for signature).
@@ -202,7 +253,10 @@ function renderEvidenceCard(s) {
   const confKey = (s.confidence || 'low').toLowerCase();
   const confClass = CONF_CLASS[confKey] || SIG_CLASS.unknown;
   const details = (s.details || [])
-    .map((x) => `<li><span class="mono">${esc(x.key)}</span>: <span class="mono">${esc(x.value)}</span></li>`)
+    .map(
+      (x) =>
+        `<li><span class="mono">${esc(x.key)}</span>: <span class="mono">${esc(x.value)}</span></li>`,
+    )
     .join('');
   // Expandable Evidence Card: the head (source/confidence/tool) is the summary
   // and is always visible; the body (description + raw fields) collapses. Open
@@ -243,12 +297,16 @@ function renderClues(report) {
 
   // Collect editing-software signals: no tool AND description contains edit keyword
   const editClues = (report.signals || [])
-    .filter((s) => !s.tool && EDIT_KEYWORDS.some((kw) => (s.description || '').toLowerCase().includes(kw)))
+    .filter(
+      (s) =>
+        !s.tool && EDIT_KEYWORDS.some((kw) => (s.description || '').toLowerCase().includes(kw)),
+    )
     .map((s) => s.description);
 
   // Collect limitations that mention compression/screenshot/transcode
-  const limClues = (report.limitations || [])
-    .filter((l) => COMPRESS_KEYWORDS.some((kw) => l.toLowerCase().includes(kw)));
+  const limClues = (report.limitations || []).filter((l) =>
+    COMPRESS_KEYWORDS.some((kw) => l.toLowerCase().includes(kw)),
+  );
 
   const allClues = [...editClues, ...limClues];
 
@@ -294,11 +352,20 @@ function renderExpert(report) {
 // ── §9.2 (9/10): related platform profiles + knowledge articles ───────────────
 // Map a detected tool / claim-generator substring to an existing platform-guide slug.
 const PLATFORM_SLUGS = [
-  ['firefly', 'firefly'], ['photoshop', 'firefly'], ['adobe', 'firefly'],
-  ['dall', 'dall-e'], ['openai', 'dall-e'], ['gpt image', 'dall-e'], ['gpt-image', 'dall-e'],
-  ['gemini', 'gemini'], ['imagen', 'imagen'],
+  ['firefly', 'firefly'],
+  ['photoshop', 'firefly'],
+  ['adobe', 'firefly'],
+  ['dall', 'dall-e'],
+  ['openai', 'dall-e'],
+  ['gpt image', 'dall-e'],
+  ['gpt-image', 'dall-e'],
+  ['gemini', 'gemini'],
+  ['imagen', 'imagen'],
   ['midjourney', 'midjourney'],
-  ['stable diffusion', 'stable-diffusion'], ['stability', 'stable-diffusion'], ['automatic1111', 'stable-diffusion'], ['a1111', 'stable-diffusion'],
+  ['stable diffusion', 'stable-diffusion'],
+  ['stability', 'stable-diffusion'],
+  ['automatic1111', 'stable-diffusion'],
+  ['a1111', 'stable-diffusion'],
   ['comfyui', 'comfyui'],
   ['flux', 'flux'],
   ['ideogram', 'ideogram'],
@@ -310,7 +377,8 @@ const PLATFORM_SLUGS = [
 
 // Generators that embed SynthID (synthid.com: Google, OpenAI, NVIDIA, Kakao).
 // Word-boundary match so e.g. "veo" does not fire inside another word.
-const SYNTHID_PARTNER_RE = /\b(google|gemini|imagen|veo|lyria|nano banana|openai|dall-?e|gpt[- ]?image|chatgpt|sora|nvidia|cosmos|kakao)\b/;
+const SYNTHID_PARTNER_RE =
+  /\b(google|gemini|imagen|veo|lyria|nano banana|openai|dall-?e|gpt[- ]?image|chatgpt|sora|nvidia|cosmos|kakao)\b/;
 const SYNTHID_MEDIA = new Set(['image', 'video', 'audio']);
 
 function renderSynthidHandoff(report, state) {
@@ -321,12 +389,20 @@ function renderSynthidHandoff(report, state) {
   const hay = [
     ...(report.signals || []).map((s) => `${s.tool || ''} ${s.description || ''}`),
     m.claim_generator || '',
-  ].join(' ').toLowerCase();
+  ]
+    .join(' ')
+    .toLowerCase();
   const partner = SYNTHID_PARTNER_RE.test(hay);
   if (!partner && state !== 'C') return '';
   const body = partner
-    ? tt('result.synthid.partner', '这个文件的来源信号指向 SynthID 合作方（Google、OpenAI、NVIDIA、Kakao）。可以把同一个原文件上传到 Google 的 SynthID Detector，确认像素里的隐形水印是否还在。')
-    : tt('result.synthid.none', '元数据可能已被截图或压缩洗掉，但 SynthID 隐形水印织在像素里，通常还在。如果文件可能来自 Google、OpenAI、NVIDIA 或 Kakao，可以用 Google 的 SynthID Detector 再查一次。');
+    ? tt(
+        'result.synthid.partner',
+        '这个文件的来源信号指向 SynthID 合作方（Google、OpenAI、NVIDIA、Kakao）。可以把同一个原文件上传到 Google 的 SynthID Detector，确认像素里的隐形水印是否还在。',
+      )
+    : tt(
+        'result.synthid.none',
+        '元数据可能已被截图或压缩洗掉，但 SynthID 隐形水印织在像素里，通常还在。如果文件可能来自 Google、OpenAI、NVIDIA 或 Kakao，可以用 Google 的 SynthID Detector 再查一次。',
+      );
   // The guide exists in zh-CN and English only; Chinese readers get zh-CN.
   const p = langPrefix();
   const guide = !p || p === '/zh-TW' ? '/blog/synthid-detector/' : '/en/blog/synthid-detector/';
@@ -357,7 +433,9 @@ function detectedPlatformSlug(report) {
     ...(report.signals || []).map((s) => `${s.tool || ''} ${s.description || ''}`),
     m.claim_generator || '',
     m.digital_source_type || '',
-  ].join(' ').toLowerCase();
+  ]
+    .join(' ')
+    .toLowerCase();
   for (const [kw, slug] of PLATFORM_SLUGS) {
     if (hay.includes(kw)) return slug;
   }
@@ -366,16 +444,24 @@ function detectedPlatformSlug(report) {
 
 function renderRelatedLinks(report) {
   const p = langPrefix();
-  const isVideo = (report.media_type === 'video') || (report.mime_type || '').startsWith('video/');
+  const isVideo = report.media_type === 'video' || (report.mime_type || '').startsWith('video/');
   const guide = isVideo ? 'how-to-detect-ai-videos' : 'how-to-detect-ai-images';
   const links = [];
   const slug = detectedPlatformSlug(report);
   if (slug) {
-    links.push(`<a href="${p}/platforms/${slug}/">${esc(tt('result.related.platform', '查看该平台检测指南'))} →</a>`);
+    links.push(
+      `<a href="${p}/platforms/${slug}/">${esc(tt('result.related.platform', '查看该平台检测指南'))} →</a>`,
+    );
   }
-  links.push(`<a href="${p}/platforms/">${esc(tt('result.related.platforms', '全部平台指南'))} →</a>`);
-  links.push(`<a href="${p}/blog/${guide}/">${esc(tt('result.related.guide', '相关检测指南'))} →</a>`);
-  links.push(`<a href="${p}/methodology/">${esc(tt('result.related.methodology', '方法论与限制'))} →</a>`);
+  links.push(
+    `<a href="${p}/platforms/">${esc(tt('result.related.platforms', '全部平台指南'))} →</a>`,
+  );
+  links.push(
+    `<a href="${p}/blog/${guide}/">${esc(tt('result.related.guide', '相关检测指南'))} →</a>`,
+  );
+  links.push(
+    `<a href="${p}/methodology/">${esc(tt('result.related.methodology', '方法论与限制'))} →</a>`,
+  );
   return `<div class="related-row" id="related-links">
     <h3>${esc(tt('result.related', '相关阅读'))}</h3>
     <nav class="related-links-inline" aria-label="${esc(tt('result.related', '相关阅读'))}">${links.join('')}</nav>

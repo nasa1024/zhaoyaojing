@@ -35,11 +35,13 @@ applyI18n();
 
   if (typeof MutationObserver === 'function') {
     const observer = new MutationObserver(applyLabel);
-    links.forEach((link) => observer.observe(link, {
-      childList: true,
-      characterData: true,
-      subtree: true,
-    }));
+    links.forEach((link) =>
+      observer.observe(link, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      }),
+    );
   }
 })();
 
@@ -76,21 +78,29 @@ applyI18n();
     window.__AICHECK_OBSERVE_AD_SLOTS__ = () => {};
     return;
   }
-  const ga = (name, params) => { if (typeof window.gtag === 'function') window.gtag('event', name, params || {}); };
+  const ga = (name, params) => {
+    if (typeof window.gtag === 'function') window.gtag('event', name, params || {});
+  };
   const slotName = (el) =>
-    (Array.from(el.classList).find((c) => c.startsWith('ad-slot--')) || 'ad-slot').replace('ad-slot--', '') || 'ad';
+    (Array.from(el.classList).find((c) => c.startsWith('ad-slot--')) || 'ad-slot').replace(
+      'ad-slot--',
+      '',
+    ) || 'ad';
   const observed = new WeakSet();
   const fired = new WeakSet();
-  const io = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting && !fired.has(entry.target)) {
-        if (entry.target.getAttribute('data-ad-state') === 'empty') continue;
-        fired.add(entry.target);
-        ga('ad_viewable', { slot: slotName(entry.target) });
-        io.unobserve(entry.target);
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting && !fired.has(entry.target)) {
+          if (entry.target.getAttribute('data-ad-state') === 'empty') continue;
+          fired.add(entry.target);
+          ga('ad_viewable', { slot: slotName(entry.target) });
+          io.unobserve(entry.target);
+        }
       }
-    }
-  }, { threshold: 0.5 });
+    },
+    { threshold: 0.5 },
+  );
 
   function observeActiveSlots() {
     const slots = document.querySelectorAll('.ad-slot:not([data-ad-state="empty"])');

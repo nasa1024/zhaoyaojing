@@ -3,40 +3,66 @@ import Base from '../../layouts/Base.astro';
 import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
-  { q: "如何识别 Stable Diffusion 生成的图片？", a: "原生 Stable Diffusion（通过 AUTOMATIC1111 或 ComfyUI 等工具）生成的 PNG 图片通常在文件的 tEXt 块中包含完整的生成参数，包括提示词、负向提示词、步数等。AICheck365 可以检测这些特征。" },
-  { q: "ComfyUI 和 AUTOMATIC1111 的元数据格式一样吗？", a: "不完全相同。AUTOMATIC1111（WebUI）将生成参数写入 PNG tEXt 块的特定格式；ComfyUI 则会写入完整的工作流 JSON。两者都可以被检测，但字段名称有所不同。" },
-  { q: "SDXL、SD3 等新版本的元数据特征和老版本一样吗？", a: "基本一致，主要区别在于模型名称字段。新版本（SDXL、SD3、Flux 等）同样会写入生成参数，但模型名称会标注对应版本。" },
-  { q: "为什么部分 SD 图片检测不到？", a: "原因可能包括：使用了去除元数据的工具（如 ExifTool 清除）、图片从 JPEG 格式生成（JPEG 的 SD 参数保留较差）、或某些在线 SD 服务选择不写入元数据。" },
-  { q: "Stable Diffusion 动图或视频能检测吗？", a: "可以上传 MP4、MOV、M4V、WebM、AVI 等视频文件。视频检测会检查容器元数据、文件名和抽样帧水印；如果你有生成时导出的原始 PNG 帧，PNG 文本块通常更容易保留完整参数。" },
+  {
+    q: '如何识别 Stable Diffusion 生成的图片？',
+    a: '原生 Stable Diffusion（通过 AUTOMATIC1111 或 ComfyUI 等工具）生成的 PNG 图片通常在文件的 tEXt 块中包含完整的生成参数，包括提示词、负向提示词、步数等。AICheck365 可以检测这些特征。',
+  },
+  {
+    q: 'ComfyUI 和 AUTOMATIC1111 的元数据格式一样吗？',
+    a: '不完全相同。AUTOMATIC1111（WebUI）将生成参数写入 PNG tEXt 块的特定格式；ComfyUI 则会写入完整的工作流 JSON。两者都可以被检测，但字段名称有所不同。',
+  },
+  {
+    q: 'SDXL、SD3 等新版本的元数据特征和老版本一样吗？',
+    a: '基本一致，主要区别在于模型名称字段。新版本（SDXL、SD3、Flux 等）同样会写入生成参数，但模型名称会标注对应版本。',
+  },
+  {
+    q: '为什么部分 SD 图片检测不到？',
+    a: '原因可能包括：使用了去除元数据的工具（如 ExifTool 清除）、图片从 JPEG 格式生成（JPEG 的 SD 参数保留较差）、或某些在线 SD 服务选择不写入元数据。',
+  },
+  {
+    q: 'Stable Diffusion 动图或视频能检测吗？',
+    a: '可以上传 MP4、MOV、M4V、WebM、AVI 等视频文件。视频检测会检查容器元数据、文件名和抽样帧水印；如果你有生成时导出的原始 PNG 帧，PNG 文本块通常更容易保留完整参数。',
+  },
 ];
 
 const jsonLd = [
   {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    "itemListElement": [
-      { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.aicheck365.com/" },
-      { "@type": "ListItem", "position": 2, "name": "Platform Guides", "item": "https://www.aicheck365.com/platforms/" },
-      { "@type": "ListItem", "position": 3, "name": "Stable Diffusion", "item": "https://www.aicheck365.com/platforms/stable-diffusion/" },
-    ]
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.aicheck365.com/' },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: 'Platform Guides',
+        item: 'https://www.aicheck365.com/platforms/',
+      },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: 'Stable Diffusion',
+        item: 'https://www.aicheck365.com/platforms/stable-diffusion/',
+      },
+    ],
   },
   {
-    "@context": "https://schema.org",
-    "@type": "Article",
-    "headline": "Stable Diffusion 图片/视频检测：PNG 文本块、生成参数与帧水印",
-    "description": "解析 AUTOMATIC1111、ComfyUI 等 Stable Diffusion 前端生成图片的 PNG 文本块元数据，并说明导出视频时可检查的容器元数据和抽样帧水印。",
-    "url": "https://www.aicheck365.com/platforms/stable-diffusion/",
-    "publisher": { "@type": "Organization", "name": "AICheck365", "url": "https://www.aicheck365.com" }
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: 'Stable Diffusion 图片/视频检测：PNG 文本块、生成参数与帧水印',
+    description:
+      '解析 AUTOMATIC1111、ComfyUI 等 Stable Diffusion 前端生成图片的 PNG 文本块元数据，并说明导出视频时可检查的容器元数据和抽样帧水印。',
+    url: 'https://www.aicheck365.com/platforms/stable-diffusion/',
+    publisher: { '@type': 'Organization', name: 'AICheck365', url: 'https://www.aicheck365.com' },
   },
   {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    "mainEntity": faq.map(item => ({
-      "@type": "Question",
-      "name": item.q,
-      "acceptedAnswer": { "@type": "Answer", "text": item.a }
-    }))
-  }
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faq.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: { '@type': 'Answer', text: item.a },
+    })),
+  },
 ];
 ---
 
@@ -56,10 +82,18 @@ const jsonLd = [
       <h1>Stable Diffusion 图片/视频检测：PNG 文本块解析</h1>
       <p class="article-meta">信号类型：PNG tEXt · EXIF · XMP · 视频帧水印</p>
 
-      <p class="lead-text">Stable Diffusion（SD）是目前最流行的开源 AI 图片生成模型，被广泛部署在 <strong>AUTOMATIC1111 WebUI</strong>、<strong>ComfyUI</strong>、<strong>InvokeAI</strong> 等工具中。SD 生成的 PNG 图片通常在文件中嵌入完整的生成参数；导出为视频时，则需要结合容器元数据、文件名和抽样视频帧水印判断。</p>
+      <p class="lead-text">
+        Stable Diffusion（SD）是目前最流行的开源 AI 图片生成模型，被广泛部署在{' '}
+        <strong>AUTOMATIC1111 WebUI</strong>、<strong>ComfyUI</strong>、<strong>InvokeAI</strong>{' '}
+        等工具中。SD 生成的 PNG
+        图片通常在文件中嵌入完整的生成参数；导出为视频时，则需要结合容器元数据、文件名和抽样视频帧水印判断。
+      </p>
 
       <h2>PNG 文本块：SD 的"元数据指纹"</h2>
-      <p>PNG 格式允许在文件中嵌入自定义文本数据块（tEXt / iTXt）。Stable Diffusion 的各种前端工具会利用这一特性写入生成参数，包括：</p>
+      <p>
+        PNG 格式允许在文件中嵌入自定义文本数据块（tEXt / iTXt）。Stable Diffusion
+        的各种前端工具会利用这一特性写入生成参数，包括：
+      </p>
       <div class="signal-detail-grid">
         <div class="signal-detail-card">
           <h3>正向提示词</h3>
@@ -83,12 +117,28 @@ const jsonLd = [
       <div class="comparison-table">
         <table>
           <thead>
-            <tr><th>工具</th><th>元数据位置</th><th>格式特点</th></tr>
+            <tr>
+              <th>工具</th>
+              <th>元数据位置</th>
+              <th>格式特点</th>
+            </tr>
           </thead>
           <tbody>
-            <tr><td>AUTOMATIC1111</td><td>PNG tEXt "parameters"</td><td>纯文本，换行分隔</td></tr>
-            <tr><td>ComfyUI</td><td>PNG tEXt "workflow" + "prompt"</td><td>完整工作流 JSON</td></tr>
-            <tr><td>InvokeAI</td><td>PNG iTXt "invokeai_metadata"</td><td>JSON 格式</td></tr>
+            <tr>
+              <td>AUTOMATIC1111</td>
+              <td>PNG tEXt "parameters"</td>
+              <td>纯文本，换行分隔</td>
+            </tr>
+            <tr>
+              <td>ComfyUI</td>
+              <td>PNG tEXt "workflow" + "prompt"</td>
+              <td>完整工作流 JSON</td>
+            </tr>
+            <tr>
+              <td>InvokeAI</td>
+              <td>PNG iTXt "invokeai_metadata"</td>
+              <td>JSON 格式</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -104,12 +154,18 @@ const jsonLd = [
 
       <div class="cta-box">
         <p>立即检测 Stable Diffusion 生成的原始图片或视频</p>
-        <a href="/" class="primary" style="display:inline-block;text-decoration:none;padding:12px 28px;">开始检测 →</a>
+        <a
+          href="/"
+          class="primary"
+          style="display:inline-block;text-decoration:none;padding:12px 28px;"
+        >
+          开始检测 →
+        </a>
       </div>
 
       <h2>常见问题</h2>
       <div class="faq-list">
-        {faq.map(item => (
+        {faq.map((item) => (
           <details class="faq-item">
             <summary>{item.q}</summary>
             <p>{item.a}</p>
@@ -119,7 +175,10 @@ const jsonLd = [
     </article>
 
     <div class="platform-disclaimer card" role="note">
-      <p><strong>重要：</strong>未发现该平台的来源信号，并不能排除文件由该平台生成。来源信息可能从未被写入，或已在导出、压缩、转码、截图等过程中被移除。</p>
+      <p>
+        <strong>重要：</strong>
+        未发现该平台的来源信号，并不能排除文件由该平台生成。来源信息可能从未被写入，或已在导出、压缩、转码、截图等过程中被移除。
+      </p>
     </div>
 
     <div class="related-platforms card">

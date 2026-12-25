@@ -65,7 +65,8 @@ export function createOverlayFocusController({
     const target = event.target;
     if (!(target instanceof Node)) return;
     if (overlay?.contains(target) || trigger?.contains(target)) return;
-    const clickedInteractive = target instanceof Element && Boolean(target.closest(INTERACTIVE_SELECTOR));
+    const clickedInteractive =
+      target instanceof Element && Boolean(target.closest(INTERACTIVE_SELECTOR));
     close({ restoreFocus: !clickedInteractive });
   }
 

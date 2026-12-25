@@ -14,10 +14,14 @@ export function escapeHtml(value) {
 
 export function labelForConfidence(confidence) {
   switch ((confidence || '').toLowerCase()) {
-    case 'high':   return 'HIGH';
-    case 'medium': return 'MEDIUM';
-    case 'low':    return 'LOW';
-    default:       return 'NONE';
+    case 'high':
+      return 'HIGH';
+    case 'medium':
+      return 'MEDIUM';
+    case 'low':
+      return 'LOW';
+    default:
+      return 'NONE';
   }
 }
 

@@ -10,7 +10,9 @@ const routes = [
   'tools/mp4-metadata-inspector',
 ];
 
-test('Japanese, Korean, Traditional Chinese and German tool routes are static and canonical', async ({ request }) => {
+test('Japanese, Korean, Traditional Chinese and German tool routes are static and canonical', async ({
+  request,
+}) => {
   test.setTimeout(120000);
   for (const locale of locales) {
     for (const route of routes) {
@@ -20,15 +22,21 @@ test('Japanese, Korean, Traditional Chinese and German tool routes are static an
       const html = await response.text();
       expect(html, pathname).toContain(`<html lang="${locale}">`);
       expect((html.match(/<h1\b/g) || []).length, pathname).toBe(1);
-      expect(html, pathname).toContain(`rel="canonical" href="https://www.aicheck365.com${pathname}"`);
-      expect(html, pathname).toContain(`hreflang="${locale}" href="https://www.aicheck365.com${pathname}"`);
+      expect(html, pathname).toContain(
+        `rel="canonical" href="https://www.aicheck365.com${pathname}"`,
+      );
+      expect(html, pathname).toContain(
+        `hreflang="${locale}" href="https://www.aicheck365.com${pathname}"`,
+      );
       expect(html, pathname).toContain('hreflang="x-default"');
       expect(html, pathname).toContain(`href="/${locale}/tools/"`);
     }
   }
 });
 
-test('localized content pages expose localized tool links in server-rendered HTML', async ({ request }) => {
+test('localized content pages expose localized tool links in server-rendered HTML', async ({
+  request,
+}) => {
   const pages = [
     ['/zh-TW/platforms/gemini/', 'zh-TW'],
     ['/ja/platforms/comfyui/', 'ja'],

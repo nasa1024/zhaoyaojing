@@ -14,12 +14,16 @@ export const TOOL_SLUGS = [
   'mp4-metadata-inspector',
 ];
 
-const MEDIA_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff,video/mp4,video/quicktime,video/webm,video/x-m4v,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff,.mp4,.mov,.m4v,.webm';
+const MEDIA_ACCEPT =
+  'image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff,video/mp4,video/quicktime,video/webm,video/x-m4v,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff,.mp4,.mov,.m4v,.webm';
 
 export const TOOL_TECH = {
   'c2pa-validator': { accept: MEDIA_ACCEPT },
   'c2pa-viewer': { accept: MEDIA_ACCEPT },
-  'exif-xmp-reader': { accept: 'image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff' },
+  'exif-xmp-reader': {
+    accept:
+      'image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff',
+  },
   'png-parameter-extractor': { accept: 'image/png,.png' },
   'mp4-metadata-inspector': { accept: 'video/mp4,video/quicktime,video/x-m4v,.mp4,.mov,.m4v' },
 };

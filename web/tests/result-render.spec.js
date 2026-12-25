@@ -2,17 +2,25 @@ import { test, expect } from '@playwright/test';
 
 async function render(page, report, expert = false) {
   await page.goto('/');
-  return await page.evaluate(async ({ r, e }) => {
-    const mod = await import('/scripts/render.js');
-    const el = document.getElementById('report');
-    el.classList.remove('hidden');
-    mod.renderResult(el, r, { expert: e });
-    return el.innerHTML;
-  }, { r: report, e: expert });
+  return await page.evaluate(
+    async ({ r, e }) => {
+      const mod = await import('/scripts/render.js');
+      const el = document.getElementById('report');
+      el.classList.remove('hidden');
+      mod.renderResult(el, r, { expert: e });
+      return el.innerHTML;
+    },
+    { r: report, e: expert },
+  );
 }
 
 test('C state shows mandatory disclaimer, not "human-made"', async ({ page }) => {
-  const html = await render(page, { signals: [], provenance: { state: 'unsigned', manifest: null }, limitations: [], file_name: 'x.jpg' });
+  const html = await render(page, {
+    signals: [],
+    provenance: { state: 'unsigned', manifest: null },
+    limitations: [],
+    file_name: 'x.jpg',
+  });
   expect(html).toContain('未发现'); // state C copy
   expect(html).not.toContain('真人创作'); // forbidden
   expect(html.toLowerCase()).not.toContain('human-made');
@@ -20,8 +28,17 @@ test('C state shows mandatory disclaimer, not "human-made"', async ({ page }) =>
 
 test('A state shows verified signal class', async ({ page }) => {
   const html = await render(page, {
-    signals: [{ source: 'C2PA', confidence: 'high', tool: 'imagen', description: 'x', details: [] }],
-    provenance: { state: 'trusted', manifest: { digital_source_type: 'trainedAlgorithmicMedia', claim_generator: 'Imagen', assertions: [] } },
+    signals: [
+      { source: 'C2PA', confidence: 'high', tool: 'imagen', description: 'x', details: [] },
+    ],
+    provenance: {
+      state: 'trusted',
+      manifest: {
+        digital_source_type: 'trainedAlgorithmicMedia',
+        claim_generator: 'Imagen',
+        assertions: [],
+      },
+    },
     limitations: [],
     file_name: 'x.jpg',
   });
@@ -29,12 +46,16 @@ test('A state shows verified signal class', async ({ page }) => {
 });
 
 test('expert mode reveals raw JSON', async ({ page }) => {
-  const html = await render(page, {
-    signals: [],
-    provenance: { state: 'unsigned', manifest: null, raw_json: '{"k":1}' },
-    limitations: [],
-    file_name: 'x.jpg',
-  }, true);
+  const html = await render(
+    page,
+    {
+      signals: [],
+      provenance: { state: 'unsigned', manifest: null, raw_json: '{"k":1}' },
+      limitations: [],
+      file_name: 'x.jpg',
+    },
+    true,
+  );
   expect(html).toContain('raw_json'); // expert block shows raw field identifier
 });
 
@@ -54,7 +75,13 @@ test('C state renders evidence-level label and propagation-clues heading', async
 test('editing-software signal appears under propagation clues', async ({ page }) => {
   const html = await render(page, {
     signals: [
-      { source: 'EXIF', confidence: 'low', description: 'EXIF Software = Adobe Photoshop', tool: null, details: [] },
+      {
+        source: 'EXIF',
+        confidence: 'low',
+        description: 'EXIF Software = Adobe Photoshop',
+        tool: null,
+        details: [],
+      },
     ],
     provenance: { state: 'unsigned', manifest: null },
     limitations: [],
@@ -71,14 +98,24 @@ test('editing-software signal appears under propagation clues', async ({ page })
 });
 
 test('SynthID handoff appears for empty results and SynthID partners only', async ({ page }) => {
-  const empty = await render(page, { signals: [], provenance: { state: 'unsigned', manifest: null }, limitations: [], file_name: 'x.jpg' });
+  const empty = await render(page, {
+    signals: [],
+    provenance: { state: 'unsigned', manifest: null },
+    limitations: [],
+    file_name: 'x.jpg',
+  });
   expect(empty).toContain('id="synthid-handoff"');
   expect(empty).toContain('href="https://synthid.com/"');
   expect(empty).toContain('href="/blog/synthid-detector/"');
 
   const gemini = await render(page, {
-    signals: [{ source: 'C2PA', confidence: 'high', tool: 'gemini', description: 'x', details: [] }],
-    provenance: { state: 'unsigned', manifest: { claim_generator: 'Google C2PA Core Generator Library' } },
+    signals: [
+      { source: 'C2PA', confidence: 'high', tool: 'gemini', description: 'x', details: [] },
+    ],
+    provenance: {
+      state: 'unsigned',
+      manifest: { claim_generator: 'Google C2PA Core Generator Library' },
+    },
     limitations: [],
     file_name: 'x.png',
   });
@@ -86,7 +123,9 @@ test('SynthID handoff appears for empty results and SynthID partners only', asyn
   expect(gemini).toContain('SynthID 合作方');
 
   const midjourney = await render(page, {
-    signals: [{ source: 'XMP', confidence: 'medium', tool: 'midjourney', description: 'x', details: [] }],
+    signals: [
+      { source: 'XMP', confidence: 'medium', tool: 'midjourney', description: 'x', details: [] },
+    ],
     provenance: { state: 'unsigned', manifest: null },
     limitations: [],
     file_name: 'x.png',

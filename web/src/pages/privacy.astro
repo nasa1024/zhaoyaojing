@@ -13,26 +13,59 @@ import Base from '../layouts/Base.astro';
       <h1>隐私政策</h1>
       <p class="article-meta">最后更新：2026 年 11 月</p>
 
-      <p class="lead-text">AICheck365 重视你的隐私。本政策说明我们的浏览器本地处理原则、收集的有限非个人信息、Cookie 与联盟归因机制，以及你可以作出的隐私选择。</p>
+      <p class="lead-text">
+        AICheck365 重视你的隐私。本政策说明我们的浏览器本地处理原则、收集的有限非个人信息、Cookie
+        与联盟归因机制，以及你可以作出的隐私选择。
+      </p>
 
       <section>
         <h2>1. 本地优先的文件分析（WebAssembly）</h2>
-        <p>AICheck365 的图片和视频分析完全在你的浏览器内运行，核心检测逻辑由 Rust 编译为 WebAssembly（WASM）执行，视频抽帧按需在本地加载 <code>ffmpeg.wasm</code>。<strong>媒体文件及其任何内容都不会上传到我们的服务器或任何第三方服务器。</strong></p>
+        <p>
+          AICheck365 的图片和视频分析完全在你的浏览器内运行，核心检测逻辑由 Rust 编译为
+          WebAssembly（WASM）执行，视频抽帧按需在本地加载 <code>ffmpeg.wasm</code>。
+          <strong>媒体文件及其任何内容都不会上传到我们的服务器或任何第三方服务器。</strong>
+        </p>
         <ul class="content-list">
-          <li><strong>文件字节不离开设备</strong>：选择或拖入文件后，文件字节仅在当前浏览器内存的 WASM 模块中解析。</li>
-          <li><strong>结果不远程保存</strong>：检测结论仅呈现在当前浏览器会话中；若启用本地历史记录，也只保存在设备浏览器的 <code>localStorage</code> 中。</li>
-          <li><strong>零文件内容遥测</strong>：我们明确将以下数据排除在所有分析、日志和遥测之外——原始图片或视频字节、原始文件名或路径、完整 EXIF 元数据表、内嵌 GPS 或位置坐标、完整或部分 AI 生成提示词、其他私密元数据（相机序列号、内嵌缩略图、证书序列号）以及文件哈希或指纹。</li>
+          <li>
+            <strong>文件字节不离开设备</strong>：选择或拖入文件后，文件字节仅在当前浏览器内存的 WASM
+            模块中解析。
+          </li>
+          <li>
+            <strong>结果不远程保存</strong>
+            ：检测结论仅呈现在当前浏览器会话中；若启用本地历史记录，也只保存在设备浏览器的{' '}
+            <code>localStorage</code> 中。
+          </li>
+          <li>
+            <strong>零文件内容遥测</strong>
+            ：我们明确将以下数据排除在所有分析、日志和遥测之外——原始图片或视频字节、原始文件名或路径、完整
+            EXIF 元数据表、内嵌 GPS 或位置坐标、完整或部分 AI
+            生成提示词、其他私密元数据（相机序列号、内嵌缩略图、证书序列号）以及文件哈希或指纹。
+          </li>
         </ul>
-        <p>在允许使用分析服务的情况下，事件仅可包含粗粒度、不可识别个人的技术统计（例如文件大类“图片”或“视频”、耗时区间、所用工具类型与信号类别），绝不包含任何文件内容或由此派生的敏感数据。</p>
+        <p>
+          在允许使用分析服务的情况下，事件仅可包含粗粒度、不可识别个人的技术统计（例如文件大类“图片”或“视频”、耗时区间、所用工具类型与信号类别），绝不包含任何文件内容或由此派生的敏感数据。
+        </p>
       </section>
 
       <section>
         <h2>2. 我们收集的有限非个人信息</h2>
         <p>为了维持网站稳定运行与改进检测体验，我们仅收集有限的非个人信息：</p>
         <ul class="content-list">
-          <li><strong>汇总使用情况统计</strong>：通过 Google Analytics 4（启用 <code>anonymize_ip: true</code>）了解页面访问、会话时长与基础功能交互的汇总趋势。</li>
-          <li><strong>浏览器本地存储（<code>localStorage</code>）</strong>：仅在你的设备上保存主题设置（<code>theme</code>）、界面语言偏好、可选本地检测历史与隐私同意选择（<code>aicheck_consent_v1</code>）。</li>
-          <li><strong>边缘服务器日志</strong>：通过 Cloudflare 处理标准网络请求时，边缘日志可能记录 IP 地址、浏览器 User-Agent 与来源网址，用于安全防护和故障排查，最长保留 30 天。</li>
+          <li>
+            <strong>汇总使用情况统计</strong>：通过 Google Analytics 4（启用{' '}
+            <code>anonymize_ip: true</code>）了解页面访问、会话时长与基础功能交互的汇总趋势。
+          </li>
+          <li>
+            <strong>
+              浏览器本地存储（<code>localStorage</code>）
+            </strong>
+            ：仅在你的设备上保存主题设置（<code>theme</code>
+            ）、界面语言偏好、可选本地检测历史与隐私同意选择（<code>aicheck_consent_v1</code>）。
+          </li>
+          <li>
+            <strong>边缘服务器日志</strong>：通过 Cloudflare 处理标准网络请求时，边缘日志可能记录 IP
+            地址、浏览器 User-Agent 与来源网址，用于安全防护和故障排查，最长保留 30 天。
+          </li>
         </ul>
       </section>
 
@@ -40,11 +73,43 @@ import Base from '../layouts/Base.astro';
         <h2>3. Cookie、分析、广告与联盟链接</h2>
         <p>AICheck365 可能涉及以下可能设置 Cookie 或使用浏览器存储的第三方功能：</p>
         <ul class="content-list">
-          <li><strong>Google Analytics 4</strong>：用于衡量整体流量与工具改进效果。你可以通过 <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener noreferrer">Google Analytics 停用浏览器插件</a>选择退出。</li>
-          <li><strong>Google AdSense（默认预留且禁用）</strong>：网站在部分页面预留了广告位结构，但当前默认禁用且不加载 AdSense 广告脚本。若未来启用广告，Google 可能使用 Cookie 投放个性化或非个性化广告；你可随时前往 <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer">Google 广告设置</a>管理偏好。</li>
-          <li><strong>Impact.com（impact.com）联盟追踪与归因</strong>：AICheck365 通过 Impact.com（impact.com）参与合作工具与服务的联盟计划。当合作推广链接（均标注 <code>rel="sponsored"</code> 或经由 <code>/go/</code> 跳转）及 Impact 追踪脚本激活时，Impact.com 可能设置归因 Cookie 或记录页面展示与链接点击，以便在不增加你任何费用的情况下核实合规推广归因。详见<a href="/about/#editorial-independence">编辑独立性与联盟披露</a>。</li>
+          <li>
+            <strong>Google Analytics 4</strong>：用于衡量整体流量与工具改进效果。你可以通过{' '}
+            <a
+              href="https://tools.google.com/dlpage/gaoptout"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Google Analytics 停用浏览器插件
+            </a>
+            选择退出。
+          </li>
+          <li>
+            <strong>Google AdSense（默认预留且禁用）</strong>
+            ：网站在部分页面预留了广告位结构，但当前默认禁用且不加载 AdSense
+            广告脚本。若未来启用广告，Google 可能使用 Cookie 投放个性化或非个性化广告；你可随时前往{' '}
+            <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer">
+              Google 广告设置
+            </a>
+            管理偏好。
+          </li>
+          <li>
+            <strong>Impact.com（impact.com）联盟追踪与归因</strong>：AICheck365 通过
+            Impact.com（impact.com）参与合作工具与服务的联盟计划。当合作推广链接（均标注{' '}
+            <code>rel="sponsored"</code> 或经由 <code>/go/</code> 跳转）及 Impact
+            追踪脚本激活时，Impact.com 可能设置归因 Cookie
+            或记录页面展示与链接点击，以便在不增加你任何费用的情况下核实合规推广归因。详见
+            <a href="/about/#editorial-independence">编辑独立性与联盟披露</a>。
+          </li>
         </ul>
-        <p><strong>欧洲经济区（EEA）、英国及瑞士访客的同意门槛</strong>：对于依据页面语言或浏览器时区识别为欧洲经济区、英国和瑞士的访客，AICheck365 默认将 Google Consent Mode（<code>ad_storage</code>、<code>analytics_storage</code>、<code>ad_user_data</code>、<code>ad_personalization</code>）设为拒绝，且在用户明确点击同意前<strong>不会加载</strong>任何可选分析、广告或 Impact.com 联盟追踪脚本。选择“仅必要项”可保持这些脚本完全关闭。</p>
+        <p>
+          <strong>欧洲经济区（EEA）、英国及瑞士访客的同意门槛</strong>
+          ：对于依据页面语言或浏览器时区识别为欧洲经济区、英国和瑞士的访客，AICheck365 默认将 Google
+          Consent Mode（<code>ad_storage</code>、<code>analytics_storage</code>、
+          <code>ad_user_data</code>、<code>ad_personalization</code>
+          ）设为拒绝，且在用户明确点击同意前<strong>不会加载</strong>任何可选分析、广告或 Impact.com
+          联盟追踪脚本。选择“仅必要项”可保持这些脚本完全关闭。
+        </p>
       </section>
 
       <section>
@@ -60,36 +125,79 @@ import Base from '../layouts/Base.astro';
       <section>
         <h2>5. 第三方服务与隐私政策</h2>
         <ul class="content-list">
-          <li><strong>Cloudflare</strong>（网站托管与边缘网络分发）：受 <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">Cloudflare 隐私政策</a>约束。</li>
-          <li><strong>Google</strong>（Google Analytics 4 及未来启用时的 Google AdSense）：受 <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google 隐私政策</a>约束。</li>
-          <li><strong>Impact.com</strong>（联盟网络追踪与合作归因）：受 <a href="https://impact.com/privacy-policy/" target="_blank" rel="noopener noreferrer">Impact.com 隐私政策</a>约束。</li>
+          <li>
+            <strong>Cloudflare</strong>（网站托管与边缘网络分发）：受{' '}
+            <a
+              href="https://www.cloudflare.com/privacypolicy/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Cloudflare 隐私政策
+            </a>
+            约束。
+          </li>
+          <li>
+            <strong>Google</strong>（Google Analytics 4 及未来启用时的 Google AdSense）：受{' '}
+            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">
+              Google 隐私政策
+            </a>
+            约束。
+          </li>
+          <li>
+            <strong>Impact.com</strong>（联盟网络追踪与合作归因）：受{' '}
+            <a href="https://impact.com/privacy-policy/" target="_blank" rel="noopener noreferrer">
+              Impact.com 隐私政策
+            </a>
+            约束。
+          </li>
         </ul>
       </section>
 
       <section>
         <h2>6. 数据保留、GDPR/CCPA 权利与清除本地数据</h2>
-        <p>Google Analytics 4 事件数据最长保留 14 个月，Cloudflare 访问日志最长保留 30 天。由于你的图片和视频从不离开设备，我们在服务器上不保留任何媒体文件或检测结果。</p>
-        <p>根据《通用数据保护条例》（GDPR）、英国 GDPR、瑞士 FADP、《加州消费者隐私法案》（CCPA/CPRA）及其他适用法律，你可能享有访问、更正、删除、限制或反对处理个人数据、数据可携带权、随时撤回同意以及退出个性化广告或共享的权利。</p>
+        <p>
+          Google Analytics 4 事件数据最长保留 14 个月，Cloudflare 访问日志最长保留 30
+          天。由于你的图片和视频从不离开设备，我们在服务器上不保留任何媒体文件或检测结果。
+        </p>
+        <p>
+          根据《通用数据保护条例》（GDPR）、英国 GDPR、瑞士
+          FADP、《加州消费者隐私法案》（CCPA/CPRA）及其他适用法律，你可能享有访问、更正、删除、限制或反对处理个人数据、数据可携带权、随时撤回同意以及退出个性化广告或共享的权利。
+        </p>
         <p>你可以随时通过以下方式清除本地数据：</p>
         <ul class="content-list">
-          <li>在浏览器网站数据设置中清除 <code>aicheck365.com</code> 的 <code>localStorage</code>（包含语言、主题、本地检测历史与 <code>aicheck_consent_v1</code> 同意状态）。</li>
-          <li>在浏览器设置中删除 <code>aicheck365.com</code> 相关 Cookie，或使用第 3 节提供的第三方停用工具。</li>
+          <li>
+            在浏览器网站数据设置中清除 <code>aicheck365.com</code> 的 <code>localStorage</code>
+            （包含语言、主题、本地检测历史与 <code>aicheck_consent_v1</code> 同意状态）。
+          </li>
+          <li>
+            在浏览器设置中删除 <code>aicheck365.com</code> 相关 Cookie，或使用第 3
+            节提供的第三方停用工具。
+          </li>
         </ul>
       </section>
 
       <section>
         <h2>7. 儿童隐私</h2>
-        <p>AICheck365 不面向 13 岁以下儿童（或当地法律规定的更高最低年龄），我们不会故意收集 13 岁以下儿童的任何个人信息。</p>
+        <p>
+          AICheck365 不面向 13 岁以下儿童（或当地法律规定的更高最低年龄），我们不会故意收集 13
+          岁以下儿童的任何个人信息。
+        </p>
       </section>
 
       <section>
         <h2>8. 政策变更</h2>
-        <p>我们可能随着产品功能或合规要求的变化不时更新本隐私政策。更新后的版本将发布在本页面，并同步修订顶部的更新日期。</p>
+        <p>
+          我们可能随着产品功能或合规要求的变化不时更新本隐私政策。更新后的版本将发布在本页面，并同步修订顶部的更新日期。
+        </p>
       </section>
 
       <section>
         <h2>9. 联系方式</h2>
-        <p>如果你对本隐私政策有任何疑问，或希望行使隐私权利，请发送邮件至 <a href="mailto:contact@aicheck365.com">contact@aicheck365.com</a>，或访问<a href="/contact/">联系 AICheck365</a>。</p>
+        <p>
+          如果你对本隐私政策有任何疑问，或希望行使隐私权利，请发送邮件至{' '}
+          <a href="mailto:contact@aicheck365.com">contact@aicheck365.com</a>，或访问
+          <a href="/contact/">联系 AICheck365</a>。
+        </p>
       </section>
     </article>
   </main>

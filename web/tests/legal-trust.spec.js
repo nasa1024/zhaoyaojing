@@ -2,9 +2,7 @@ import { test, expect } from '@playwright/test';
 
 async function assertUniqueArticleParagraphs(page, route) {
   const paragraphs = await page.locator('article.content-article p').allInnerTexts();
-  const normalized = paragraphs
-    .map((text) => text.replace(/\s+/g, ' ').trim())
-    .filter(Boolean);
+  const normalized = paragraphs.map((text) => text.replace(/\s+/g, ' ').trim()).filter(Boolean);
   expect(normalized.length, `${route}: expected multiple paragraphs`).toBeGreaterThanOrEqual(4);
   expect(new Set(normalized).size, `${route}: duplicated paragraphs found`).toBe(normalized.length);
 }
@@ -17,7 +15,9 @@ const PRIVACY_CASES = [
 ];
 
 for (const item of PRIVACY_CASES) {
-  test(`privacy page ${item.route} has native non-duplicated copy and Impact.com/consent disclosures`, async ({ page }) => {
+  test(`privacy page ${item.route} has native non-duplicated copy and Impact.com/consent disclosures`, async ({
+    page,
+  }) => {
     await page.goto(item.route);
     await expect(page.locator('html')).toHaveAttribute('lang', item.lang);
     await expect(page.locator('h1')).toHaveCount(1);
@@ -44,7 +44,9 @@ for (const item of [
   { route: '/about/', lang: 'zh-CN', h1: '关于 AICheck365' },
   { route: '/en/about/', lang: 'en', h1: 'About AICheck365' },
 ]) {
-  test(`about page ${item.route} includes #editorial-independence, repo attribution and valid AboutPage JSON-LD`, async ({ page }) => {
+  test(`about page ${item.route} includes #editorial-independence, repo attribution and valid AboutPage JSON-LD`, async ({
+    page,
+  }) => {
     await page.goto(item.route);
     await expect(page.locator('html')).toHaveAttribute('lang', item.lang);
     await expect(page.locator('h1')).toHaveCount(1);
@@ -57,7 +59,9 @@ for (const item of [
     await expect(disclosure).toContainText(/contact@aicheck365\.com/);
 
     const article = page.locator('article.content-article');
-    await expect(article.locator('a[href="https://github.com/nasa1024/zhaoyaojing"]').first()).toBeVisible();
+    await expect(
+      article.locator('a[href="https://github.com/nasa1024/zhaoyaojing"]').first(),
+    ).toBeVisible();
     await expect(article.locator('a[href="https://github.com/MatrixA/aicheck"]')).toHaveCount(1);
     await expect(article.locator('.about-stats a[href*="MatrixA/aicheck"]')).toHaveCount(0);
 
@@ -78,7 +82,9 @@ for (const item of [
   { route: '/terms/', lang: 'zh-CN', h1: '服务条款', updated: /2026\s*年\s*11\s*月/ },
   { route: '/en/terms/', lang: 'en', h1: 'Terms of Service', updated: /November 2026/ },
 ]) {
-  test(`terms page ${item.route} covers non-forensic limits, attribution and Impact.com affiliate links`, async ({ page }) => {
+  test(`terms page ${item.route} covers non-forensic limits, attribution and Impact.com affiliate links`, async ({
+    page,
+  }) => {
     await page.goto(item.route);
     await expect(page.locator('html')).toHaveAttribute('lang', item.lang);
     await expect(page.locator('h1')).toHaveCount(1);
@@ -87,7 +93,9 @@ for (const item of [
     const article = page.locator('article.content-article');
     await expect(article).toContainText(item.updated);
     await expect(article).toContainText(/Impact\.com/i);
-    await expect(article.locator('a[href="https://github.com/nasa1024/zhaoyaojing"]')).toHaveCount(1);
+    await expect(article.locator('a[href="https://github.com/nasa1024/zhaoyaojing"]')).toHaveCount(
+      1,
+    );
     await expect(article.locator('a[href="https://github.com/MatrixA/aicheck"]')).toHaveCount(1);
     await expect(article).toContainText(/contact@aicheck365\.com/);
 
@@ -97,9 +105,17 @@ for (const item of [
 
 for (const item of [
   { route: '/contact/', lang: 'zh-CN', h1: '联系 AICheck365', responseRegex: /3–5/ },
-  { route: '/en/contact/', lang: 'en', h1: 'Contact AICheck365', responseRegex: /3–5 business days/ },
+  {
+    route: '/en/contact/',
+    lang: 'en',
+    h1: 'Contact AICheck365',
+    responseRegex: /3–5 business days/,
+  },
 ]) {
-  test(`contact page ${item.route} uses project issues repo, partnership inquiry instructions and zero upstream issues links`, async ({ page, request }) => {
+  test(`contact page ${item.route} uses project issues repo, partnership inquiry instructions and zero upstream issues links`, async ({
+    page,
+    request,
+  }) => {
     const html = await (await request.get(item.route)).text();
     expect(html).not.toContain('MatrixA/aicheck/issues');
 
@@ -112,13 +128,17 @@ for (const item of [
     await expect(article.locator('a[href="mailto:contact@aicheck365.com"]')).toBeVisible();
     await expect(article).toContainText(/PARTNERSHIP/);
     await expect(article).toContainText(item.responseRegex);
-    await expect(article.locator('a[href="https://github.com/nasa1024/zhaoyaojing/issues"]')).toBeVisible();
+    await expect(
+      article.locator('a[href="https://github.com/nasa1024/zhaoyaojing/issues"]'),
+    ).toBeVisible();
 
     await assertUniqueArticleParagraphs(page, item.route);
   });
 }
 
-test('non-Chinese/non-Japanese localized legal pages have zero stray CJK characters in article body', async ({ page }) => {
+test('non-Chinese/non-Japanese localized legal pages have zero stray CJK characters in article body', async ({
+  page,
+}) => {
   const nonCjkLocales = ['en', 'ko', 'de', 'fr', 'es', 'pt-BR'];
   const paths = ['about', 'contact', 'privacy', 'terms'];
 
@@ -134,7 +154,9 @@ test('non-Chinese/non-Japanese localized legal pages have zero stray CJK charact
   }
 });
 
-test('robots.txt disallows /go/ under User-agent: * while keeping Allow: / and AI crawlers', async ({ request }) => {
+test('robots.txt disallows /go/ under User-agent: * while keeping Allow: / and AI crawlers', async ({
+  request,
+}) => {
   const resp = await request.get('/robots.txt');
   expect(resp.ok()).toBeTruthy();
   const txt = await resp.text();

@@ -101,10 +101,14 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('shows trust indicators, selected file metadata, and accessible controls', async ({ page }) => {
+test('shows trust indicators, selected file metadata, and accessible controls', async ({
+  page,
+}) => {
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { name: 'AI 图片/视频检测：别问它像不像，看它留下了什么' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'AI 图片/视频检测：别问它像不像，看它留下了什么' }),
+  ).toBeVisible();
   await expect(page.getByText('文件在你的浏览器中处理，不会离开你的设备。')).toBeVisible();
   await expect(page.getByText('隐私优先')).toBeVisible();
   await expect(page.getByText('适合原图检测')).toBeVisible();
@@ -127,12 +131,16 @@ test('shows trust indicators, selected file metadata, and accessible controls', 
 
   await page.getByRole('button', { name: '开始检测' }).click();
   await expect(page.locator('#report').getByText('检测到 AI 来源信号')).toBeVisible();
-  await expect(page.locator('#report .signal-source').getByText('OpenAI', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('#report .signal-source').getByText('OpenAI', { exact: true }),
+  ).toBeVisible();
 });
 
 test('does not load the engine wasm until analysis is triggered', async ({ page }) => {
   let pkgRequested = false;
-  page.on('request', (req) => { if (req.url().includes('/pkg/aicheck.js')) pkgRequested = true; });
+  page.on('request', (req) => {
+    if (req.url().includes('/pkg/aicheck.js')) pkgRequested = true;
+  });
 
   await page.goto('/');
   await expect(page.getByRole('button', { name: '开始检测' })).toBeVisible();
@@ -151,11 +159,15 @@ test('does not load the engine wasm until analysis is triggered', async ({ page 
   expect(pkgRequested).toBe(true);
 });
 
-test('preloads wasm concurrently when clicking Try Sample while keeping initial load lazy', async ({ page }) => {
+test('preloads wasm concurrently when clicking Try Sample while keeping initial load lazy', async ({
+  page,
+}) => {
   let pkgRequested = false;
   let pkgRequestedBeforeSampleFinish = false;
   let releaseSample;
-  const sampleHeld = new Promise((resolve) => { releaseSample = resolve; });
+  const sampleHeld = new Promise((resolve) => {
+    releaseSample = resolve;
+  });
 
   page.on('request', (req) => {
     if (req.url().includes('/pkg/aicheck.js')) pkgRequested = true;
@@ -203,11 +215,15 @@ test('accepts and renders video metadata reports', async ({ page }) => {
 
   await page.getByRole('button', { name: '开始检测' }).click();
   await expect(page.locator('#report').getByText('检测到 AI 来源信号')).toBeVisible();
-  await expect(page.locator('#report .signal-source').getByText('MP4', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('#report .signal-source').getByText('MP4', { exact: true }),
+  ).toBeVisible();
   await expect(page.locator('#report').getByText('video/mp4')).toBeVisible();
 });
 
-test('merges video frame watermark analysis when video metadata has no signals', async ({ page }) => {
+test('merges video frame watermark analysis when video metadata has no signals', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     window.__AICHECK_TEST_FRAME_EXTRACTOR__ = async () => [
       { rgba: new Uint8Array([128, 128, 128, 255]), width: 1, height: 1, timestamp: 1 },
@@ -223,14 +239,18 @@ test('merges video frame watermark analysis when video metadata has no signals',
 
   await page.getByRole('button', { name: '开始检测' }).click();
   await expect(page.locator('#report').getByText('视频帧 1.0s 命中隐形水印信号。')).toBeVisible();
-  await expect(page.locator('#report .signal-source').getByText('WATERMARK', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('#report .signal-source').getByText('WATERMARK', { exact: true }),
+  ).toBeVisible();
 });
 
 test('keeps the primary interface usable on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { name: 'AI 图片/视频检测：别问它像不像，看它留下了什么' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'AI 图片/视频检测：别问它像不像，看它留下了什么' }),
+  ).toBeVisible();
   await expect(page.getByLabel('点击选择图片或视频')).toBeVisible();
 
   const metrics = await page.evaluate(() => ({
@@ -246,11 +266,14 @@ test('keeps language in the URL and localized links', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     'href',
-    'https://www.aicheck365.com/en/platforms/midjourney/'
+    'https://www.aicheck365.com/en/platforms/midjourney/',
   );
   await expect(page.locator('.site-logo')).toHaveAttribute('href', '/en/');
   await expect(page.locator('.site-nav a').first()).toHaveAttribute('href', '/en/platforms/');
-  await expect(page.locator('.related-links a').first()).toHaveAttribute('href', '/en/platforms/dall-e/');
+  await expect(page.locator('.related-links a').first()).toHaveAttribute(
+    'href',
+    '/en/platforms/dall-e/',
+  );
 
   await page.locator('#lang-switch').click();
   await page.locator('#lang-menu a[lang="ja"]').click();

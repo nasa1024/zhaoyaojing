@@ -57,10 +57,12 @@ const experiments = defineCollection({
     limitations: z.array(z.string()),
     reproSteps: z.array(z.string()),
     sampleRefs: z.array(z.string()),
-    relatedLinks: z.array(z.object({
-      href: z.string().startsWith('/'),
-      label: z.string(),
-    })),
+    relatedLinks: z.array(
+      z.object({
+        href: z.string().startsWith('/'),
+        label: z.string(),
+      }),
+    ),
   }),
 });
 

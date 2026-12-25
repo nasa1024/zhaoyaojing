@@ -1,10 +1,14 @@
 import { test, expect } from '@playwright/test';
 
-test('market analytics enriches events with locale, page type and landing path', async ({ page }) => {
+test('market analytics enriches events with locale, page type and landing path', async ({
+  page,
+}) => {
   await page.goto('/de/');
   const params = await page.evaluate(() => {
     window.gtag('event', 'market_context_probe', { probe: 'ok' });
-    const item = [...window.dataLayer].reverse().find((entry) => entry?.[0] === 'event' && entry?.[1] === 'market_context_probe');
+    const item = [...window.dataLayer]
+      .reverse()
+      .find((entry) => entry?.[0] === 'event' && entry?.[1] === 'market_context_probe');
     return item?.[2] || null;
   });
   expect(params).toMatchObject({
@@ -17,17 +21,23 @@ test('market analytics enriches events with locale, page type and landing path',
   });
 });
 
-test('legacy English tool links are localized for target-language content pages', async ({ page }) => {
+test('legacy English tool links are localized for target-language content pages', async ({
+  page,
+}) => {
   await page.goto('/ja/blog/how-to-detect-ai-images/');
   const localized = page.locator('a[href^="/ja/tools/"]');
   await expect(localized.first()).toBeVisible();
   expect(await localized.count()).toBeGreaterThan(0);
 });
 
-test('GEO referral from ChatGPT or Claude is recorded in market context and fires geo_referral_landing', async ({ page }) => {
+test('GEO referral from ChatGPT or Claude is recorded in market context and fires geo_referral_landing', async ({
+  page,
+}) => {
   await page.goto('/en/?utm_source=chatgpt.com');
   const data = await page.evaluate(() => {
-    const geoEvent = [...window.dataLayer].find((entry) => entry?.[0] === 'event' && entry?.[1] === 'geo_referral_landing');
+    const geoEvent = [...window.dataLayer].find(
+      (entry) => entry?.[0] === 'event' && entry?.[1] === 'geo_referral_landing',
+    );
     return {
       context: window.__AICHECK_MARKET_CONTEXT__,
       geoEvent: geoEvent?.[2] || null,
@@ -41,7 +51,9 @@ test('GEO referral from ChatGPT or Claude is recorded in market context and fire
   });
 });
 
-test('affiliate_click emits enriched tracking event into dataLayer without forbidden params', async ({ page }) => {
+test('affiliate_click emits enriched tracking event into dataLayer without forbidden params', async ({
+  page,
+}) => {
   await page.goto('/en/');
   const emitted = await page.evaluate(() => {
     const link = document.createElement('a');
@@ -88,9 +100,24 @@ test('affiliate_click emits enriched tracking event into dataLayer without forbi
   expect(emitted[1].result_state).toBeUndefined();
 
   const FORBIDDEN_PARAM_KEYS = [
-    'file_name', 'filename', 'file_path', 'filepath', 'gps', 'lat', 'lng',
-    'latitude', 'longitude', 'prompt', 'exif', 'hash', 'sha', 'md5', 'serial',
-    'certificate', 'raw_json', 'metadata_value',
+    'file_name',
+    'filename',
+    'file_path',
+    'filepath',
+    'gps',
+    'lat',
+    'lng',
+    'latitude',
+    'longitude',
+    'prompt',
+    'exif',
+    'hash',
+    'sha',
+    'md5',
+    'serial',
+    'certificate',
+    'raw_json',
+    'metadata_value',
   ];
   for (const params of emitted) {
     for (const key of Object.keys(params)) {

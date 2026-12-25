@@ -13,39 +13,90 @@ const canonical = `${SITE_URL}/ja/ai-illust-checker/`;
 const updatedAt = '2026-10-05';
 
 const title = 'AIイラスト判定ツール｜見分け方チェッカー：メタデータで確認（無料） | AICheck365';
-const description = 'AIイラスト判定ツール＋見分け方チェッカー。NovelAI、Stable Diffusion、ComfyUIのPNG情報やC2PA、XMPをブラウザ内で無料確認。絵柄では判定せず、ファイルは送信されません。';
+const description =
+  'AIイラスト判定ツール＋見分け方チェッカー。NovelAI、Stable Diffusion、ComfyUIのPNG情報やC2PA、XMPをブラウザ内で無料確認。絵柄では判定せず、ファイルは送信されません。';
 
 const signals = [
-  ['PNGテキスト（生成パラメータ）', 'NovelAI、Stable Diffusion WebUI（A1111 / Forge）、ComfyUI が PNG に書き込む prompt・parameters・workflow。元ファイルなら生成ツールまで特定できる、最も手がかりの多い領域です。'],
-  ['C2PA（コンテンツクレデンシャル）', 'Adobe Firefly や ChatGPT（OpenAI）などが付与する署名付きの来歴情報。「AI生成」と記録された有効な署名は、もっとも強い根拠になります。'],
-  ['XMP / EXIF', 'Software、CreatorTool、AI生成を示す項目など。補助的な手がかりですが、編集で書き換えや削除ができます。'],
-  ['ファイル名', 'Gemini_Generated_Image のような名前。参考情報にとどまり、名前を変えれば消えます。'],
+  [
+    'PNGテキスト（生成パラメータ）',
+    'NovelAI、Stable Diffusion WebUI（A1111 / Forge）、ComfyUI が PNG に書き込む prompt・parameters・workflow。元ファイルなら生成ツールまで特定できる、最も手がかりの多い領域です。',
+  ],
+  [
+    'C2PA（コンテンツクレデンシャル）',
+    'Adobe Firefly や ChatGPT（OpenAI）などが付与する署名付きの来歴情報。「AI生成」と記録された有効な署名は、もっとも強い根拠になります。',
+  ],
+  [
+    'XMP / EXIF',
+    'Software、CreatorTool、AI生成を示す項目など。補助的な手がかりですが、編集で書き換えや削除ができます。',
+  ],
+  [
+    'ファイル名',
+    'Gemini_Generated_Image のような名前。参考情報にとどまり、名前を変えれば消えます。',
+  ],
 ];
 
 const tools = [
   ['NovelAI', 'PNG テキストの Software・Comment などに NovelAI の記録が残ります。'],
-  ['Stable Diffusion', 'parameters チャンクに prompt、seed、sampler、モデル名が入ります。', '/ja/platforms/stable-diffusion/'],
-  ['ComfyUI', 'prompt / workflow チャンクにノード構成の JSON が入ります。', '/ja/platforms/comfyui/'],
+  [
+    'Stable Diffusion',
+    'parameters チャンクに prompt、seed、sampler、モデル名が入ります。',
+    '/ja/platforms/stable-diffusion/',
+  ],
+  [
+    'ComfyUI',
+    'prompt / workflow チャンクにノード構成の JSON が入ります。',
+    '/ja/platforms/comfyui/',
+  ],
   ['Midjourney', 'XMP・IPTC やファイル名の手がかりを確認します。', '/ja/platforms/midjourney/'],
   ['Adobe Firefly', 'C2PA の署名と digitalSourceType を確認します。', '/ja/platforms/firefly/'],
   ['Gemini / Imagen', 'C2PA、XMP、ファイル名を確認します。', '/ja/platforms/gemini/'],
 ];
 
 const steps = [
-  ['元のファイルを用意する', '生成ツールから直接保存した PNG / JPEG、または作者から受け取った元データを使います。X や Pixiv から保存し直した画像、スクリーンショットは手がかりが消えていることがほとんどです。'],
+  [
+    '元のファイルを用意する',
+    '生成ツールから直接保存した PNG / JPEG、または作者から受け取った元データを使います。X や Pixiv から保存し直した画像、スクリーンショットは手がかりが消えていることがほとんどです。',
+  ],
   ['上の判定ツールにドロップする', '解析はブラウザ内で完了し、画像はサーバーに送信されません。'],
-  ['根拠を確認する', '一致した項目ごとに、どのフィールドに何が書かれていたかが表示されます。C2PA の署名 → PNG の生成パラメータ → XMP の順に重みが下がります。'],
-  ['何も出なかったときの読み方', '「このファイルに読み取れる痕跡がない」という意味で、手描きであることの証明にはなりません。'],
+  [
+    '根拠を確認する',
+    '一致した項目ごとに、どのフィールドに何が書かれていたかが表示されます。C2PA の署名 → PNG の生成パラメータ → XMP の順に重みが下がります。',
+  ],
+  [
+    '何も出なかったときの読み方',
+    '「このファイルに読み取れる痕跡がない」という意味で、手描きであることの証明にはなりません。',
+  ],
 ];
 
 const faq = [
-  ['AIイラスト判定は無料ですか？', '無料で、登録も不要です。画像はお使いの端末内で解析するため、枚数やファイルサイズの上限もありません。'],
-  ['絵柄だけでAIイラストかどうか判定できますか？', 'このツールは絵柄から推測しません。ファイルに残った生成パラメータや署名、メタデータだけを根拠にします。絵柄で判定するツールは確率を出すだけで、手描きのイラストを「AI」と誤判定することもあります。'],
-  ['XやPixivから保存した画像でも判定できますか？', '多くの場合、投稿時の再圧縮や処理でメタデータが削除されているため、痕跡は見つかりません。確実に確認したい場合は、作者に元ファイルを提供してもらうのが最善です。'],
-  ['AIイラスト判定ツールの精度はどのくらいですか？', '絵柄で判定する AI 判定サイトのような確率は出しません。ファイルに生成記録や署名が残っていれば、その内容をそのまま根拠として示すため、見つかった結果は確認可能です。一方、記録が消えた画像は判定できず、その場合は「痕跡なし」と表示します。'],
-  ['手描きのイラストがAIと判定されることはありますか？', 'AI生成ツールの記録がファイルに含まれていない限り、AI由来のシグナルとしては表示されません。ただし生成塗りつぶしなどAI機能を使った編集は、C2PA に記録される場合があります。'],
-  ['NovelAIやStable Diffusionのプロンプトも見られますか？', '元の PNG に生成パラメータが残っていれば、prompt や seed などの値を確認できます。詳しくは PNG パラメータ抽出ツールで全項目を表示できます。'],
-  ['画像はアップロードされますか？', 'いいえ。WebAssembly でブラウザ内解析するため、ファイルが端末の外に出ることはありません。'],
+  [
+    'AIイラスト判定は無料ですか？',
+    '無料で、登録も不要です。画像はお使いの端末内で解析するため、枚数やファイルサイズの上限もありません。',
+  ],
+  [
+    '絵柄だけでAIイラストかどうか判定できますか？',
+    'このツールは絵柄から推測しません。ファイルに残った生成パラメータや署名、メタデータだけを根拠にします。絵柄で判定するツールは確率を出すだけで、手描きのイラストを「AI」と誤判定することもあります。',
+  ],
+  [
+    'XやPixivから保存した画像でも判定できますか？',
+    '多くの場合、投稿時の再圧縮や処理でメタデータが削除されているため、痕跡は見つかりません。確実に確認したい場合は、作者に元ファイルを提供してもらうのが最善です。',
+  ],
+  [
+    'AIイラスト判定ツールの精度はどのくらいですか？',
+    '絵柄で判定する AI 判定サイトのような確率は出しません。ファイルに生成記録や署名が残っていれば、その内容をそのまま根拠として示すため、見つかった結果は確認可能です。一方、記録が消えた画像は判定できず、その場合は「痕跡なし」と表示します。',
+  ],
+  [
+    '手描きのイラストがAIと判定されることはありますか？',
+    'AI生成ツールの記録がファイルに含まれていない限り、AI由来のシグナルとしては表示されません。ただし生成塗りつぶしなどAI機能を使った編集は、C2PA に記録される場合があります。',
+  ],
+  [
+    'NovelAIやStable Diffusionのプロンプトも見られますか？',
+    '元の PNG に生成パラメータが残っていれば、prompt や seed などの値を確認できます。詳しくは PNG パラメータ抽出ツールで全項目を表示できます。',
+  ],
+  [
+    '画像はアップロードされますか？',
+    'いいえ。WebAssembly でブラウザ内解析するため、ファイルが端末の外に出ることはありません。',
+  ],
 ];
 
 const jsonLd = [
@@ -62,7 +113,12 @@ const jsonLd = [
     inLanguage: 'ja',
     dateModified: updatedAt,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'JPY' },
-    featureList: ['PNG生成パラメータ（NovelAI / Stable Diffusion / ComfyUI）', 'C2PAコンテンツクレデンシャル', 'XMP / EXIF', 'ブラウザ内ローカル処理'],
+    featureList: [
+      'PNG生成パラメータ（NovelAI / Stable Diffusion / ComfyUI）',
+      'C2PAコンテンツクレデンシャル',
+      'XMP / EXIF',
+      'ブラウザ内ローカル処理',
+    ],
   },
   {
     '@context': 'https://schema.org',
@@ -84,7 +140,14 @@ const jsonLd = [
 ];
 ---
 
-<Base title={title} description={description} canonical={canonical} lang="ja" jsonLd={jsonLd} singleLang={true}>
+<Base
+  title={title}
+  description={description}
+  canonical={canonical}
+  lang="ja"
+  jsonLd={jsonLd}
+  singleLang={true}
+>
   <main class="page">
     <nav class="breadcrumb" aria-label="breadcrumb">
       <a href="/ja/">ホーム</a>
@@ -92,15 +155,23 @@ const jsonLd = [
       <span>AIイラスト判定</span>
     </nav>
 
-    <section class="hero card priority-seo-page" data-seo-intent="transactional-tool" data-tool-owner="ai-illust-checker">
+    <section
+      class="hero card priority-seo-page"
+      data-seo-intent="transactional-tool"
+      data-tool-owner="ai-illust-checker"
+    >
       <div class="eyebrow">無料 · 登録不要 · アップロードなし</div>
       <h1>AIイラスト判定ツール：画像がAI生成かをファイルの痕跡で確認</h1>
       <p class="lead">
-        イラストや画像のファイルをドロップすると、NovelAI・Stable Diffusion・ComfyUI の生成パラメータ、C2PA の署名、XMP などに
-        AI 生成の記録が残っていないかを確認します。絵柄から推測する判定ではなく、見つかった根拠をそのまま表示する AI 判定ツールです。
+        イラストや画像のファイルをドロップすると、NovelAI・Stable Diffusion・ComfyUI
+        の生成パラメータ、C2PA の署名、XMP などに AI
+        生成の記録が残っていないかを確認します。絵柄から推測する判定ではなく、見つかった根拠をそのまま表示する
+        AI 判定ツールです。
       </p>
       <div class="hero-cta">
-        <a href="#upload-zone" class="btn-primary">画像を選択する</a>
+        <a href="#upload-zone" class="btn-primary">
+          画像を選択する
+        </a>
       </div>
       <div class="notice warning">
         <strong>X や Pixiv から保存した画像では、ほとんどの場合メタデータが消えています。</strong>
@@ -114,27 +185,41 @@ const jsonLd = [
       <h2>このAI判定ツールが確認すること</h2>
       <table class="tool-glossary">
         <tbody>
-          {signals.map(([label, value]) => <tr><th>{label}</th><td>{value}</td></tr>)}
+          {signals.map(([label, value]) => (
+            <tr>
+              <th>{label}</th>
+              <td>{value}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
 
       <h2>絵柄で判定するツールとの違い</h2>
       <p>
         画像の見た目から「AIらしさ」を推定するツールは確率を返すだけで、根拠を示せません。丁寧に描かれた手描きのイラストが
-        AI と判定されてしまう誤判定も起こります。AICheck365 はファイルに書き込まれた生成記録や署名だけを根拠にするため、
+        AI と判定されてしまう誤判定も起こります。AICheck365
+        はファイルに書き込まれた生成記録や署名だけを根拠にするため、
         「なぜその結果になったか」を誰でも確認できます。その代わり、記録が削除された画像については、分からないことを正直に表示します。
       </p>
 
       <h2>AIイラストかどうかを確認する手順</h2>
       <ol class="content-list">
-        {steps.map(([label, value]) => <li><strong>{label}：</strong>{value}</li>)}
+        {steps.map(([label, value]) => (
+          <li>
+            <strong>{label}：</strong>
+            {value}
+          </li>
+        ))}
       </ol>
 
       <h2>主な画像生成AIと残りやすい痕跡</h2>
       <table class="tool-glossary">
         <tbody>
           {tools.map(([label, value, href]) => (
-            <tr><th>{href ? <a href={href}>{label}</a> : label}</th><td>{value}</td></tr>
+            <tr>
+              <th>{href ? <a href={href}>{label}</a> : label}</th>
+              <td>{value}</td>
+            </tr>
           ))}
         </tbody>
       </table>
@@ -142,7 +227,12 @@ const jsonLd = [
       <h2>よくある質問</h2>
       <dl class="faq-list">
         {faq.map(([question, answer]) => (
-          <div class="faq-item"><dt>{question}</dt><dd><p>{answer}</p></dd></div>
+          <div class="faq-item">
+            <dt>{question}</dt>
+            <dd>
+              <p>{answer}</p>
+            </dd>
+          </div>
         ))}
       </dl>
 

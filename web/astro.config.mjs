@@ -50,7 +50,10 @@ const devPublicModuleFix = {
   apply: 'serve',
   configureServer(server) {
     server.middlewares.use((req, _res, next) => {
-      if (req.url?.includes('?import') && (req.url.startsWith('/scripts/') || req.url.startsWith('/pkg/'))) {
+      if (
+        req.url?.includes('?import') &&
+        (req.url.startsWith('/scripts/') || req.url.startsWith('/pkg/'))
+      ) {
         req.url = req.url.replace('?import', '');
       }
       next();
@@ -68,8 +71,8 @@ export default defineConfig({
       filter: (page) => !page.endsWith('/404/') && !isNoindexPlatformPath(new URL(page).pathname),
       serialize(item) {
         const pathname = normalizedPath(new URL(item.url).pathname);
-        const lastmod = exactLastmodByPath.get(pathname)
-          ?? localizedLastmodByRoute.get(baseRoute(pathname));
+        const lastmod =
+          exactLastmodByPath.get(pathname) ?? localizedLastmodByRoute.get(baseRoute(pathname));
         return lastmod ? { url: item.url, lastmod } : { url: item.url };
       },
     }),

@@ -90,19 +90,10 @@ const CRITICAL_KEYS = [
   'video.retry_frames',
 ];
 
-test('all 9 language objects contain every critical Phase-1 i18n key with a non-empty value', async ({ page }) => {
+test('all 9 language objects contain every critical Phase-1 i18n key with a non-empty value', async ({
+  page,
+}) => {
   await page.goto('/');
-
-  const result = await page.evaluate(({ langs, keys }) => {
-    // Access the module-level translations map via a helper script tag
-    // We load i18n.js as a module and read its exported `t` function per lang
-    const missing = [];
-    // i18n.js is loaded by lang-init.js on the page; the translations object
-    // is not directly exposed, so we probe via the DOM attribute mechanism:
-    // inject a temporary element and set data-i18n, then switch lang and read.
-    // Simpler: load the script text and eval the translations map ourselves.
-    return missing; // placeholder — actual check below
-  }, { langs: LANGS, keys: CRITICAL_KEYS });
 
   // Load i18n.js content and evaluate translations directly
   const scriptContent = await page.evaluate(async () => {
@@ -126,7 +117,6 @@ test('all 9 language objects contain every critical Phase-1 i18n key with a non-
           .replace(/(^|[;}\n])\s*export\s+(?=function\b|async\s+function\b|\{)/g, '$1')
           .replace(/^export\s+/gm, '');
 
-        // eslint-disable-next-line no-new-func
         const fn = new Function(`
           ${stripped}
           return translations;
@@ -151,13 +141,11 @@ test('all 9 language objects contain every critical Phase-1 i18n key with a non-
       }
       return missing;
     },
-    { script: scriptContent, langs: LANGS, keys: CRITICAL_KEYS }
+    { script: scriptContent, langs: LANGS, keys: CRITICAL_KEYS },
   );
 
   if (missing.length > 0) {
-    const report = missing
-      .map(({ lang, key }) => `  ${lang}: '${key}'`)
-      .join('\n');
+    const report = missing.map(({ lang, key }) => `  ${lang}: '${key}'`).join('\n');
     throw new Error(`Missing i18n keys detected:\n${report}`);
   }
 

@@ -13,7 +13,8 @@ const COMPACT_DESCRIPTION_MIN_LENGTH = 35;
 const META_DESCRIPTION_MAX_LENGTH = 170;
 const META_DESCRIPTION_MIN_BOUNDARY = 50;
 const COMPACT_DESCRIPTION_LANGS = new Set(['zh-cn', 'zh-tw', 'ja', 'ko']);
-const registryFiles = fs.readdirSync(contentDir, { withFileTypes: true })
+const registryFiles = fs
+  .readdirSync(contentDir, { withFileTypes: true })
   .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
   .map((entry) => `src/data/content/${entry.name}`)
   .sort();
@@ -46,10 +47,8 @@ function decodeHtml(value = '') {
 
 function parseAttributes(tag) {
   const attrs = {};
-  const source = tag
-    .replace(/^<\s*\/?\s*[^\s>]+/i, '')
-    .replace(/\/?>\s*$/i, '');
-  const pattern = /([^\s"'<>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  const source = tag.replace(/^<\s*\/?\s*[^\s>]+/i, '').replace(/\/?>\s*$/i, '');
+  const pattern = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
   for (const match of source.matchAll(pattern)) {
     attrs[match[1].toLowerCase()] = decodeHtml(match[2] ?? match[3] ?? match[4] ?? '');
   }
@@ -61,8 +60,9 @@ function openingTags(html, tagName) {
 }
 
 function elementContents(html, tagName) {
-  return [...html.matchAll(new RegExp(`<${tagName}\\b[^>]*>([\\s\\S]*?)<\\/${tagName}>`, 'gi'))]
-    .map((match) => decodeHtml(match[1].trim()));
+  return [
+    ...html.matchAll(new RegExp(`<${tagName}\\b[^>]*>([\\s\\S]*?)<\\/${tagName}>`, 'gi')),
+  ].map((match) => decodeHtml(match[1].trim()));
 }
 
 function markupOnly(html) {
@@ -137,23 +137,68 @@ function normalizeMetaTitle(value, lang) {
   let normalized = value;
   if (value.length > 70) {
     normalized = value
-      .replace('How to Detect AI-Generated Videos: MP4 Metadata, C2PA, and Frame Watermarks', 'AI Video Detection: MP4 Metadata and C2PA')
-      .replace('What Is C2PA and What Does It Record in AI Images and Videos?', 'What C2PA Records in AI Media')
-      .replace('AI Media Metadata Guide: EXIF, XMP, C2PA, PNG tEXt, and MP4', 'AI Media Metadata: EXIF, XMP, C2PA and MP4')
-      .replace('AI-generierte Videos erkennen: MP4-Metadaten, C2PA und Frame-Wasserzeichen', 'AI-Videos erkennen: MP4, C2PA und Frame-Wasserzeichen')
-      .replace('Was ist C2PA und was speichert es in AI-Bildern und -Videos?', 'C2PA in AI-Bildern und -Videos')
-      .replace('Cómo detectar videos generados por IA: metadatos MP4, C2PA y marcas de agua', 'Detectar videos IA: MP4, C2PA y marcas de agua')
-      .replace('Détecter les vidéos générées par IA : métadonnées MP4, C2PA et filigranes', 'Détecter les vidéos IA : MP4, C2PA et filigranes')
-      .replace('Détecter les images et vidéos Gemini avec les métadonnées C2PA', 'Détecter les images Gemini avec C2PA')
-      .replace('Guide des métadonnées média IA : EXIF, XMP, C2PA, PNG tEXt et MP4', 'Métadonnées IA : EXIF, XMP, C2PA et MP4')
-      .replace('Qu’est-ce que C2PA et que contient-il dans les images et vidéos IA ?', 'C2PA dans les images et vidéos IA')
-      .replace('Guía de metadatos de medios IA: EXIF, XMP, C2PA, PNG tEXt y MP4', 'Metadatos IA: EXIF, XMP, C2PA y MP4')
-      .replace('Como detectar vídeos gerados por IA: metadados MP4, C2PA e marcas d’água', 'Detectar vídeos IA: MP4, C2PA e marcas d agua')
-      .replace('Guia de metadados de mídia de IA: EXIF, XMP, C2PA, PNG tEXt e MP4', 'Metadados de IA: EXIF, XMP, C2PA e MP4')
-      .replace('O que é C2PA e o que ele registra em imagens e vídeos de IA?', 'C2PA em imagens e vídeos de IA')
+      .replace(
+        'How to Detect AI-Generated Videos: MP4 Metadata, C2PA, and Frame Watermarks',
+        'AI Video Detection: MP4 Metadata and C2PA',
+      )
+      .replace(
+        'What Is C2PA and What Does It Record in AI Images and Videos?',
+        'What C2PA Records in AI Media',
+      )
+      .replace(
+        'AI Media Metadata Guide: EXIF, XMP, C2PA, PNG tEXt, and MP4',
+        'AI Media Metadata: EXIF, XMP, C2PA and MP4',
+      )
+      .replace(
+        'AI-generierte Videos erkennen: MP4-Metadaten, C2PA und Frame-Wasserzeichen',
+        'AI-Videos erkennen: MP4, C2PA und Frame-Wasserzeichen',
+      )
+      .replace(
+        'Was ist C2PA und was speichert es in AI-Bildern und -Videos?',
+        'C2PA in AI-Bildern und -Videos',
+      )
+      .replace(
+        'Cómo detectar videos generados por IA: metadatos MP4, C2PA y marcas de agua',
+        'Detectar videos IA: MP4, C2PA y marcas de agua',
+      )
+      .replace(
+        'Détecter les vidéos générées par IA : métadonnées MP4, C2PA et filigranes',
+        'Détecter les vidéos IA : MP4, C2PA et filigranes',
+      )
+      .replace(
+        'Détecter les images et vidéos Gemini avec les métadonnées C2PA',
+        'Détecter les images Gemini avec C2PA',
+      )
+      .replace(
+        'Guide des métadonnées média IA : EXIF, XMP, C2PA, PNG tEXt et MP4',
+        'Métadonnées IA : EXIF, XMP, C2PA et MP4',
+      )
+      .replace(
+        'Qu’est-ce que C2PA et que contient-il dans les images et vidéos IA ?',
+        'C2PA dans les images et vidéos IA',
+      )
+      .replace(
+        'Guía de metadatos de medios IA: EXIF, XMP, C2PA, PNG tEXt y MP4',
+        'Metadatos IA: EXIF, XMP, C2PA y MP4',
+      )
+      .replace(
+        'Como detectar vídeos gerados por IA: metadados MP4, C2PA e marcas d’água',
+        'Detectar vídeos IA: MP4, C2PA e marcas d agua',
+      )
+      .replace(
+        'Guia de metadados de mídia de IA: EXIF, XMP, C2PA, PNG tEXt e MP4',
+        'Metadados de IA: EXIF, XMP, C2PA e MP4',
+      )
+      .replace(
+        'O que é C2PA e o que ele registra em imagens e vídeos de IA?',
+        'C2PA em imagens e vídeos de IA',
+      )
       .replace(' | AICheck365 Blog', ' | AICheck365')
       .replace(' | AICheck365', '')
-      .replace('AICheck365 · AI Image/Video Detector | Free AI-Generated Media Detection', 'AICheck365 AI Media Detector | Local AI Image and Video Checks');
+      .replace(
+        'AICheck365 · AI Image/Video Detector | Free AI-Generated Media Detection',
+        'AICheck365 AI Media Detector | Local AI Image and Video Checks',
+      );
   }
   if (normalized.length > 70) {
     normalized = `${normalized.slice(0, 67).replace(/\s+\S*$/, '')}...`;
@@ -195,7 +240,10 @@ function normalizeMetaDescription(value) {
 
   const wordEnd = candidate.lastIndexOf(' ', META_DESCRIPTION_MAX_LENGTH - 1);
   if (wordEnd >= META_DESCRIPTION_MIN_BOUNDARY) {
-    return `${candidate.slice(0, wordEnd).replace(/[,;:，；：-]+$/u, '').trimEnd()}…`;
+    return `${candidate
+      .slice(0, wordEnd)
+      .replace(/[,;:，；：-]+$/u, '')
+      .trimEnd()}…`;
   }
 
   let clauseEnd = -1;
@@ -203,7 +251,10 @@ function normalizeMetaDescription(value) {
     clauseEnd = (match.index ?? -1) + 1;
   }
   if (clauseEnd >= META_DESCRIPTION_MIN_BOUNDARY) {
-    return `${candidate.slice(0, clauseEnd).replace(/[,;:，、；：]+$/u, '').trimEnd()}…`;
+    return `${candidate
+      .slice(0, clauseEnd)
+      .replace(/[,;:，、；：]+$/u, '')
+      .trimEnd()}…`;
   }
 
   return normalized;
@@ -222,10 +273,12 @@ function parseBuiltPage(filePath) {
   const route = routeForHtmlFile(filePath);
 
   const htmlTags = openingTags(markup, 'html').map(parseAttributes);
-  if (htmlTags.length !== 1) fail(`${label}: expected exactly one html element, found ${htmlTags.length}`);
+  if (htmlTags.length !== 1)
+    fail(`${label}: expected exactly one html element, found ${htmlTags.length}`);
   const lang = htmlTags[0]?.lang?.trim() ?? '';
   if (!lang) fail(`${label}: html lang must not be empty`);
-  else if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(lang)) fail(`${label}: invalid html lang value "${lang}"`);
+  else if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(lang))
+    fail(`${label}: invalid html lang value "${lang}"`);
 
   const routeLang = route.split('/').filter(Boolean)[0];
   if (SUPPORTED_LANGS.includes(routeLang) && routeLang.toLowerCase() !== lang.toLowerCase()) {
@@ -238,28 +291,42 @@ function parseBuiltPage(filePath) {
 
   const metaTags = openingTags(markup, 'meta').map(parseAttributes);
   const descriptions = metaTags.filter((attrs) => attrs.name?.toLowerCase() === 'description');
-  if (descriptions.length !== 1) fail(`${label}: expected exactly one meta description, found ${descriptions.length}`);
+  if (descriptions.length !== 1)
+    fail(`${label}: expected exactly one meta description, found ${descriptions.length}`);
   const description = descriptions[0]?.content?.trim() ?? '';
-  if (descriptions.length === 1 && !description) fail(`${label}: meta description must not be empty`);
+  if (descriptions.length === 1 && !description)
+    fail(`${label}: meta description must not be empty`);
   const descriptionMinLength = minimumDescriptionLength(lang);
   if (description && description.length < descriptionMinLength) {
-    fail(`${label}: meta description is too short (${description.length}; minimum ${descriptionMinLength} for ${lang || 'unknown language'})`);
+    fail(
+      `${label}: meta description is too short (${description.length}; minimum ${descriptionMinLength} for ${lang || 'unknown language'})`,
+    );
   }
   if (description.length > META_DESCRIPTION_MAX_LENGTH) {
-    fail(`${label}: meta description is too long (${description.length}; maximum ${META_DESCRIPTION_MAX_LENGTH})`);
+    fail(
+      `${label}: meta description is too long (${description.length}; maximum ${META_DESCRIPTION_MAX_LENGTH})`,
+    );
   }
 
   const linkTags = openingTags(markup, 'link').map(parseAttributes);
-  const canonicals = linkTags.filter((attrs) => attrs.rel?.toLowerCase().split(/\s+/).includes('canonical'));
-  if (canonicals.length !== 1) fail(`${label}: expected exactly one canonical link, found ${canonicals.length}`);
+  const canonicals = linkTags.filter((attrs) =>
+    attrs.rel?.toLowerCase().split(/\s+/).includes('canonical'),
+  );
+  if (canonicals.length !== 1)
+    fail(`${label}: expected exactly one canonical link, found ${canonicals.length}`);
   const canonical = canonicals[0]?.href?.trim() ?? '';
   if (canonicals.length === 1 && !canonical) fail(`${label}: canonical href must not be empty`);
   if (canonical) {
     try {
       const canonicalUrl = new URL(canonical);
-      if (canonicalUrl.origin !== SITE_URL) fail(`${label}: canonical must use ${SITE_URL}, got ${canonical}`);
-      if (canonicalUrl.search || canonicalUrl.hash) fail(`${label}: canonical must not contain a query or hash: ${canonical}`);
-      if (canonicalUrl.pathname !== route) fail(`${label}: canonical path ${canonicalUrl.pathname} does not match built route ${route}`);
+      if (canonicalUrl.origin !== SITE_URL)
+        fail(`${label}: canonical must use ${SITE_URL}, got ${canonical}`);
+      if (canonicalUrl.search || canonicalUrl.hash)
+        fail(`${label}: canonical must not contain a query or hash: ${canonical}`);
+      if (canonicalUrl.pathname !== route)
+        fail(
+          `${label}: canonical path ${canonicalUrl.pathname} does not match built route ${route}`,
+        );
     } catch {
       fail(`${label}: canonical is not a valid absolute URL: ${canonical}`);
     }
@@ -273,7 +340,10 @@ function parseBuiltPage(filePath) {
   const noindex = /(?:^|[,\s])noindex(?:$|[,\s])/i.test(robots);
 
   const alternateLinks = linkTags
-    .filter((attrs) => attrs.rel?.toLowerCase().split(/\s+/).includes('alternate') && attrs.hreflang !== undefined)
+    .filter(
+      (attrs) =>
+        attrs.rel?.toLowerCase().split(/\s+/).includes('alternate') && attrs.hreflang !== undefined,
+    )
     .map((attrs) => ({ lang: attrs.hreflang.trim(), href: attrs.href?.trim() ?? '' }));
   const alternateByLang = new Map();
   for (const alternate of alternateLinks) {
@@ -335,16 +405,20 @@ function localToday() {
 }
 
 function validLastmod(value) {
-  if (!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(value)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(value))
+    return false;
   const datePart = value.slice(0, 10);
   const dateOnly = new Date(`${datePart}T00:00:00Z`);
-  if (Number.isNaN(dateOnly.getTime()) || dateOnly.toISOString().slice(0, 10) !== datePart) return false;
+  if (Number.isNaN(dateOnly.getTime()) || dateOnly.toISOString().slice(0, 10) !== datePart)
+    return false;
   return !Number.isNaN(Date.parse(value));
 }
 
 function collectSitemapEntries() {
   const entries = new Map();
-  const sitemapFiles = walkFiles(distDir, (filePath) => /^sitemap.*\.xml$/i.test(path.basename(filePath)));
+  const sitemapFiles = walkFiles(distDir, (filePath) =>
+    /^sitemap.*\.xml$/i.test(path.basename(filePath)),
+  );
   if (!sitemapFiles.length) fail('dist: no sitemap XML files were generated');
   const today = localToday();
 
@@ -352,14 +426,22 @@ function collectSitemapEntries() {
     const xml = fs.readFileSync(filePath, 'utf8');
     for (const match of xml.matchAll(/<url>([\s\S]*?)<\/url>/gi)) {
       const block = match[1];
-      const locs = [...block.matchAll(/<loc>([\s\S]*?)<\/loc>/gi)].map((item) => decodeHtml(item[1].trim()));
-      const lastmods = [...block.matchAll(/<lastmod>([\s\S]*?)<\/lastmod>/gi)].map((item) => decodeHtml(item[1].trim()));
+      const locs = [...block.matchAll(/<loc>([\s\S]*?)<\/loc>/gi)].map((item) =>
+        decodeHtml(item[1].trim()),
+      );
+      const lastmods = [...block.matchAll(/<lastmod>([\s\S]*?)<\/lastmod>/gi)].map((item) =>
+        decodeHtml(item[1].trim()),
+      );
       if (locs.length !== 1) {
-        fail(`${path.relative(rootDir, filePath)}: sitemap <url> must contain exactly one loc, found ${locs.length}`);
+        fail(
+          `${path.relative(rootDir, filePath)}: sitemap <url> must contain exactly one loc, found ${locs.length}`,
+        );
         continue;
       }
       if (lastmods.length !== 1) {
-        fail(`${path.relative(rootDir, filePath)}: ${locs[0]} must contain exactly one lastmod, found ${lastmods.length}`);
+        fail(
+          `${path.relative(rootDir, filePath)}: ${locs[0]} must contain exactly one lastmod, found ${lastmods.length}`,
+        );
         continue;
       }
 
@@ -367,15 +449,20 @@ function collectSitemapEntries() {
       const lastmod = lastmods[0];
       try {
         const url = new URL(value);
-        if (entries.has(url.href)) fail(`${path.relative(rootDir, filePath)}: duplicate sitemap URL ${url.href}`);
+        if (entries.has(url.href))
+          fail(`${path.relative(rootDir, filePath)}: duplicate sitemap URL ${url.href}`);
         else entries.set(url.href, lastmod);
       } catch {
         fail(`${path.relative(rootDir, filePath)}: invalid sitemap URL ${value}`);
         continue;
       }
 
-      if (!validLastmod(lastmod)) fail(`${path.relative(rootDir, filePath)}: ${value} has invalid lastmod ${lastmod}`);
-      else if (lastmod.slice(0, 10) > today) fail(`${path.relative(rootDir, filePath)}: ${value} has future lastmod ${lastmod} (today is ${today})`);
+      if (!validLastmod(lastmod))
+        fail(`${path.relative(rootDir, filePath)}: ${value} has invalid lastmod ${lastmod}`);
+      else if (lastmod.slice(0, 10) > today)
+        fail(
+          `${path.relative(rootDir, filePath)}: ${value} has future lastmod ${lastmod} (today is ${today})`,
+        );
     }
   }
   return entries;
@@ -395,7 +482,8 @@ const pageByCanonical = new Map();
 for (const page of builtPages) {
   if (!page.canonical) continue;
   const previous = pageByCanonical.get(page.canonical);
-  if (previous) fail(`${page.label}: canonical ${page.canonical} is already used by ${previous.label}`);
+  if (previous)
+    fail(`${page.label}: canonical ${page.canonical} is already used by ${previous.label}`);
   else pageByCanonical.set(page.canonical, page);
 }
 
@@ -408,7 +496,9 @@ for (const page of builtPages) {
   } else {
     try {
       if (new URL(selfAlternate.href).href !== page.canonical) {
-        fail(`${page.label}: self hreflang ${page.lang} must point to canonical ${page.canonical}, got ${selfAlternate.href}`);
+        fail(
+          `${page.label}: self hreflang ${page.lang} must point to canonical ${page.canonical}, got ${selfAlternate.href}`,
+        );
       }
     } catch {
       fail(`${page.label}: self hreflang ${page.lang} has invalid URL ${selfAlternate.href}`);
@@ -427,7 +517,9 @@ for (const page of builtPages) {
       continue;
     }
     if (alternateUrl.origin !== SITE_URL) {
-      fail(`${page.label}: hreflang ${alternate.lang} must point to ${SITE_URL}, got ${alternate.href}`);
+      fail(
+        `${page.label}: hreflang ${alternate.lang} must point to ${SITE_URL}, got ${alternate.href}`,
+      );
       continue;
     }
     if (!routeExists(alternateUrl.href)) {
@@ -437,24 +529,32 @@ for (const page of builtPages) {
 
     const target = pageByCanonical.get(alternateUrl.href);
     if (!target) {
-      fail(`${page.label}: hreflang ${alternate.lang} target is not self-canonical: ${alternateUrl.href}`);
+      fail(
+        `${page.label}: hreflang ${alternate.lang} target is not self-canonical: ${alternateUrl.href}`,
+      );
       continue;
     }
 
     if (alternate.lang.toLowerCase() === 'x-default') {
       if (target.lang.toLowerCase() !== 'en') {
-        fail(`${page.label}: x-default must use the English fallback, got ${alternateUrl.href} (${target.lang})`);
+        fail(
+          `${page.label}: x-default must use the English fallback, got ${alternateUrl.href} (${target.lang})`,
+        );
       }
       continue;
     }
 
     const reciprocal = target.alternateByLang.get(page.lang.toLowerCase());
     if (!reciprocal || reciprocal.href !== page.canonical) {
-      fail(`${page.label}: hreflang ${alternate.lang} target ${alternateUrl.href} does not reciprocate ${page.lang} -> ${page.canonical}`);
+      fail(
+        `${page.label}: hreflang ${alternate.lang} target ${alternateUrl.href} does not reciprocate ${page.lang} -> ${page.canonical}`,
+      );
     }
     const targetXDefault = target.alternateByLang.get('x-default');
     if (xDefault && (!targetXDefault || targetXDefault.href !== xDefault.href)) {
-      fail(`${page.label}: hreflang target ${alternateUrl.href} does not share x-default ${xDefault.href}`);
+      fail(
+        `${page.label}: hreflang target ${alternateUrl.href} does not share x-default ${xDefault.href}`,
+      );
     }
   }
 }
@@ -471,7 +571,8 @@ const indexableCanonicals = new Set(
 for (const page of builtPages) {
   if (!page.canonical) continue;
   if (page.noindex) {
-    if (sitemapUrls.has(page.canonical)) fail(`${page.label}: noindex canonical must not appear in sitemap: ${page.canonical}`);
+    if (sitemapUrls.has(page.canonical))
+      fail(`${page.label}: noindex canonical must not appear in sitemap: ${page.canonical}`);
   } else if (!sitemapUrls.has(page.canonical)) {
     fail(`${page.label}: indexable canonical is missing from sitemap: ${page.canonical}`);
   }
@@ -482,14 +583,19 @@ for (const page of builtPages) {
   const lastmod = sitemapEntries.get(page.canonical);
   if (!lastmod || !page.dateModified) continue;
   if (lastmod.slice(0, 10) !== page.dateModified) {
-    fail(`${page.label}: sitemap lastmod ${lastmod.slice(0, 10)} does not match JSON-LD dateModified ${page.dateModified}`);
+    fail(
+      `${page.label}: sitemap lastmod ${lastmod.slice(0, 10)} does not match JSON-LD dateModified ${page.dateModified}`,
+    );
   }
 }
 for (const sitemapUrl of sitemapUrls) {
-  if (!indexableCanonicals.has(sitemapUrl)) fail(`sitemap: URL is not an indexable built canonical: ${sitemapUrl}`);
+  if (!indexableCanonicals.has(sitemapUrl))
+    fail(`sitemap: URL is not an indexable built canonical: ${sitemapUrl}`);
 }
 if (sitemapUrls.size !== indexableCanonicals.size) {
-  fail(`sitemap: canonical set size mismatch (sitemap ${sitemapUrls.size}, indexable HTML ${indexableCanonicals.size})`);
+  fail(
+    `sitemap: canonical set size mismatch (sitemap ${sitemapUrls.size}, indexable HTML ${indexableCanonicals.size})`,
+  );
 }
 
 const pages = registryFiles.flatMap(readJson);
@@ -508,7 +614,9 @@ for (const page of pages) {
 
   const htmlPath = builtFileForRoute(page.route);
   if (!htmlPath || !fs.existsSync(htmlPath)) {
-    fail(`${page.id}: route ${page.route} did not build to ${htmlPath ? path.relative(rootDir, htmlPath) : '(external route)'}`);
+    fail(
+      `${page.id}: route ${page.route} did not build to ${htmlPath ? path.relative(rootDir, htmlPath) : '(external route)'}`,
+    );
     continue;
   }
 
@@ -520,10 +628,18 @@ for (const page of pages) {
 
   const expectedTitle = normalizeMetaTitle(page.title, page.locale);
   const expectedDescription = normalizeMetaDescription(page.description);
-  if (builtPage.title !== expectedTitle) fail(`${page.id}: title mismatch. expected "${expectedTitle}", got "${builtPage.title}"`);
-  if (builtPage.description !== expectedDescription) fail(`${page.id}: description mismatch. expected "${expectedDescription}", got "${builtPage.description}"`);
-  if (builtPage.canonical !== page.canonical) fail(`${page.id}: canonical mismatch. expected "${page.canonical}", got "${builtPage.canonical}"`);
-  if (page.locale && builtPage.lang !== page.locale) fail(`${page.id}: html lang mismatch. expected "${page.locale}", got "${builtPage.lang}"`);
+  if (builtPage.title !== expectedTitle)
+    fail(`${page.id}: title mismatch. expected "${expectedTitle}", got "${builtPage.title}"`);
+  if (builtPage.description !== expectedDescription)
+    fail(
+      `${page.id}: description mismatch. expected "${expectedDescription}", got "${builtPage.description}"`,
+    );
+  if (builtPage.canonical !== page.canonical)
+    fail(
+      `${page.id}: canonical mismatch. expected "${page.canonical}", got "${builtPage.canonical}"`,
+    );
+  if (page.locale && builtPage.lang !== page.locale)
+    fail(`${page.id}: html lang mismatch. expected "${page.locale}", got "${builtPage.lang}"`);
 
   for (const href of page.internalLinks || []) {
     if (!routeExists(href)) fail(`${page.id}: internal link does not resolve after build: ${href}`);
@@ -532,7 +648,8 @@ for (const page of pages) {
   if (page.locale && !page.locale.startsWith('zh') && page.locale !== 'ja') {
     const bodyText = stripHtml(builtPage.html);
     const count = cjkCount(bodyText);
-    if (count > 20) fail(`${page.id}: non-Chinese priority page has ${count} CJK characters in rendered body`);
+    if (count > 20)
+      fail(`${page.id}: non-Chinese priority page has ${count} CJK characters in rendered body`);
   }
 }
 
@@ -542,4 +659,6 @@ if (failures.length) {
   process.exit(1);
 }
 
-console.log(`SEO QA passed for ${builtPages.length} built HTML pages and ${pages.length} registered pages from ${registryFiles.length} registries.`);
+console.log(
+  `SEO QA passed for ${builtPages.length} built HTML pages and ${pages.length} registered pages from ${registryFiles.length} registries.`,
+);

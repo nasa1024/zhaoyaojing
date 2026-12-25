@@ -31,6 +31,15 @@ jobs:
       - name: Install web dependencies
         working-directory: web
         run: npm ci
+      - name: Lint web code
+        working-directory: web
+        run: npm run lint
+      - name: Check web formatting
+        working-directory: web
+        run: npm run format:check
+      - name: Run Astro check
+        working-directory: web
+        run: npm run check
       - name: Build and run SEO QA
         working-directory: web
         run: npm run build

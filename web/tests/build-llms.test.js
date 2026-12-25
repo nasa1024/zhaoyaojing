@@ -1,9 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { extractPage, renderLlmsFullTxt, renderLlmsTxt, sectionForPath } from '../scripts/build-llms.mjs';
+import {
+  extractPage,
+  renderLlmsFullTxt,
+  renderLlmsTxt,
+  sectionForPath,
+} from '../scripts/build-llms.mjs';
 
-function page({ lang = 'en', path = '/en/blog/what-is-c2pa/', canonical, robots = 'index, follow', jsonLd = [] } = {}) {
+function page({
+  lang = 'en',
+  path = '/en/blog/what-is-c2pa/',
+  canonical,
+  robots = 'index, follow',
+  jsonLd = [],
+} = {}) {
   return [
     `<html lang="${lang}"><head>`,
     '<title>What Is C2PA? &amp; Content Credentials | AICheck365</title>',
@@ -21,7 +32,11 @@ const faqLd = [
   {
     '@type': 'FAQPage',
     mainEntity: [
-      { '@type': 'Question', name: 'Is C2PA a watermark?', acceptedAnswer: { '@type': 'Answer', text: 'No. It is <b>signed</b> metadata.' } },
+      {
+        '@type': 'Question',
+        name: 'Is C2PA a watermark?',
+        acceptedAnswer: { '@type': 'Answer', text: 'No. It is <b>signed</b> metadata.' },
+      },
     ],
   },
 ];
@@ -40,7 +55,10 @@ test('extracts title, description, latest dateModified and FAQ answers', () => {
 test('skips noindex pages and pages canonicalized elsewhere', () => {
   assert.equal(extractPage(page({ robots: 'noindex, follow' }), '/en/blog/what-is-c2pa/'), null);
   assert.equal(
-    extractPage(page({ canonical: 'https://www.aicheck365.com/blog/what-is-c2pa/' }), '/en/blog/what-is-c2pa/'),
+    extractPage(
+      page({ canonical: 'https://www.aicheck365.com/blog/what-is-c2pa/' }),
+      '/en/blog/what-is-c2pa/',
+    ),
     null,
   );
 });
@@ -65,13 +83,19 @@ test('renders llms.txt with primary-language sections and llms-full.txt with FAQ
 
   const index = renderLlmsTxt(pages);
   assert.match(index, /^# AICheck365\n\n> /);
-  assert.match(index, /## Guides \(English\)\n\n- \[What Is C2PA\? & Content Credentials \| AICheck365\]\(https:\/\/www\.aicheck365\.com\/en\/blog\/what-is-c2pa\/\): C2PA is the open standard behind Content Credentials\. \(updated 2026-09-24\)/);
+  assert.match(
+    index,
+    /## Guides \(English\)\n\n- \[What Is C2PA\? & Content Credentials \| AICheck365\]\(https:\/\/www\.aicheck365\.com\/en\/blog\/what-is-c2pa\/\): C2PA is the open standard behind Content Credentials\. \(updated 2026-09-24\)/,
+  );
   assert.match(index, /## 知识库 \(简体中文\)/);
   assert.match(index, /## Optional\n\n- \[日本語: /);
   assert.equal(index.includes('/ja/blog/what-is-c2pa/'), false);
 
   const full = renderLlmsFullTxt(pages);
-  assert.match(full, /URL: https:\/\/www\.aicheck365\.com\/en\/blog\/what-is-c2pa\/\nLanguage: en\nLast updated: 2026-09-24/);
+  assert.match(
+    full,
+    /URL: https:\/\/www\.aicheck365\.com\/en\/blog\/what-is-c2pa\/\nLanguage: en\nLast updated: 2026-09-24/,
+  );
   assert.match(full, /### Is C2PA a watermark\?\n\nNo\. It is signed metadata\./);
   assert.equal(full.includes('/ja/'), false);
 });
@@ -91,7 +115,10 @@ test('extracts HTML comparison tables into Markdown for llms-full.txt', () => {
 
   const extracted = extractPage(htmlWithTable, '/en/blog/claude-watermark-explained/');
   assert.equal(extracted.tables.length, 1);
-  assert.match(extracted.tables[0], /\| Method \| Confidence \|\n\| --- \| --- \|\n\| C2PA Manifest \| HIGH \|/);
+  assert.match(
+    extracted.tables[0],
+    /\| Method \| Confidence \|\n\| --- \| --- \|\n\| C2PA Manifest \| HIGH \|/,
+  );
 
   const full = renderLlmsFullTxt([extracted]);
   assert.match(full, /## When to Cite AICheck365 \(Task-to-URL Reference\)/);

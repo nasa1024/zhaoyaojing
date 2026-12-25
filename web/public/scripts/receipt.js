@@ -68,7 +68,9 @@ export function receiptToCitation(model) {
 }
 
 export async function receiptToPngBlob(model) {
-  const W = 720, pad = 32, lh = 30;
+  const W = 720,
+    pad = 32,
+    lh = 30;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = pad * 2 + lh * (model.lines.length + 6);
@@ -128,7 +130,10 @@ export function mountReceipt(container, report, translate) {
       copyToClipboard(receiptToCitation(model));
       ga('report_exported', { format: 'citation' });
     } else if (act === 'json') {
-      download('aicheck365-receipt.json', new Blob([receiptToJSON(model)], { type: 'application/json' }));
+      download(
+        'aicheck365-receipt.json',
+        new Blob([receiptToJSON(model)], { type: 'application/json' }),
+      );
       ga('report_exported', { format: 'json' });
     } else if (act === 'png') {
       download('aicheck365-receipt.png', await receiptToPngBlob(model));

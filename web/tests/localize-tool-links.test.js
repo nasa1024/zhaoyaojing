@@ -27,7 +27,8 @@ test('rewrites legacy English and root tool links on localized content pages', (
 });
 
 test('does not rewrite tool pages because their hreflang set must keep English alternates', () => {
-  const source = '<link rel="alternate" hreflang="en" href="https://www.aicheck365.com/en/tools/c2pa-validator/">';
+  const source =
+    '<link rel="alternate" hreflang="en" href="https://www.aicheck365.com/en/tools/c2pa-validator/">';
   const result = rewriteLocalizedToolLinks(source, '/de/tools/c2pa-validator/');
 
   assert.equal(result.replacements, 0);
@@ -60,7 +61,11 @@ test('rewrites generated HTML files while leaving localized tool pages untouched
       '<link rel="alternate" hreflang="en" href="https://www.aicheck365.com/en/tools/c2pa-validator/">',
       'utf8',
     );
-    await writeFile(path.join(unsupportedDir, 'index.html'), '<a href="/en/tools/">Herramientas</a>', 'utf8');
+    await writeFile(
+      path.join(unsupportedDir, 'index.html'),
+      '<a href="/en/tools/">Herramientas</a>',
+      'utf8',
+    );
 
     const result = await rewriteDist(distDir);
 
