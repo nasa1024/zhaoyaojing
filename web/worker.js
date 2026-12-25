@@ -19,7 +19,7 @@ const AFFILIATE_GO_PATH = /^\/go\/([a-z0-9-]+)\/?$/i;
 // unaffected.
 const HSTS = 'max-age=31536000';
 const STATIC_ASSET_CACHE = 'public, max-age=86400, stale-while-revalidate=604800';
-const PUBLIC_CACHEABLE_ASSET = /^\/(?:tokens\.css|style\.css|polish\.css|scripts\/[^/]+\.js)$/;
+const PUBLIC_CACHEABLE_ASSET = /^\/(?:tokens\.css|style\.css|polish\.css|scripts\/[^/]+\.js|pkg\/[^/]+\.(?:js|wasm))$/;
 const NOINDEX_NOFOLLOW = 'noindex, nofollow';
 const NO_STORE_PRIVATE = 'no-store, private';
 

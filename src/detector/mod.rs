@@ -221,15 +221,88 @@ impl FileReport {
     }
 }
 
+fn is_isobmff_mime(mime: Option<&str>) -> bool {
+    matches!(
+        mime,
+        Some(
+            "video/mp4"
+                | "video/quicktime"
+                | "audio/mp4"
+                | "audio/m4a"
+                | "audio/x-m4a"
+                | "video/x-m4v"
+        )
+    )
+}
+
+fn is_id3_mime(mime: Option<&str>) -> bool {
+    matches!(
+        mime,
+        Some("audio/mpeg" | "audio/mp3" | "audio/aiff" | "audio/x-aiff")
+    )
+}
+
+fn is_wav_mime(mime: Option<&str>) -> bool {
+    matches!(mime, Some("audio/vnd.wave" | "audio/wav" | "audio/x-wav"))
+}
+
+fn is_video_mime(mime: Option<&str>) -> bool {
+    mime.map(|m| m.starts_with("video/")).unwrap_or(false)
+}
+
+fn is_image_mime(mime: Option<&str>) -> bool {
+    mime.map(|m| m.starts_with("image/")).unwrap_or(false)
+}
+
+#[cfg(test)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+struct DetectorCallCounts {
+    mp4: usize,
+    id3: usize,
+    wav: usize,
+    audio_spectral: usize,
+    image_open: usize,
+}
+
+#[cfg(test)]
+thread_local! {
+    static LAST_CALL_COUNTS: std::cell::Cell<DetectorCallCounts> =
+        std::cell::Cell::new(DetectorCallCounts::default());
+}
+
+#[cfg(test)]
+fn record_call(update: impl FnOnce(&mut DetectorCallCounts)) {
+    LAST_CALL_COUNTS.with(|cell| {
+        let mut counts = cell.get();
+        update(&mut counts);
+        cell.set(counts);
+    });
+}
+
+#[cfg(test)]
+fn reset_call_counts() {
+    LAST_CALL_COUNTS.with(|cell| cell.set(DetectorCallCounts::default()));
+}
+
+#[cfg(test)]
+fn last_call_counts() -> DetectorCallCounts {
+    LAST_CALL_COUNTS.with(|cell| cell.get())
+}
+
 /// Run all detectors on a file and return a combined report.
 /// When `deep` is true, also runs pixel-level watermark analysis.
 pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
+    #[cfg(test)]
+    reset_call_counts();
+
     let mime_type = infer::get_from_path(path)
         .ok()
         .flatten()
         .map(|t| t.mime_type().to_string());
+    let mime = mime_type.as_deref();
 
     let mut signals = Vec::new();
+    let mut mp4_software = Vec::new();
 
     // C2PA detector — highest confidence
     match c2pa_detector::detect(path) {
@@ -241,32 +314,49 @@ pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
         }
     }
 
-    // MP4 metadata detector (ilst atoms, AIGC labels, SEI watermarks)
-    match mp4_metadata::detect(path) {
-        Ok(sigs) => signals.extend(sigs),
-        Err(e) => {
-            if std::env::var("AIC_DEBUG").is_ok() {
-                eprintln!("  [debug] MP4 Metadata: {}", e);
+    // MP4 metadata detector (ilst atoms, AIGC labels, SEI watermarks + informational software)
+    let is_mp4 = is_isobmff_mime(mime) || (mime.is_none() && mp4_metadata::has_ftyp_header(path));
+    if is_mp4 {
+        #[cfg(test)]
+        record_call(|c| c.mp4 += 1);
+        match mp4_metadata::detect_with_software(path) {
+            Ok(result) => {
+                signals.extend(result.signals);
+                mp4_software.extend(result.software_info);
+            }
+            Err(e) => {
+                if std::env::var("AIC_DEBUG").is_ok() {
+                    eprintln!("  [debug] MP4 Metadata: {}", e);
+                }
             }
         }
     }
 
-    // ID3 metadata detector (audio files: MP3 ID3v2 tags)
-    match id3_metadata::detect(path) {
-        Ok(sigs) => signals.extend(sigs),
-        Err(e) => {
-            if std::env::var("AIC_DEBUG").is_ok() {
-                eprintln!("  [debug] ID3 Metadata: {}", e);
+    // ID3 metadata detector (audio files: MP3/AIFF ID3v2 tags)
+    if is_id3_mime(mime) {
+        #[cfg(test)]
+        record_call(|c| c.id3 += 1);
+        match id3_metadata::detect(path) {
+            Ok(sigs) => signals.extend(sigs),
+            Err(e) => {
+                if std::env::var("AIC_DEBUG").is_ok() {
+                    eprintln!("  [debug] ID3 Metadata: {}", e);
+                }
             }
         }
     }
 
     // WAV metadata detector (RIFF INFO chunks + audio heuristics)
-    match wav_metadata::detect(path) {
-        Ok(sigs) => signals.extend(sigs),
-        Err(e) => {
-            if std::env::var("AIC_DEBUG").is_ok() {
-                eprintln!("  [debug] WAV Metadata: {}", e);
+    let is_wav = is_wav_mime(mime);
+    if is_wav {
+        #[cfg(test)]
+        record_call(|c| c.wav += 1);
+        match wav_metadata::detect(path) {
+            Ok(sigs) => signals.extend(sigs),
+            Err(e) => {
+                if std::env::var("AIC_DEBUG").is_ok() {
+                    eprintln!("  [debug] WAV Metadata: {}", e);
+                }
             }
         }
     }
@@ -282,7 +372,7 @@ pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
     }
 
     // PNG text chunk detector
-    if mime_type.as_deref() == Some("image/png") {
+    if mime == Some("image/png") {
         match png_text::detect(path) {
             Ok(sigs) => signals.extend(sigs),
             Err(e) => {
@@ -314,7 +404,9 @@ pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
     }
 
     // Audio spectral analysis (WAV files — frequency cutoff, spectral flatness)
-    if deep || signals.is_empty() {
+    if is_wav && (deep || signals.is_empty()) {
+        #[cfg(test)]
+        record_call(|c| c.audio_spectral += 1);
         match audio_spectral::detect(path) {
             Ok(sigs) => signals.extend(sigs),
             Err(e) => {
@@ -326,10 +418,8 @@ pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
     }
 
     // Watermark detector — pixel-level analysis
-    let is_video = mime_type
-        .as_deref()
-        .map(|m| m.starts_with("video/"))
-        .unwrap_or(false);
+    let is_video = is_video_mime(mime);
+    let is_image = is_image_mime(mime);
 
     if deep || signals.is_empty() {
         if is_video {
@@ -342,22 +432,32 @@ pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
                     }
                 }
             }
-        } else {
-            // Image: direct pixel analysis
-            match watermark::detect(path) {
-                Ok(sigs) => signals.extend(sigs),
-                Err(e) => {
-                    if std::env::var("AIC_DEBUG").is_ok() {
-                        eprintln!("  [debug] Watermark: {}", e);
+        } else if is_image {
+            // Image: decode once and share between invisible and visible watermark detectors
+            #[cfg(test)]
+            record_call(|c| c.image_open += 1);
+            match image::open(path) {
+                Ok(img) => {
+                    match watermark::detect_image(&img) {
+                        Ok(sigs) => signals.extend(sigs),
+                        Err(e) => {
+                            if std::env::var("AIC_DEBUG").is_ok() {
+                                eprintln!("  [debug] Watermark: {}", e);
+                            }
+                        }
+                    }
+                    match visible_watermark::detect_image(&img) {
+                        Ok(sigs) => signals.extend(sigs),
+                        Err(e) => {
+                            if std::env::var("AIC_DEBUG").is_ok() {
+                                eprintln!("  [debug] Visible watermark: {}", e);
+                            }
+                        }
                     }
                 }
-            }
-            // Visible watermark detection (corner badge analysis)
-            match visible_watermark::detect(path) {
-                Ok(sigs) => signals.extend(sigs),
                 Err(e) => {
                     if std::env::var("AIC_DEBUG").is_ok() {
-                        eprintln!("  [debug] Visible watermark: {}", e);
+                        eprintln!("  [debug] Watermark image open: {}", e);
                     }
                 }
             }
@@ -366,10 +466,102 @@ pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
 
     let mut report = FileReport::from_signals(path.to_path_buf(), mime_type, signals);
 
-    // Collect informational software metadata
-    if let Ok(sw) = mp4_metadata::detect_software(path) {
-        report.software_info.extend(sw);
-    }
+    // Attach informational software metadata collected during MP4 pass
+    report.software_info.extend(mp4_software);
 
     report
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{Rgb, RgbImage};
+
+    #[test]
+    fn test_mime_gating_on_png_and_jpeg_skips_non_image_detectors_and_decodes_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = RgbImage::from_pixel(256, 256, Rgb([120, 130, 140]));
+
+        let png_path = dir.path().join("sample.png");
+        img.save(&png_path).unwrap();
+        let report = run_all_detectors(&png_path, true);
+        assert_eq!(report.mime_type.as_deref(), Some("image/png"));
+        assert_eq!(
+            last_call_counts(),
+            DetectorCallCounts {
+                mp4: 0,
+                id3: 0,
+                wav: 0,
+                audio_spectral: 0,
+                image_open: 1,
+            }
+        );
+
+        let jpg_path = dir.path().join("sample.jpg");
+        img.save(&jpg_path).unwrap();
+        let report = run_all_detectors(&jpg_path, true);
+        assert_eq!(report.mime_type.as_deref(), Some("image/jpeg"));
+        assert_eq!(
+            last_call_counts(),
+            DetectorCallCounts {
+                mp4: 0,
+                id3: 0,
+                wav: 0,
+                audio_spectral: 0,
+                image_open: 1,
+            }
+        );
+    }
+
+    #[test]
+    fn test_minimal_ftyp_mp4_matches_via_fallback_and_parses_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let mp4_path = dir.path().join("minimal.bin");
+
+        let mut data = Vec::new();
+        // Minimal ftyp box with custom brand so infer may return None or video/mp4
+        let ftyp_payload = b"test\0\0\0\0test";
+        data.extend_from_slice(&((8 + ftyp_payload.len()) as u32).to_be_bytes());
+        data.extend_from_slice(b"ftyp");
+        data.extend_from_slice(ftyp_payload);
+        let mdat_payload = b"prefix kling-ai suffix";
+        data.extend_from_slice(&((8 + mdat_payload.len()) as u32).to_be_bytes());
+        data.extend_from_slice(b"mdat");
+        data.extend_from_slice(mdat_payload);
+        std::fs::write(&mp4_path, &data).unwrap();
+
+        let report = run_all_detectors(&mp4_path, false);
+        assert!(report.ai_generated);
+        assert!(report
+            .signals
+            .iter()
+            .any(|s| s.tool.as_deref() == Some("kling")));
+        assert_eq!(
+            last_call_counts(),
+            DetectorCallCounts {
+                mp4: 1,
+                id3: 0,
+                wav: 0,
+                audio_spectral: 0,
+                image_open: 0,
+            }
+        );
+    }
+
+    #[test]
+    fn test_isobmff_mime_types() {
+        for mime in [
+            "video/mp4",
+            "video/quicktime",
+            "audio/mp4",
+            "audio/m4a",
+            "audio/x-m4a",
+            "video/x-m4v",
+        ] {
+            assert!(is_isobmff_mime(Some(mime)), "expected ISOBMFF: {}", mime);
+        }
+        assert!(!is_isobmff_mime(Some("image/jpeg")));
+        assert!(!is_isobmff_mime(Some("image/png")));
+        assert!(!is_isobmff_mime(None));
+    }
 }
