@@ -1,15 +1,15 @@
 #![cfg(target_arch = "wasm32")]
 
 use exif::{In, Reader, Tag, Value};
-use flate2::read::ZlibDecoder;
 use serde::Serialize;
 use std::collections::HashSet;
-use std::io::{Cursor, Read};
+use std::io::Cursor;
 use wasm_bindgen::prelude::*;
 
 use crate::{
     known_tools,
     mp4_metadata_core::{self, CoreConfidence, Mp4HitKind, Mp4MetadataHit},
+    png_text_core::{self, PngTextChunk},
     watermark_core::{self, InvisibleWatermarkHit, VisibleWatermarkHit, WatermarkConfidence},
     web_c2pa,
 };
@@ -223,14 +223,6 @@ struct InspectorReport {
     fields: Vec<InspectorField>,
     blobs: Vec<InspectorBlob>,
     signals: Vec<BrowserSignal>,
-}
-
-struct PngTextChunk {
-    chunk_type: String,
-    keyword: String,
-    value: String,
-    compressed: bool,
-    language_tag: Option<String>,
 }
 
 #[wasm_bindgen(start)]
@@ -1470,175 +1462,7 @@ fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
 }
 
 fn parse_png_text_chunks(bytes: &[u8]) -> (Vec<PngTextChunk>, Vec<String>) {
-    let mut chunks = Vec::new();
-    let mut warnings = Vec::new();
-    let mut pos = 8usize;
-
-    while pos + 12 <= bytes.len() {
-        let length =
-            u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]])
-                as usize;
-        let chunk_type = &bytes[pos + 4..pos + 8];
-        let chunk_data_end = pos + 8 + length;
-        if chunk_data_end > bytes.len() {
-            warnings.push("PNG chunk length 超出文件边界，后续文本块可能被截断。".to_string());
-            break;
-        }
-        let chunk_data = &bytes[pos + 8..chunk_data_end];
-
-        match chunk_type {
-            b"tEXt" => parse_png_text_chunk(chunk_data, "tEXt", false, &mut chunks, &mut warnings),
-            b"zTXt" => parse_png_ztxt_chunk(chunk_data, &mut chunks, &mut warnings),
-            b"iTXt" => parse_png_itxt_chunk(chunk_data, &mut chunks, &mut warnings),
-            b"IEND" => break,
-            _ => {}
-        }
-
-        pos = chunk_data_end + 4;
-    }
-
-    (chunks, warnings)
-}
-
-fn parse_png_text_chunk(
-    chunk_data: &[u8],
-    chunk_type: &str,
-    compressed: bool,
-    chunks: &mut Vec<PngTextChunk>,
-    warnings: &mut Vec<String>,
-) {
-    let Some(null_pos) = chunk_data.iter().position(|&b| b == 0) else {
-        warnings.push(format!("{chunk_type} 文本块缺少 keyword 分隔符。"));
-        return;
-    };
-    let Ok(keyword) = std::str::from_utf8(&chunk_data[..null_pos]) else {
-        warnings.push(format!("{chunk_type} keyword 不是 UTF-8。"));
-        return;
-    };
-    let Ok(value) = std::str::from_utf8(&chunk_data[null_pos + 1..]) else {
-        warnings.push(format!("{chunk_type} value 不是 UTF-8。"));
-        return;
-    };
-    chunks.push(PngTextChunk {
-        chunk_type: chunk_type.to_string(),
-        keyword: keyword.to_string(),
-        value: value.to_string(),
-        compressed,
-        language_tag: None,
-    });
-}
-
-fn parse_png_ztxt_chunk(
-    chunk_data: &[u8],
-    chunks: &mut Vec<PngTextChunk>,
-    warnings: &mut Vec<String>,
-) {
-    let Some(null_pos) = chunk_data.iter().position(|&b| b == 0) else {
-        warnings.push("zTXt 文本块缺少 keyword 分隔符。".to_string());
-        return;
-    };
-    let Ok(keyword) = std::str::from_utf8(&chunk_data[..null_pos]) else {
-        warnings.push("zTXt keyword 不是 UTF-8。".to_string());
-        return;
-    };
-    if null_pos + 2 > chunk_data.len() {
-        warnings.push(format!("zTXt {keyword} 缺少压缩方法字段。"));
-        return;
-    }
-    let compression_method = chunk_data[null_pos + 1];
-    if compression_method != 0 {
-        warnings.push(format!(
-            "zTXt {keyword} 使用未知压缩方法 {compression_method}。"
-        ));
-        return;
-    }
-    match inflate_zlib_text(&chunk_data[null_pos + 2..]) {
-        Ok(value) => chunks.push(PngTextChunk {
-            chunk_type: "zTXt".to_string(),
-            keyword: keyword.to_string(),
-            value,
-            compressed: true,
-            language_tag: None,
-        }),
-        Err(err) => warnings.push(format!("zTXt {keyword} 解压失败：{err}")),
-    }
-}
-
-fn parse_png_itxt_chunk(
-    chunk_data: &[u8],
-    chunks: &mut Vec<PngTextChunk>,
-    warnings: &mut Vec<String>,
-) {
-    let Some(keyword_end) = chunk_data.iter().position(|&b| b == 0) else {
-        warnings.push("iTXt 文本块缺少 keyword 分隔符。".to_string());
-        return;
-    };
-    let Ok(keyword) = std::str::from_utf8(&chunk_data[..keyword_end]) else {
-        warnings.push("iTXt keyword 不是 UTF-8。".to_string());
-        return;
-    };
-    if keyword_end + 3 > chunk_data.len() {
-        warnings.push(format!("iTXt {keyword} 缺少压缩标记。"));
-        return;
-    }
-    let compressed = chunk_data[keyword_end + 1] == 1;
-    let compression_method = chunk_data[keyword_end + 2];
-    let mut cursor = keyword_end + 3;
-    let Some(lang_end_rel) = chunk_data[cursor..].iter().position(|&b| b == 0) else {
-        warnings.push(format!("iTXt {keyword} 缺少 language tag。"));
-        return;
-    };
-    let lang_end = cursor + lang_end_rel;
-    let language_tag = std::str::from_utf8(&chunk_data[cursor..lang_end])
-        .ok()
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_string());
-    cursor = lang_end + 1;
-    let Some(translated_end_rel) = chunk_data[cursor..].iter().position(|&b| b == 0) else {
-        warnings.push(format!("iTXt {keyword} 缺少 translated keyword。"));
-        return;
-    };
-    cursor += translated_end_rel + 1;
-    let text_bytes = &chunk_data[cursor..];
-    let value = if compressed {
-        if compression_method != 0 {
-            warnings.push(format!(
-                "iTXt {keyword} 使用未知压缩方法 {compression_method}。"
-            ));
-            return;
-        }
-        match inflate_zlib_text(text_bytes) {
-            Ok(value) => value,
-            Err(err) => {
-                warnings.push(format!("iTXt {keyword} 解压失败：{err}"));
-                return;
-            }
-        }
-    } else {
-        match std::str::from_utf8(text_bytes) {
-            Ok(value) => value.to_string(),
-            Err(_) => {
-                warnings.push(format!("iTXt {keyword} 文本不是 UTF-8。"));
-                return;
-            }
-        }
-    };
-    chunks.push(PngTextChunk {
-        chunk_type: "iTXt".to_string(),
-        keyword: keyword.to_string(),
-        value,
-        compressed,
-        language_tag,
-    });
-}
-
-fn inflate_zlib_text(data: &[u8]) -> Result<String, String> {
-    let mut decoder = ZlibDecoder::new(data);
-    let mut out = String::new();
-    decoder
-        .read_to_string(&mut out)
-        .map_err(|err| err.to_string())?;
-    Ok(out)
+    png_text_core::parse_png_text_chunks(bytes)
 }
 
 fn is_png_ai_related(keyword: &str, value: &str) -> bool {
