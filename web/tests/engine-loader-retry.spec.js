@@ -113,7 +113,7 @@ test('homepage recovers from blocked /pkg/aicheck.js via inline Retry without re
     window.__AICHECK_LOADER_CONFIG__ = { wasmRetryDelayMs: 20 };
   });
 
-  await page.route('**/pkg/aicheck.js', async (route) => {
+  await page.route(/\/pkg\/aicheck\.js(?:\?.*)?$/, async (route) => {
     requestCount += 1;
     if (blockEngine) {
       await route.abort('failed');
@@ -208,7 +208,7 @@ for (const routePath of ['/tools/c2pa-validator/', '/tools/exif-xmp-reader/']) {
       window.__AICHECK_LOADER_CONFIG__ = { wasmRetryDelayMs: 20 };
     });
 
-    await page.route('**/pkg/aicheck.js', async (route) => {
+    await page.route(/\/pkg\/aicheck\.js(?:\?.*)?$/, async (route) => {
       requestCount += 1;
       if (blockEngine) {
         await route.abort('failed');

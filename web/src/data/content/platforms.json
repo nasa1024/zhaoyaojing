@@ -32,7 +32,7 @@
     "canonical": "https://www.aicheck365.com/platforms/sora/",
     "primaryKeyword": "Sora AI 视频检测",
     "draft": false,
-    "updatedAt": "2026-07-10",
+    "updatedAt": "2026-12-26",
     "internalLinks": [
       "/tools/mp4-metadata-inspector/",
       "/tools/c2pa-validator/",
@@ -52,7 +52,7 @@
     "canonical": "https://www.aicheck365.com/en/platforms/sora/",
     "primaryKeyword": "Sora AI detector for existing files",
     "draft": false,
-    "updatedAt": "2026-07-10",
+    "updatedAt": "2026-12-26",
     "internalLinks": [
       "/en/tools/mp4-metadata-inspector/",
       "/en/tools/c2pa-validator/",
@@ -532,7 +532,7 @@
     "canonical": "https://www.aicheck365.com/ja/platforms/sora/",
     "primaryKeyword": "Sora 動画 判定",
     "draft": false,
-    "updatedAt": "2026-07-23",
+    "updatedAt": "2026-12-26",
     "internalLinks": [
       "/en/tools/mp4-metadata-inspector/",
       "/ja/",
@@ -718,6 +718,26 @@
       "/ko/platforms/comfyui/",
       "/ko/",
       "/ko/methodology/"
+    ]
+  },
+  {
+    "id": "veo-en-priority",
+    "slug": "veo",
+    "route": "/en/platforms/veo/",
+    "locale": "en",
+    "pageType": "platform",
+    "platform": "Google Veo",
+    "title": "Google Veo Video Detector: C2PA & SynthID Check | AICheck365",
+    "description": "Check if a video was made with Google Veo. See the real C2PA and MP4 fields in a Veo file, what SynthID adds, and what is left after YouTube or TikTok.",
+    "canonical": "https://www.aicheck365.com/en/platforms/veo/",
+    "primaryKeyword": "Google Veo detector",
+    "draft": false,
+    "updatedAt": "2026-12-26",
+    "internalLinks": [
+      "/en/ai-video-detector/",
+      "/en/blog/how-to-detect-ai-videos/",
+      "/en/blog/synthid-detector/",
+      "/en/platforms/gemini/"
     ]
   }
 ]

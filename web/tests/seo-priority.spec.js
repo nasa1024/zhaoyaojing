@@ -43,6 +43,6 @@ test('Brazilian Portuguese AI image page has local-language sample-backed conten
   await expect(page.getByText('Adobe Firefly JPEG')).toBeVisible();
   await expect(page.getByText('ComfyUI / Stable Diffusion XL PNG')).toBeVisible();
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /parâmetros PNG/);
-  await expect(page.locator('a[href="/tools/exif-xmp-reader/"]')).toBeVisible();
+  await expect(page.locator('a[href="/en/tools/exif-xmp-reader/"]')).toBeVisible();
   await expect(page.locator('a[href="/pt-BR/tools/exif-xmp-reader/"]')).toHaveCount(0);
 });

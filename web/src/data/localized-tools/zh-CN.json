@@ -71,7 +71,23 @@
     "problemSignature": "签名验证问题",
     "problemUnknown": "验证问题",
     "noManifestProblem": "未发现可读 C2PA Manifest",
-    "noValidationProblems": "未报告验证问题"
+    "noValidationProblems": "未报告验证问题",
+    "localParser": "浏览器本地解析",
+    "fieldsGroup": "字段",
+    "sensitive": "敏感",
+    "states": {
+      "trusted": "受信任",
+      "valid": "签名有效",
+      "invalid": "无效",
+      "unsigned": "未签名"
+    }
+  },
+  "samples": {
+    "fireflyC2pa": "试用 Adobe Firefly C2PA 样本 →",
+    "tamperedC2pa": "试用被篡改的 C2PA 样本 →",
+    "exifJpeg": "试用 Adobe Firefly JPEG 样本 →",
+    "comfyuiPng": "试用 ComfyUI / SDXL PNG 样本 →",
+    "veoMp4": "试用 Google Veo MP4 样本 →"
   },
   "tools": {
     "c2pa-validator": {

@@ -31,14 +31,15 @@
     "/tools/c2pa-viewer/": "2026-08-10",
     "/tools/exif-xmp-reader/": "2026-08-10",
     "/tools/png-parameter-extractor/": "2026-08-10",
-    "/tools/mp4-metadata-inspector/": "2026-08-10"
+    "/tools/mp4-metadata-inspector/": "2026-08-10",
+    "/blog/how-to-verify-deepfake-video/": "2026-12-26"
   },
   "exact": {
     "/": "2026-07-10",
-    "/en/": "2026-09-24",
-    "/ja/": "2026-09-23",
-    "/ko/": "2026-09-23",
-    "/de/": "2026-08-10",
+    "/en/": "2026-12-26",
+    "/ja/": "2026-12-26",
+    "/ko/": "2026-12-26",
+    "/de/": "2026-12-26",
     "/about/": "2026-11-19",
     "/contact/": "2026-11-19",
     "/privacy/": "2026-11-19",
@@ -49,11 +50,11 @@
     "/blog/how-to-detect-ai-videos/": "2026-07-10",
     "/blog/how-to-detect-gemini-generated-images/": "2026-10-08",
     "/blog/what-is-c2pa/": "2026-07-10",
-    "/en/blog/": "2026-10-08",
-    "/zh-TW/blog/": "2026-08-16",
+    "/en/blog/": "2026-12-26",
+    "/zh-TW/blog/": "2026-12-26",
     "/en/blog/claude-watermark-explained/": "2026-08-16",
     "/zh-TW/blog/claude-watermark-explained/": "2026-08-16",
-    "/platforms/sora/": "2026-07-10",
+    "/platforms/sora/": "2026-12-26",
     "/tools/": "2026-08-10",
     "/tools/c2pa-validator/": "2026-08-10",
     "/tools/c2pa-viewer/": "2026-08-10",
@@ -76,6 +77,15 @@
     "/blog/synthid-detector/": "2026-10-08",
     "/en/blog/synthid-detector/": "2026-10-08",
     "/en/tools/ai-image-metadata-viewer/": "2026-12-10",
-    "/ja/ai-image-checker/": "2026-12-10"
+    "/ja/ai-image-checker/": "2026-12-10",
+    "/zh-TW/": "2026-12-26",
+    "/es/": "2026-12-26",
+    "/ja/blog/": "2026-12-26",
+    "/ko/blog/": "2026-12-26",
+    "/de/blog/": "2026-12-26",
+    "/es/blog/": "2026-12-26",
+    "/en/platforms/sora/": "2026-12-26",
+    "/ja/platforms/sora/": "2026-12-26",
+    "/en/platforms/": "2026-12-26"
   }
 }

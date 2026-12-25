@@ -95,7 +95,10 @@ test('report_exported fires with correct format when export button is clicked', 
   await installGtagStub(page);
   // Stub clipboard to avoid permission errors
   await page.addInitScript(() => {
-    navigator.clipboard = { writeText: () => Promise.resolve() };
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => Promise.resolve() },
+    });
   });
   await page.goto('/');
 
@@ -108,10 +111,11 @@ test('report_exported fires with correct format when export button is clicked', 
   }, fakeReport);
 
   // Wait for receipt mount point to appear (async import inside renderResult)
-  await page.waitForSelector('#receipt-mount button[data-act]', { timeout: 5000 });
+  await page.waitForSelector('[data-receipt-mount] button[data-act]', { timeout: 5000 });
 
-  // Click the text export button
-  await page.locator('#receipt-mount button[data-act="text"]').click();
+  // Click the text export button and wait for async clipboard write + GA event
+  await page.locator('[data-receipt-mount] button[data-act="text"]').click();
+  await expect(page.locator('[data-receipt-mount] button[data-act="text"]')).toHaveClass(/copied/);
 
   const calls = await getAllRecordedEvents(page);
   const exported = calls.filter(c => c.name === 'report_exported');
@@ -131,8 +135,8 @@ test('report_exported fires with format:json when json button is clicked', async
     mod.renderResult(el, report, { expert: false });
   }, fakeReport);
 
-  await page.waitForSelector('#receipt-mount button[data-act="json"]', { timeout: 5000 });
-  await page.locator('#receipt-mount button[data-act="json"]').click();
+  await page.waitForSelector('[data-receipt-mount] button[data-act="json"]', { timeout: 5000 });
+  await page.locator('[data-receipt-mount] button[data-act="json"]').click();
 
   const calls = await getAllRecordedEvents(page);
   const exported = calls.filter(c => c.name === 'report_exported' && c.params.format === 'json');
@@ -142,7 +146,10 @@ test('report_exported fires with format:json when json button is clicked', async
 test('analytics params contain NO forbidden private keys', async ({ page }) => {
   await installGtagStub(page);
   await page.addInitScript(() => {
-    navigator.clipboard = { writeText: () => Promise.resolve() };
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => Promise.resolve() },
+    });
   });
   await page.goto('/');
 
@@ -154,8 +161,9 @@ test('analytics params contain NO forbidden private keys', async ({ page }) => {
     mod.renderResult(el, report, { expert: true });
   }, fakeReport);
 
-  await page.waitForSelector('#receipt-mount button[data-act]', { timeout: 5000 });
-  await page.locator('#receipt-mount button[data-act="text"]').click();
+  await page.waitForSelector('[data-receipt-mount] button[data-act]', { timeout: 5000 });
+  await page.locator('[data-receipt-mount] button[data-act="text"]').click();
+  await expect(page.locator('[data-receipt-mount] button[data-act="text"]')).toHaveClass(/copied/);
 
   const calls = await getAllRecordedEvents(page);
   assertNoForbiddenAnalyticsParams(calls);
