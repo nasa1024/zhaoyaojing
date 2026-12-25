@@ -151,7 +151,9 @@ test('C2PA tool analyzes a real signed sample and shows raw provenance', async (
   const out = page.locator('#tool-output');
   await expect(out).toBeVisible({ timeout: 80000 });
   // Real engine output: a non-unsigned state badge and the raw manifest JSON.
-  await expect(out.locator('.tool-raw-badge')).toContainText('valid');
+  const badge = out.locator('.tool-raw-badge');
+  await expect(badge).toHaveAttribute('data-state', 'valid');
+  await expect(badge).toContainText('签名状态: 签名有效');
   await expect(out.locator('.tool-raw-json')).toBeVisible();
   // Truthfulness/export: the last raw report is the exact engine return.
   const state = await page.evaluate(() => window.__AICHECK_TOOL_LAST__?.state);
@@ -230,6 +232,7 @@ test('C2PA tool separates signature validity, trust, tamper, expiry, and no-mani
     const out = await analyzeC2paFixture(page, c.sample);
     const report = await page.evaluate(() => window.__AICHECK_TOOL_LAST__);
     expect(c.expectedStates).toContain(report.state);
+    await expect(out.locator('.tool-raw-badge')).toHaveAttribute('data-state', report.state);
     for (const text of c.expectedText) {
       await expect(out).toContainText(text);
     }
@@ -399,5 +402,66 @@ test('C2PA validator renders non-HTTP(S) validation_status URLs as escaped text 
     'self#jumbf=/c2pa/urn:uuid:1234/c2pa.assertions/c2pa.hash.data',
   ]);
   await expect(out.locator('script')).toHaveCount(0);
+});
+
+test('all six localized-tools JSON dictionaries share identical ui and state keys', async () => {
+  const langs = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de'];
+  const dicts = {};
+  for (const lang of langs) {
+    const filePath = path.join(__dirname, `../src/data/localized-tools/${lang}.json`);
+    dicts[lang] = JSON.parse(await fs.readFile(filePath, 'utf8'));
+  }
+
+  const expectedUiKeys = Object.keys(dicts.en.ui).sort();
+  const expectedStateKeys = Object.keys(dicts.en.ui.states).sort();
+  expect(expectedStateKeys).toEqual(['invalid', 'trusted', 'unsigned', 'valid']);
+
+  for (const lang of langs) {
+    expect(Object.keys(dicts[lang].ui).sort(), `${lang} ui keys`).toEqual(expectedUiKeys);
+    expect(Object.keys(dicts[lang].ui.states).sort(), `${lang} ui.states keys`).toEqual(expectedStateKeys);
+    expect(dicts[lang].ui.localParser, `${lang} localParser`).toBeTruthy();
+    expect(dicts[lang].ui.fieldsGroup, `${lang} fieldsGroup`).toBeTruthy();
+    expect(dicts[lang].ui.sensitive, `${lang} sensitive`).toBeTruthy();
+  }
+});
+
+test('non-English tool and hub pages render localized chrome without hardcoded English strings or raw slugs', async ({ request }) => {
+  test.setTimeout(120000);
+  const nonEnglishLocales = ['zh-CN', 'zh-TW', 'ja', 'ko', 'de'];
+  const slugs = [
+    'c2pa-validator',
+    'c2pa-viewer',
+    'exif-xmp-reader',
+    'png-parameter-extractor',
+    'mp4-metadata-inspector',
+  ];
+
+  for (const locale of nonEnglishLocales) {
+    const prefix = locale === 'zh-CN' ? '' : `/${locale}`;
+    const routes = [`${prefix}/tools/`, ...slugs.map((slug) => `${prefix}/tools/${slug}/`)];
+
+    for (const route of routes) {
+      const response = await request.get(route);
+      expect(response.ok(), route).toBeTruthy();
+      const html = await response.text();
+
+      expect(html, route).not.toContain('Local browser analysis · No file upload');
+      expect(html, route).not.toContain('local browser parser');
+      expect(html, route).not.toContain('aria-label="Select language"');
+      expect(html, route).not.toContain('aria-label="Toggle theme"');
+      expect(html, route).not.toContain('title="Toggle light/dark theme"');
+      expect(html, route).not.toContain('aria-label="Open menu"');
+      expect(html, route).not.toContain('aria-label="Languages"');
+      expect(html, route).not.toContain('aria-label="Featured"');
+      expect(html, route).not.toContain('aria-label="breadcrumb"');
+
+      const metaMatch = html.match(/<p class="article-meta">([\s\S]*?)<\/p>/);
+      if (metaMatch) {
+        for (const slug of slugs) {
+          expect(metaMatch[1], `${route} .article-meta`).not.toContain(slug);
+        }
+      }
+    }
+  }
 });
 

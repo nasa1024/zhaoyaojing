@@ -1,6 +1,7 @@
 ---
 import Base from './Base.astro';
 import { TOOL_LANGS, TOOL_LOCALES } from '../data/localized-tools.js';
+import { getSiteChrome } from '../data/site-chrome-i18n.js';
 
 interface Props {
   title: string;
@@ -32,6 +33,7 @@ const LEGAL_LABELS: Record<string, { about: string; privacy: string; terms: stri
 };
 
 const locale = TOOL_LOCALES[lang] ?? TOOL_LOCALES.en;
+const chrome = getSiteChrome(lang);
 const legal = LEGAL_LABELS[lang] ?? LEGAL_LABELS.en;
 const prefix = lang === DEFAULT_LANG ? '' : `/${lang}`;
 const homeHref = prefix ? `${prefix}/` : '/';
@@ -67,7 +69,6 @@ const footerLangs = FOOTER_LANGS.map(([code, label]) => ({
   label,
   href: TOOL_LANGS.includes(code) ? (code === DEFAULT_LANG ? toolPath : `/${code}${toolPath}`) : `/${code}/`,
 }));
-const footerNote = `© ${new Date().getFullYear()} AICheck365 · Local browser analysis · No file upload`;
 ---
 
 <Base
@@ -76,7 +77,7 @@ const footerNote = `© ${new Date().getFullYear()} AICheck365 · Local browser a
   ogImageAlt="AICheck365 local AI media metadata tools"
   bodyPageType={toolType === 'hub' ? 'tool_hub' : 'tool'} bodyToolType={toolType} bodyPageLocale={lang}
   loadLangInit={false}
-  navItems={navItems} mobileItems={mobileItems} footerLinks={footerLinks} footerLangs={footerLangs} footerNote={footerNote}
+  navItems={navItems} mobileItems={mobileItems} footerLinks={footerLinks} footerLangs={footerLangs} footerNote={chrome.footerNote}
 >
   <slot />
 </Base>
