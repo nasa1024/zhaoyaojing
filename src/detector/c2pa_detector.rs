@@ -1,6 +1,6 @@
 use anyhow::Result;
 use c2pa::assertions::{Actions, DigitalSourceType};
-use c2pa::Reader;
+use c2pa::{Context, Reader};
 use std::path::Path;
 
 use super::{Confidence, Signal, SignalBuilder, SignalSource};
@@ -39,7 +39,7 @@ fn is_ai_source_type(dst: &DigitalSourceType) -> Option<(Confidence, &'static st
 
 /// Detect AI signals from C2PA manifests.
 pub fn detect(path: &Path) -> Result<Vec<Signal>> {
-    let reader = match Reader::from_file(path) {
+    let reader = match Reader::from_context(Context::new()).with_file(path) {
         Ok(r) => r,
         Err(c2pa::Error::JumbfNotFound) => return Ok(vec![]),
         Err(c2pa::Error::UnsupportedType) => return Ok(vec![]),
@@ -157,5 +157,40 @@ fn check_manifest(manifest: &c2pa::Manifest, signals: &mut Vec<Signal>) {
             }
             break;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use tempfile::Builder;
+
+    #[test]
+    fn non_c2pa_png_returns_empty_signals() {
+        let file = Builder::new().suffix(".png").tempfile().unwrap();
+        let img = image::RgbaImage::new(2, 2);
+        img.save(file.path()).unwrap();
+
+        let signals = detect(file.path()).expect("non-C2PA PNG should not error");
+        assert!(signals.is_empty(), "expected no signals, got {signals:?}");
+    }
+
+    #[test]
+    fn unsupported_file_type_returns_empty_signals() {
+        let mut file = Builder::new().suffix(".txt").tempfile().unwrap();
+        file.write_all(b"plain text without c2pa").unwrap();
+
+        let signals = detect(file.path()).expect("unsupported file type should not error");
+        assert!(signals.is_empty(), "expected no signals, got {signals:?}");
+    }
+
+    #[test]
+    fn missing_file_propagates_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("does_not_exist.png");
+
+        let result = detect(&missing);
+        assert!(result.is_err(), "expected error for missing file");
     }
 }

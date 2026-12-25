@@ -8,8 +8,9 @@ use wasm_bindgen::prelude::*;
 
 use crate::{
     known_tools,
-    metadata_core::{self, ExifHit, PngParseWarning, PngTextChunk, XmpHit},
+    metadata_core::{self, ExifHit, XmpHit},
     mp4_metadata_core::{self, CoreConfidence, Mp4HitKind, Mp4MetadataHit},
+    png_text_core::{self, PngTextChunk},
     watermark_core::{self, InvisibleWatermarkHit, VisibleWatermarkHit, WatermarkConfidence},
     web_c2pa,
 };
@@ -511,11 +512,7 @@ fn inspect_png_metadata_report(bytes: &[u8]) -> Result<InspectorReport, JsValue>
         ));
     }
 
-    let (chunks, raw_warnings) = metadata_core::parse_png_text_chunks(bytes);
-    let mut warnings: Vec<String> = raw_warnings
-        .into_iter()
-        .map(format_png_parse_warning)
-        .collect();
+    let (chunks, mut warnings) = png_text_core::parse_png_text_chunks(bytes);
     let mut blobs = Vec::new();
     let mut found_comfy = false;
     let mut found_a1111 = false;
@@ -1321,48 +1318,6 @@ fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     let width = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
     let height = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
     Some((width, height))
-}
-
-fn format_png_parse_warning(warning: PngParseWarning) -> String {
-    match warning {
-        PngParseWarning::ChunkLengthOutOfBounds => {
-            "PNG chunk length 超出文件边界，后续文本块可能被截断。".to_string()
-        }
-        PngParseWarning::MissingKeywordSeparator { chunk_type } => {
-            format!("{chunk_type} 文本块缺少 keyword 分隔符。")
-        }
-        PngParseWarning::InvalidKeywordUtf8 { chunk_type } => {
-            format!("{chunk_type} keyword 不是 UTF-8。")
-        }
-        PngParseWarning::InvalidValueUtf8 { chunk_type } => {
-            format!("{chunk_type} value 不是 UTF-8。")
-        }
-        PngParseWarning::MissingCompressionMethod { keyword } => {
-            format!("zTXt {keyword} 缺少压缩方法字段。")
-        }
-        PngParseWarning::UnknownCompressionMethod {
-            chunk_type,
-            keyword,
-            method,
-        } => format!("{chunk_type} {keyword} 使用未知压缩方法 {method}。"),
-        PngParseWarning::DecompressionFailed {
-            chunk_type,
-            keyword,
-            error,
-        } => format!("{chunk_type} {keyword} 解压失败：{error}"),
-        PngParseWarning::MissingCompressionFlag { keyword } => {
-            format!("iTXt {keyword} 缺少压缩标记。")
-        }
-        PngParseWarning::MissingLanguageTag { keyword } => {
-            format!("iTXt {keyword} 缺少 language tag。")
-        }
-        PngParseWarning::MissingTranslatedKeyword { keyword } => {
-            format!("iTXt {keyword} 缺少 translated keyword。")
-        }
-        PngParseWarning::InvalidItxtTextUtf8 { keyword } => {
-            format!("iTXt {keyword} 文本不是 UTF-8。")
-        }
-    }
 }
 
 fn is_png_ai_related(keyword: &str, value: &str) -> bool {
