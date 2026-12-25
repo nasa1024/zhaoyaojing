@@ -13,12 +13,18 @@ use crate::watermark_core::{
 /// Uses a bottom-up approach: finds bright text clusters first, then validates.
 pub fn detect(path: &Path) -> Result<Vec<Signal>> {
     let img = image::open(path).context("Failed to open image for visible watermark analysis")?;
+    detect_image(&img)
+}
+
+pub fn detect_image(img: &image::DynamicImage) -> Result<Vec<Signal>> {
+    let resized;
     let img = if img.width() > VISIBLE_MAX_DIM || img.height() > VISIBLE_MAX_DIM {
-        img.resize(
+        resized = img.resize(
             VISIBLE_MAX_DIM,
             VISIBLE_MAX_DIM,
             image::imageops::FilterType::Lanczos3,
-        )
+        );
+        &resized
     } else {
         img
     };
@@ -131,11 +137,9 @@ mod tests {
         height: u32,
         bg_lum: u8,
         text_lum: u8,
-        text_x: u32,
-        text_y: u32,
-        text_w: u32,
-        text_h: u32,
+        text_rect: (u32, u32, u32, u32),
     ) -> GrayImage {
+        let (text_x, text_y, text_w, text_h) = text_rect;
         let mut img = GrayImage::from_pixel(width, height, Luma([bg_lum]));
 
         // Simulate text runs (alternating bright/dark horizontal segments)
@@ -159,7 +163,7 @@ mod tests {
     #[test]
     fn test_detects_text_in_top_left() {
         // 800x600 image, gray background, white text overlay in top-left
-        let img = make_image_with_text_overlay(800, 600, 100, 220, 10, 10, 100, 30);
+        let img = make_image_with_text_overlay(800, 600, 100, 220, (10, 10, 100, 30));
         let dir = save_tmp_png(&img);
 
         let signals = detect(&dir.path().join("test.png")).unwrap();
@@ -178,7 +182,7 @@ mod tests {
     #[test]
     fn test_detects_text_in_bottom_right() {
         // Bright text in bottom-right corner
-        let img = make_image_with_text_overlay(800, 600, 80, 230, 690, 565, 100, 25);
+        let img = make_image_with_text_overlay(800, 600, 80, 230, (690, 565, 100, 25));
         let dir = save_tmp_png(&img);
 
         let signals = detect(&dir.path().join("test.png")).unwrap();
@@ -207,5 +211,20 @@ mod tests {
 
         let signals = detect(&dir.path().join("test.png")).unwrap();
         assert!(signals.is_empty(), "Small image should be skipped");
+    }
+    #[test]
+    fn test_detect_image_matches_detect_path() {
+        let img = make_image_with_text_overlay(800, 600, 100, 220, (10, 10, 100, 30));
+        let dir = save_tmp_png(&img);
+        let path = dir.path().join("test.png");
+
+        let from_path = detect(&path).unwrap();
+        let decoded = image::open(&path).unwrap();
+        let from_image = detect_image(&decoded).unwrap();
+        assert_eq!(from_path.len(), from_image.len());
+        assert!(!from_image.is_empty());
+        assert_eq!(from_path[0].confidence, from_image[0].confidence);
+        assert_eq!(from_path[0].description, from_image[0].description);
+        assert_eq!(from_path[0].details, from_image[0].details);
     }
 }

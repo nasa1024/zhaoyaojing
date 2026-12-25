@@ -1,4 +1,6 @@
 ---
+import { getSiteChrome } from '../data/site-chrome-i18n.js';
+
 export interface NavItem {
   href: string;
   label: string;
@@ -28,23 +30,11 @@ const {
   langOptions,
 } = Astro.props;
 
-const SKIP_LABELS: Record<string, string> = {
-  'zh-CN': '跳到主要内容',
-  'zh-TW': '跳至主要內容',
-  en: 'Skip to main content',
-  ja: 'メインコンテンツへスキップ',
-  ko: '본문으로 건너뛰기',
-  de: 'Zum Hauptinhalt springen',
-  fr: 'Aller au contenu principal',
-  es: 'Saltar al contenido principal',
-  'pt-BR': 'Ir para o conteúdo principal',
-};
-
-const skipLabel = SKIP_LABELS[currentLang] ?? SKIP_LABELS.en;
+const chrome = getSiteChrome(currentLang);
 const activeLangOption = langOptions.find((opt) => opt.code === currentLang) ?? langOptions[0];
 ---
 
-<a href="#main-content" class="skip-link">{skipLabel}</a>
+<a href="#main-content" class="skip-link">{chrome.skipToMain}</a>
 <header class="site-header">
   <a href={homeHref} class="site-logo">AICheck365</a>
   <nav class="site-nav" id="site-nav">
@@ -64,7 +54,7 @@ const activeLangOption = langOptions.find((opt) => opt.code === currentLang) ?? 
       type="button"
       id="lang-switch"
       class="lang-select lang-switch-btn"
-      aria-label="Select language"
+      aria-label={chrome.selectLanguage}
       aria-expanded="false"
       aria-controls="lang-menu"
       data-current-lang={currentLang}
@@ -88,7 +78,7 @@ const activeLangOption = langOptions.find((opt) => opt.code === currentLang) ?? 
       ))}
     </ul>
   </div>
-  <button type="button" id="theme-toggle" class="theme-btn" aria-label="Toggle theme" title="Toggle light/dark theme">
+  <button type="button" id="theme-toggle" class="theme-btn" aria-label={chrome.toggleTheme} title={chrome.toggleThemeTitle}>
     <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
       <circle cx="12" cy="12" r="4.5" />
       <path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8" />
@@ -97,7 +87,7 @@ const activeLangOption = langOptions.find((opt) => opt.code === currentLang) ?? 
       <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />
     </svg>
   </button>
-  <button type="button" class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
+  <button type="button" class="hamburger" id="hamburger" aria-label={chrome.openMenu} aria-expanded="false" aria-controls="mobile-menu">
     <span></span><span></span><span></span>
   </button>
 </header>
