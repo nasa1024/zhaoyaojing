@@ -1,6 +1,7 @@
 ---
 import Base from './Base.astro';
 import { TOOL_LANGS, TOOL_LOCALES } from '../data/localized-tools.js';
+import { getSiteChrome } from '../data/site-chrome-i18n.js';
 
 interface Props {
   title: string;
@@ -59,6 +60,7 @@ const LEGAL_LABELS: Record<
 };
 
 const locale = TOOL_LOCALES[lang] ?? TOOL_LOCALES.en;
+const chrome = getSiteChrome(lang);
 const legal = LEGAL_LABELS[lang] ?? LEGAL_LABELS.en;
 const prefix = lang === DEFAULT_LANG ? '' : `/${lang}`;
 const homeHref = prefix ? `${prefix}/` : '/';
@@ -103,7 +105,6 @@ const footerLangs = FOOTER_LANGS.map(([code, label]) => ({
       : `/${code}${toolPath}`
     : `/${code}/`,
 }));
-const footerNote = `© ${new Date().getFullYear()} AICheck365 · Local browser analysis · No file upload`;
 ---
 
 <Base
@@ -124,7 +125,7 @@ const footerNote = `© ${new Date().getFullYear()} AICheck365 · Local browser a
   mobileItems={mobileItems}
   footerLinks={footerLinks}
   footerLangs={footerLangs}
-  footerNote={footerNote}
+  footerNote={chrome.footerNote}
 >
   <slot />
 </Base>

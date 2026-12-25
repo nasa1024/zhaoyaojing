@@ -1,6 +1,7 @@
 ---
 import ToolBase from '../../layouts/ToolBase.astro';
 import { TOOL_LANGS, TOOL_LOCALES, TOOL_SLUGS, TOOL_TECH } from '../../data/localized-tools.js';
+import { getSiteChrome } from '../../data/site-chrome-i18n.js';
 
 const SITE_URL = 'https://www.aicheck365.com';
 const segment = Astro.url.pathname.split('/').filter(Boolean)[0];
@@ -10,6 +11,7 @@ const lang = TOOL_LANGS.includes(Astro.params.lang ?? segment)
 const slug = Astro.params.tool ?? Astro.url.pathname.split('/').filter(Boolean).at(-1);
 if (!slug || !TOOL_SLUGS.includes(slug)) throw new Error(`Unsupported tool route: ${slug}`);
 const locale = TOOL_LOCALES[lang] ?? TOOL_LOCALES.en;
+const chrome = getSiteChrome(lang);
 const copy = locale.tools[slug];
 const prefix = lang === 'zh-CN' ? '' : `/${lang}`;
 const homeHref = prefix ? `${prefix}/` : '/';
@@ -80,7 +82,7 @@ const jsonLd = [
   toolType={slug}
 >
   <main class="page content-page">
-    <nav class="breadcrumb" aria-label="breadcrumb">
+    <nav class="breadcrumb" aria-label={chrome.breadcrumb}>
       <a href={homeHref}>{locale.nav.home}</a>
       <span aria-hidden="true"> › </span>
       <a href={toolsHref}>{locale.nav.tools}</a>
@@ -90,7 +92,7 @@ const jsonLd = [
 
     <article class="card content-article priority-seo-page">
       <h1>{copy.h1}</h1>
-      <p class="article-meta">2026-08-10 · local browser parser · {slug}</p>
+      <p class="article-meta">2026-08-10 · {locale.ui.localParser}</p>
       <p class="lead-text">{copy.lead}</p>
 
       <section id="tool-inspector" data-tool={slug} class="card tool-card">
@@ -109,6 +111,20 @@ const jsonLd = [
             <span>{copy.uploadZone}</span>
             <small class="muted">{copy.formats}</small>
           </label>
+          {tech.samples?.length > 0 && (
+            <div class="related-links tool-samples">
+              {tech.samples.map((sample) => (
+                <button
+                  type="button"
+                  class="ghost"
+                  data-sample-url={sample.url}
+                  data-sample-name={sample.name}
+                >
+                  {locale.samples?.[sample.key] ?? sample.name}
+                </button>
+              ))}
+            </div>
+          )}
           <p id="tool-status" class="status muted" role="status" aria-live="polite"></p>
           <div class="tool-toolbar">
             <input
@@ -116,11 +132,12 @@ const jsonLd = [
               type="text"
               placeholder={locale.ui.filterPlaceholder}
               aria-label={locale.ui.filterPlaceholder}
+              disabled
             />
-            <button id="tool-copy" class="ghost" type="button">
+            <button id="tool-copy" class="ghost" type="button" disabled>
               {locale.ui.copy}
             </button>
-            <button id="tool-export" class="ghost" type="button">
+            <button id="tool-export" class="ghost" type="button" disabled>
               {locale.ui.exportJson}
             </button>
           </div>

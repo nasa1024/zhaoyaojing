@@ -8,10 +8,10 @@ import Detector from '../../components/Detector.astro';
 // de videos ia gratis" or "como saber si un video es ia" land on an article.
 // /en/ai-video-detector/ shows the tool page pattern works: 66% key-event rate
 // in GA4 and the main ChatGPT landing page (86 of 155 AI-assistant sessions).
-// Spanish-only, so hreflang is suppressed like the other regional tool pages.
+// Paired with /en/ai-video-detector/ through alternatePaths (different slugs).
 const SITE_URL = 'https://www.aicheck365.com';
 const canonical = `${SITE_URL}/es/detector-de-videos-ia/`;
-const updatedAt = '2026-11-18';
+const updatedAt = '2026-12-26';
 
 const title = 'Detector de videos IA gratis: comprueba MP4 y MOV online | AICheck365';
 const description =
@@ -96,6 +96,10 @@ const faq = [
     'A veces sobrevive una marca de agua o una pista en el nombre del archivo, pero estas plataformas recodifican lo que se sube y suelen eliminar C2PA y los metadatos del contenedor. Para una respuesta fiable, busca el archivo original o la primera publicación.',
   ],
   [
+    '¿Detecta deepfakes o cambios de cara?',
+    'Solo si la herramienta dejó una marca en el archivo. Una cara sustituida sobre una grabación real muchas veces no lleva ninguna etiqueta. Si en el video aparece una persona real, sigue la guía para verificar deepfakes y empieza por la fuente.',
+  ],
+  [
     '¿Puedo pegar un enlace en lugar de subir el archivo?',
     'No. El detector lee el archivo en sí, no una página web. Descarga primero el video original y suéltalo en el detector.',
   ],
@@ -109,6 +113,7 @@ const jsonLd = [
   {
     '@context': 'https://schema.org',
     '@type': 'WebApplication',
+    '@id': `${canonical}#app`,
     name: 'AICheck365 Detector de videos IA',
     url: canonical,
     description,
@@ -118,6 +123,7 @@ const jsonLd = [
     isAccessibleForFree: true,
     inLanguage: 'es',
     dateModified: updatedAt,
+    publisher: { '@id': `${SITE_URL}/#organization` },
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     featureList: [
       'Credenciales de contenido C2PA en video',
@@ -153,7 +159,7 @@ const jsonLd = [
   canonical={canonical}
   lang="es"
   jsonLd={jsonLd}
-  singleLang={true}
+  alternatePaths={{ en: '/en/ai-video-detector/', es: '/es/detector-de-videos-ia/' }}
 >
   <main class="page">
     <nav class="breadcrumb" aria-label="breadcrumb">
@@ -163,33 +169,47 @@ const jsonLd = [
     </nav>
 
     <section
-      class="hero card priority-seo-page"
+      class="hero card priority-seo-page tool-hero"
       data-seo-intent="transactional-tool"
       data-tool-owner="detector-de-videos-ia"
     >
       <div class="eyebrow">Gratis · Sin subir el archivo · MP4 / MOV / WebM</div>
       <h1>Detector de videos IA gratis: comprueba si un video es IA</h1>
       <p class="lead">
-        Suelta un video original para comprobar si conserva pruebas de que lo generó una IA:
-        credenciales de contenido C2PA, metadatos de Sora, Veo, Kling y Runway, marcadores SEI y
-        marcas de agua conocidas en los fotogramas. Todo se ejecuta en tu navegador y cada
-        coincidencia muestra el campo exacto del que procede.
+        Suelta un MP4 o MOV para ver si conserva pruebas de que lo generó una IA: credenciales C2PA,
+        metadatos de Sora, Veo, Kling o Runway y marcas de agua conocidas. El video no sale de tu
+        navegador.
       </p>
       <div class="hero-cta">
         <a href="#upload-zone" class="btn-primary">
           Elegir un video
         </a>
-      </div>
-      <div class="notice warning">
-        <strong>Funciona mejor con el archivo original.</strong> Las grabaciones de pantalla y los
-        videos descargados de TikTok, Instagram o WhatsApp suelen perder los metadatos. Que no
-        aparezca ninguna señal no significa que el video no sea de IA.
+        <button
+          type="button"
+          class="btn-secondary"
+          data-file-ref="/samples/unboxing-video.mp4"
+          data-sample-id="google-veo-sample"
+        >
+          Probar con un video real de Veo
+        </button>
       </div>
     </section>
 
     <Detector />
 
     <article class="card content-article">
+      <section class="priority-direct-answer" id="direct-answer">
+        <h2>Qué puede decirte este detector</h2>
+        <p>
+          AICheck365 comprueba si el archivo todavía guarda un registro de cómo se creó. Un
+          manifiesto C2PA válido con la marca trainedAlgorithmicMedia es una prueba sólida de que el
+          video se generó con IA. Los nombres de herramientas en los metadatos MP4, los marcadores
+          SEI y las marcas de agua son pistas de apoyo. Las grabaciones de pantalla y los videos
+          descargados de TikTok, Instagram o WhatsApp suelen perderlo todo: “sin señales” no
+          significa “no es IA”.
+        </p>
+      </section>
+
       <h2>Qué comprueba el detector de videos IA</h2>
       <table class="tool-glossary">
         <tbody>
@@ -253,6 +273,8 @@ const jsonLd = [
       <h2>Herramientas y guías relacionadas</h2>
       <div class="related-links">
         <a href="/es/blog/how-to-detect-ai-videos/">Cómo saber si un video es IA →</a>
+        <a href="/es/blog/how-to-verify-deepfake-video/">Cómo verificar un posible deepfake →</a>
+        <a href="/es/detector-de-imagenes-ia/">Detector de imágenes IA →</a>
         <a href="/es/platforms/sora/">Videos de Sora →</a>
         <a href="/es/platforms/kling/">Videos de Kling →</a>
         <a href="/es/">Detector de imágenes y videos IA →</a>

@@ -4,6 +4,7 @@
 // it never imports state.js / deriveEvidenceState and renders under .tool-raw-*.
 import { escapeHtml as esc } from './format.js';
 import { ensureWasm, EngineLoadError } from './engine-loader.js';
+import { localizeInspectorReport } from './engine-messages.js';
 
 function readLabels() {
   try {
@@ -138,10 +139,13 @@ function badge(text, tone = 'neutral') {
   return `<span class="tool-raw-badge tool-raw-badge--${esc(tone)}">${esc(text)}</span>`;
 }
 
-function groupedFields(fields = []) {
+function groupedFields(fields = [], L = {}) {
+  const labels = L || {};
+  const defaultGroup = labels.fieldsGroup || 'Fields';
+  const sensitiveLabel = labels.sensitive || 'Sensitive';
   const groups = new Map();
   for (const field of fields) {
-    const group = field.group || 'Fields';
+    const group = field.group || defaultGroup;
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group).push(field);
   }
@@ -150,7 +154,9 @@ function groupedFields(fields = []) {
       const body = rows.map((field) => {
         const flags = [
           field.ai_related ? '<span class="tool-pill tool-pill--ai">AI</span>' : '',
-          field.sensitive ? '<span class="tool-pill tool-pill--sensitive">Sensitive</span>' : '',
+          field.sensitive
+            ? `<span class="tool-pill tool-pill--sensitive">${esc(sensitiveLabel)}</span>`
+            : '',
         ]
           .filter(Boolean)
           .join(' ');
@@ -176,27 +182,32 @@ function renderSignals(signals = [], L) {
   return section(L.signals || 'AI-related signals', table(rows));
 }
 
-function renderBlobs(blobs = [], L) {
+function renderBlobs(blobs = [], L = {}) {
   if (!Array.isArray(blobs) || !blobs.length) return '';
+  const labels = L || {};
+  const sensitiveLabel = labels.sensitive || 'Sensitive';
   const items = blobs
     .map((blob, idx) => {
       const flags = [
         blob.kind ? `<span class="tool-pill">${esc(blob.kind)}</span>` : '',
         blob.ai_related ? '<span class="tool-pill tool-pill--ai">AI</span>' : '',
-        blob.sensitive ? '<span class="tool-pill tool-pill--sensitive">Sensitive</span>' : '',
+        blob.sensitive
+          ? `<span class="tool-pill tool-pill--sensitive">${esc(sensitiveLabel)}</span>`
+          : '',
       ]
         .filter(Boolean)
         .join(' ');
       return `<details class="tool-blob" data-search="${esc(`${blob.title || ''} ${blob.kind || ''} ${blob.value || ''}`.toLowerCase())}" ${idx === 0 ? 'open' : ''}>
-      <summary>${esc(blob.title || L.rawData || 'Raw data')} ${flags}</summary>
+      <summary>${esc(blob.title || labels.rawData || 'Raw data')} ${flags}</summary>
       <pre class="tool-raw-json mono">${esc(blob.value || '')}</pre>
     </details>`;
     })
     .join('');
-  return section(L.rawData || 'Raw data', items);
+  return section(labels.rawData || 'Raw data', items);
 }
 
-function renderInspectorRaw(report, L) {
+export function renderInspectorRaw(report, L = {}) {
+  const labels = L || {};
   const blocks = [];
   const summary = Array.isArray(report.summary) ? report.summary : [];
   if (summary.length) {
@@ -208,14 +219,14 @@ function renderInspectorRaw(report, L) {
   if (warnings.length) {
     blocks.push(
       section(
-        L.warnings || 'Warnings',
+        labels.warnings || 'Warnings',
         `<ul class="tool-raw-list">${warnings.map((w) => `<li data-search="${esc(w.toLowerCase())}">${esc(w)}</li>`).join('')}</ul>`,
       ),
     );
   }
-  blocks.push(renderSignals(report.signals, L));
-  blocks.push(groupedFields(report.fields));
-  blocks.push(renderBlobs(report.blobs, L));
+  blocks.push(renderSignals(report.signals, labels));
+  blocks.push(groupedFields(report.fields, labels));
+  blocks.push(renderBlobs(report.blobs, labels));
 
   const hasContent =
     summary.length ||
@@ -224,7 +235,9 @@ function renderInspectorRaw(report, L) {
     (Array.isArray(report.blobs) && report.blobs.length) ||
     (Array.isArray(report.signals) && report.signals.length);
   if (!hasContent)
-    blocks.push(`<p class="tool-raw-empty">${esc(L.none || 'No readable metadata found.')}</p>`);
+    blocks.push(
+      `<p class="tool-raw-empty">${esc(labels.none || 'No readable metadata found.')}</p>`,
+    );
   return blocks.join('');
 }
 
@@ -325,14 +338,16 @@ export function safeHttpUrl(raw) {
   }
 }
 
-export function renderProvenanceRaw(report, L) {
+export function renderProvenanceRaw(report, L = {}) {
+  const labels = L || {};
   const state = report.state || 'unsigned';
+  const stateLabel = labels.states?.[state] || state;
   const blocks = [];
 
   blocks.push(
-    `<div class="tool-raw-badge tool-raw-badge--${esc(state)}">${esc(L.state || 'State')}: ${esc(state)}</div>`,
+    `<div class="tool-raw-badge tool-raw-badge--${esc(state)}" data-state="${esc(state)}">${esc(labels.state || 'State')}: ${esc(stateLabel)}</div>`,
   );
-  blocks.push(renderProvenanceSummary(report, L));
+  blocks.push(renderProvenanceSummary(report, labels));
 
   // validation_status
   const vs = Array.isArray(report.validation_status) ? report.validation_status : [];
@@ -347,7 +362,7 @@ export function renderProvenanceRaw(report, L) {
           : '';
       return `<tr data-search="${esc(`${s.code || ''} ${s.explanation || ''} ${rawUrl}`.toLowerCase())}"><th>${esc(s.code || '')}</th><td>${esc(s.explanation || '')}${urlRef}</td></tr>`;
     });
-    blocks.push(section(L.validation || 'Validation', table(rows)));
+    blocks.push(section(labels.validation || 'Validation', table(rows)));
   }
 
   // manifest (typed fields)
@@ -358,13 +373,15 @@ export function renderProvenanceRaw(report, L) {
     if (m.format) rows.push(row('format', m.format));
     if (m.claim_generator) rows.push(row('claim_generator', m.claim_generator));
     if (m.digital_source_type) rows.push(row('digitalSourceType', m.digital_source_type));
-    if (rows.length) blocks.push(section(L.manifest || 'Manifest', table(rows)));
-    const labels = Array.isArray(m.assertions) ? m.assertions : [];
-    if (labels.length) {
-      const items = labels
+    if (rows.length) blocks.push(section(labels.manifest || 'Manifest', table(rows)));
+    const labelsList = Array.isArray(m.assertions) ? m.assertions : [];
+    if (labelsList.length) {
+      const items = labelsList
         .map((l) => `<li data-search="${esc(String(l).toLowerCase())}">${esc(l)}</li>`)
         .join('');
-      blocks.push(section(L.assertions || 'Assertions', `<ul class="tool-raw-list">${items}</ul>`));
+      blocks.push(
+        section(labels.assertions || 'Assertions', `<ul class="tool-raw-list">${items}</ul>`),
+      );
     }
   }
 
@@ -379,7 +396,7 @@ export function renderProvenanceRaw(report, L) {
           `${ing.relationship || ''} ${ing.format || ''} ${ing.validation_status ? '[' + (Array.isArray(ing.validation_status) ? ing.validation_status.map((x) => x.code).join(',') : ing.validation_status) + ']' : ''}`.trim(),
         ),
       );
-      blocks.push(section(L.ingredients || 'Ingredients', table(rows)));
+      blocks.push(section(labels.ingredients || 'Ingredients', table(rows)));
     }
     const sig = am.signature_info || am.signatureInfo;
     if (sig) {
@@ -389,7 +406,8 @@ export function renderProvenanceRaw(report, L) {
         rows.push(row('cert_serial_number', sig.cert_serial_number || sig.certSerialNumber));
       if (sig.time) rows.push(row('time', sig.time));
       if (sig.alg) rows.push(row('alg', sig.alg));
-      if (rows.length) blocks.push(section(L.signature || 'Signature / Certificate', table(rows)));
+      if (rows.length)
+        blocks.push(section(labels.signature || 'Signature / Certificate', table(rows)));
     }
   }
 
@@ -397,7 +415,7 @@ export function renderProvenanceRaw(report, L) {
   if (report.raw_json) {
     blocks.push(
       section(
-        L.rawJson || 'Raw manifest JSON',
+        labels.rawJson || 'Raw manifest JSON',
         `<pre class="tool-raw-json mono" data-search="${esc(String(report.raw_json).toLowerCase())}">${esc(report.raw_json)}</pre>`,
       ),
     );
@@ -411,7 +429,7 @@ export function renderProvenanceRaw(report, L) {
     Boolean(report.raw_json);
   if (!hasContent) {
     blocks.push(
-      `<p class="tool-raw-empty">${esc(L.none || 'No C2PA manifest found in this file.')}</p>`,
+      `<p class="tool-raw-empty">${esc(labels.none || 'No C2PA manifest found in this file.')}</p>`,
     );
   }
   return blocks.join('');
@@ -612,7 +630,12 @@ function initToolInspector() {
     window.__AICHECK_TOOL_LAST__ = report;
     outEl.innerHTML = cfg.view(report, L);
     outEl.classList.remove('hidden');
-    if (filterEl) filterEl.value = '';
+    if (filterEl) {
+      filterEl.value = '';
+      filterEl.disabled = false;
+    }
+    if (copyBtn) copyBtn.disabled = false;
+    if (exportBtn) exportBtn.disabled = false;
   }
 
   async function run(file) {
@@ -632,7 +655,10 @@ function initToolInspector() {
       ga('analysis_start', { tool_type: toolType });
       const bytes = new Uint8Array(await file.arrayBuffer());
       const mime = file.type || guessMime(file.name);
-      const report = await cfg.call(api, bytes, mime);
+      const report = localizeInspectorReport(
+        await cfg.call(api, bytes, mime),
+        document.documentElement.lang || 'en',
+      );
       render(report);
       ga('analysis_completed', {
         result_category: resultCategory(report),
@@ -792,13 +818,23 @@ function initToolInspector() {
     run(fileInput.files[0]);
   }
 
-  mount.querySelectorAll('[data-sample-url]').forEach((btn) => {
+  const sampleBtns = [...mount.querySelectorAll('[data-sample-url]')];
+  let sampleRunning = false;
+  function setSampleButtonsDisabled(disabled) {
+    sampleBtns.forEach((b) => {
+      b.disabled = disabled;
+    });
+  }
+
+  sampleBtns.forEach((btn) => {
     const loadSample = async () => {
-      if (isRunning) return;
+      if (sampleRunning || isRunning) return;
       const sampleUrl = btn.getAttribute('data-sample-url');
       const sampleName =
         btn.getAttribute('data-sample-name') || sampleUrl?.split('/').pop() || 'sample.jpg';
       if (!sampleUrl) return;
+      sampleRunning = true;
+      setSampleButtonsDisabled(true);
       try {
         setStatus(L.loading || '正在加载样本…');
         const resp = await fetch(sampleUrl);
@@ -814,6 +850,9 @@ function initToolInspector() {
           retryLabel: L.retry || '重试',
           onRetry: loadSample,
         });
+      } finally {
+        sampleRunning = false;
+        setSampleButtonsDisabled(false);
       }
     };
     btn.addEventListener('click', loadSample);

@@ -35,12 +35,15 @@ test('does not rewrite tool pages because their hreflang set must keep English a
   assert.equal(result.html, source);
 });
 
-test('does not rewrite locales without localized tool routes', () => {
-  const source = '<a href="/en/tools/">Tools</a>';
-  const result = rewriteLocalizedToolLinks(source, '/fr/platforms/comfyui/');
+test('sends locales without tool routes to the English tools, never the Chinese ones', () => {
+  const source = '<a href="/en/tools/">Tools</a><a href="/tools/c2pa-validator/">C2PA</a>';
+  const result = rewriteLocalizedToolLinks(source, '/pt-BR/platforms/comfyui/');
 
-  assert.equal(result.replacements, 0);
-  assert.equal(result.html, source);
+  assert.equal(result.replacements, 1);
+  assert.equal(
+    result.html,
+    '<a href="/en/tools/">Tools</a><a href="/en/tools/c2pa-validator/">C2PA</a>',
+  );
 });
 
 test('rewrites generated HTML files while leaving localized tool pages untouched', async () => {

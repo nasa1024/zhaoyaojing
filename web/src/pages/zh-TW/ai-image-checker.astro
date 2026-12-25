@@ -10,7 +10,7 @@ import Detector from '../../components/Detector.astro';
 // pattern as /ja/ai-illust-checker/: embeds the local detector, zh-TW only.
 const SITE_URL = 'https://www.aicheck365.com';
 const canonical = `${SITE_URL}/zh-TW/ai-image-checker/`;
-const updatedAt = '2026-11-01';
+const updatedAt = '2026-12-26';
 
 const title = 'AI 圖片辨識網站（免費）：判斷圖片是不是 AI 生成 | AICheck365';
 const description =
@@ -86,6 +86,10 @@ const faq = [
   [
     '可以看到 Stable Diffusion 或 NovelAI 的 prompt 嗎？',
     '原始 PNG 若保留了生成參數，就能看到 prompt、seed 等數值。完整欄位可以用 PNG 參數擷取工具查看。',
+  ],
+  [
+    '看得出是 ChatGPT 或 Gemini 生成的圖片嗎？',
+    '原始檔還保留 C2PA 時可以，結果會列出簽署者。若 metadata 已被清掉，Google 和 OpenAI 的圖片可能還帶有 SynthID 隱形浮水印，需要改用 Google 的 SynthID Detector 查。',
   ],
   ['圖片會被上傳嗎？', '不會。工具用 WebAssembly 在瀏覽器裡分析，檔案不會離開你的裝置。'],
 ];
@@ -172,6 +176,15 @@ const jsonLd = [
     <Detector />
 
     <article class="card content-article">
+      <section class="priority-direct-answer" id="direct-answer">
+        <h2>怎麼判斷一張圖片是不是 AI 生成？</h2>
+        <p>
+          最可靠的做法是讀取原始檔裡的來源紀錄。有效的 C2PA 簽章若註明由 AI 生成，就是強證據；PNG
+          生成參數和 XMP 欄位是輔助線索，
+          可能被改寫或刪除。截圖和社群平台下載的圖片通常已經沒有這些資料，所以「沒找到」不能當成真圖的證明。
+        </p>
+      </section>
+
       <h2>這個 AI 圖片檢測器會檢查什麼</h2>
       <table class="tool-glossary">
         <tbody>
@@ -202,6 +215,32 @@ const jsonLd = [
         ))}
       </ol>
 
+      <h2>四個真實檔案的檢測結果</h2>
+      <p>
+        以下是用這個頁面實際檢測的結果，檔案都列在<a href="/data/samples.json">公開樣本紀錄</a>
+        裡，你可以自己重做一次。
+      </p>
+      <table class="tool-glossary">
+        <tbody>
+          <tr>
+            <th>Adobe Firefly JPEG</th>
+            <td>有效的 C2PA 簽章，digitalSourceType 為 trainedAlgorithmicMedia。強證據。</td>
+          </tr>
+          <tr>
+            <th>ComfyUI（SDXL）PNG</th>
+            <td>prompt 區塊寫著 sd_xl_base_1.0 和節點設定。看得出工具，但沒有簽章保護。</td>
+          </tr>
+          <tr>
+            <th>一般照片</th>
+            <td>沒有任何 AI 訊號，也沒有來源憑證。無法下結論。</td>
+          </tr>
+          <tr>
+            <th>螢幕截圖</th>
+            <td>沒有任何訊號，原圖的紀錄在截圖時就消失了。請改找原始檔。</td>
+          </tr>
+        </tbody>
+      </table>
+
       <h2>常見圖片生成 AI 與容易留下的痕跡</h2>
       <table class="tool-glossary">
         <tbody>
@@ -228,6 +267,7 @@ const jsonLd = [
 
       <h2>相關工具與指南</h2>
       <div class="related-links">
+        <a href="/zh-TW/blog/how-to-verify-deepfake-video/">如何查證 Deepfake 影片 →</a>
         <a href="/zh-TW/tools/png-parameter-extractor/">PNG 參數擷取工具 →</a>
         <a href="/zh-TW/blog/how-to-detect-ai-images/">如何判斷圖片是否由 AI 生成 →</a>
         <a href="/zh-TW/blog/what-is-c2pa/">C2PA 是什麼 →</a>

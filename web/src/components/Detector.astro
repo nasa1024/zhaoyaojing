@@ -8,9 +8,11 @@ const detectorCopy = {
     uploadTitle: '上传图片/视频',
     uploadSubtitle: '选择图片或视频后点击检测。所有分析都在本机完成。',
     aria: '点击选择图片或视频',
-    zoneTitle: '点击或拖拽图片/视频到此处',
+    zoneTitle: '点击、拖拽或粘贴图片/视频到此处',
+    pasteHint: '支持 Ctrl+V / ⌘V 粘贴 · 单个文件拖入或粘贴即自动检测',
     formats: '支持 JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · 可多选',
     button: '开始检测',
+    cancel: '取消',
     init: '正在初始化…',
     platformsTitle: '可识别的平台 / 工具',
     platformsDesc:
@@ -23,15 +25,19 @@ const detectorCopy = {
     empty: '选一个原始文件试试。越原始的文件，越容易保留可检测的来源信号。',
     history: '最近检测',
     historySubtitle: '点击可重新查看结果（仅保存在本地浏览器）。',
+    historySave: '保存本地历史',
+    historyClear: '清空全部',
   },
   en: {
     uploadTitle: 'Upload Image/Video',
     uploadSubtitle: 'Select an image or video and analyze it locally in your browser.',
     aria: 'Choose an image or video',
-    zoneTitle: 'Click or drag an image/video here',
+    zoneTitle: 'Click, drag, or paste an image/video here',
+    pasteHint: 'Supports Ctrl+V / ⌘V paste · Single drop or paste auto-analyzes',
     formats:
       'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · multiple files supported',
     button: 'Analyze',
+    cancel: 'Cancel',
     init: 'Initializing…',
     platformsTitle: 'Detectable Platforms / Tools',
     platformsDesc:
@@ -44,14 +50,18 @@ const detectorCopy = {
     empty: 'Try an original file. Less processed files keep more detectable signals.',
     history: 'Recent Detections',
     historySubtitle: 'Click to review results stored only in this browser.',
+    historySave: 'Save local history',
+    historyClear: 'Clear all',
   },
   ja: {
     uploadTitle: '画像/動画をアップロード',
     uploadSubtitle: '画像または動画を選択し、ブラウザ内でローカル分析します。',
     aria: '画像または動画を選択',
-    zoneTitle: '画像/動画をクリックまたはドラッグ',
+    zoneTitle: '画像/動画をクリック、ドラッグ、または貼り付け',
+    pasteHint: 'Ctrl+V / ⌘V で貼り付け対応 · 1件のドロップ/貼り付けで自動検出',
     formats: 'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · 複数選択可',
     button: '検出開始',
+    cancel: 'キャンセル',
     init: '初期化中…',
     platformsTitle: '検出可能なプラットフォーム / ツール',
     platformsDesc:
@@ -64,14 +74,18 @@ const detectorCopy = {
     empty: '原本ファイルを試してください。加工が少ないほど検出可能な信号が残ります。',
     history: '最近の検出',
     historySubtitle: 'このブラウザにのみ保存された結果を再表示できます。',
+    historySave: 'ローカル履歴を保存',
+    historyClear: 'すべて消去',
   },
   ko: {
     uploadTitle: '이미지/비디오 업로드',
     uploadSubtitle: '이미지 또는 비디오를 선택하고 브라우저에서 로컬로 분석합니다.',
     aria: '이미지 또는 비디오 선택',
-    zoneTitle: '이미지/비디오를 클릭하거나 끌어오세요',
+    zoneTitle: '이미지/동영상을 클릭, 드래그 또는 붙여넣기',
+    pasteHint: 'Ctrl+V / ⌘V 붙여넣기 지원 · 단일 파일 드롭/붙여넣기 시 자동 분석',
     formats: 'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · 여러 파일 지원',
     button: '분석 시작',
+    cancel: '취소',
     init: '초기화 중…',
     platformsTitle: '감지 가능한 플랫폼 / 도구',
     platformsDesc:
@@ -84,15 +98,19 @@ const detectorCopy = {
     empty: '원본 파일을 시도해 보세요. 덜 처리된 파일일수록 감지 가능한 신호가 많습니다.',
     history: '최근 감지',
     historySubtitle: '이 브라우저에만 저장된 결과를 다시 볼 수 있습니다.',
+    historySave: '로컬 기록 저장',
+    historyClear: '모두 지우기',
   },
   de: {
     uploadTitle: 'Bild/Video hochladen',
     uploadSubtitle: 'Wähle ein Bild oder Video und analysiere es lokal im Browser.',
     aria: 'Bild oder Video auswählen',
-    zoneTitle: 'Bild/Video anklicken oder hierher ziehen',
+    zoneTitle: 'Bild/Video anklicken, hierher ziehen oder einfügen',
+    pasteHint: 'Strg+V / ⌘V unterstützt · Einzelne Datei startet Analyse automatisch',
     formats:
       'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · mehrere Dateien möglich',
     button: 'Analysieren',
+    cancel: 'Abbrechen',
     init: 'Initialisierung…',
     platformsTitle: 'Erkennbare Plattformen / Tools',
     platformsDesc:
@@ -105,15 +123,19 @@ const detectorCopy = {
     empty: 'Teste eine Originaldatei. Weniger bearbeitete Dateien behalten mehr Signale.',
     history: 'Letzte Prüfungen',
     historySubtitle: 'Ergebnisse werden nur in diesem Browser gespeichert.',
+    historySave: 'Lokalen Verlauf speichern',
+    historyClear: 'Alle löschen',
   },
   fr: {
     uploadTitle: 'Importer image/vidéo',
     uploadSubtitle: 'Sélectionnez une image ou une vidéo et analysez-la localement.',
     aria: 'Choisir une image ou une vidéo',
-    zoneTitle: 'Cliquez ou glissez une image/vidéo ici',
+    zoneTitle: 'Cliquez, glissez ou collez une image/vidéo ici',
+    pasteHint: 'Ctrl+V / ⌘V pris en charge · Analyse auto pour un fichier unique',
     formats:
       'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · fichiers multiples',
     button: 'Analyser',
+    cancel: 'Annuler',
     init: 'Initialisation…',
     platformsTitle: 'Plateformes / outils détectables',
     platformsDesc:
@@ -126,15 +148,19 @@ const detectorCopy = {
     empty: 'Essayez un fichier original. Moins il est transformé, plus il garde de signaux.',
     history: 'Détections récentes',
     historySubtitle: 'Résultats stockés uniquement dans ce navigateur.',
+    historySave: 'Enregistrer l’historique local',
+    historyClear: 'Tout effacer',
   },
   es: {
     uploadTitle: 'Subir imagen/video',
     uploadSubtitle: 'Selecciona una imagen o video y analízalo localmente en el navegador.',
     aria: 'Elegir imagen o video',
-    zoneTitle: 'Haz clic o arrastra una imagen/video aquí',
+    zoneTitle: 'Haz clic, arrastra o pega una imagen/video aquí',
+    pasteHint: 'Admite Ctrl+V / ⌘V · Un solo archivo se analiza automáticamente',
     formats:
       'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · varios archivos',
     button: 'Analizar',
+    cancel: 'Cancelar',
     init: 'Inicializando…',
     platformsTitle: 'Plataformas / herramientas detectables',
     platformsDesc:
@@ -147,15 +173,19 @@ const detectorCopy = {
     empty: 'Prueba un archivo original. Cuanto menos procesado, más señales conserva.',
     history: 'Detecciones recientes',
     historySubtitle: 'Resultados guardados solo en este navegador.',
+    historySave: 'Guardar historial local',
+    historyClear: 'Borrar todo',
   },
   'pt-BR': {
     uploadTitle: 'Enviar imagem/vídeo',
     uploadSubtitle: 'Selecione uma imagem ou vídeo e analise localmente no navegador.',
     aria: 'Escolher imagem ou vídeo',
-    zoneTitle: 'Clique ou arraste uma imagem/vídeo aqui',
+    zoneTitle: 'Clique, arraste ou cole uma imagem/vídeo aqui',
+    pasteHint: 'Suporta Ctrl+V / ⌘V · Arquivo único inicia análise automaticamente',
     formats:
       'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · múltiplos arquivos',
     button: 'Analisar',
+    cancel: 'Cancelar',
     init: 'Inicializando…',
     platformsTitle: 'Plataformas / ferramentas detectáveis',
     platformsDesc:
@@ -168,6 +198,8 @@ const detectorCopy = {
     empty: 'Teste um arquivo original. Quanto menos processado, mais sinais ele preserva.',
     history: 'Detecções recentes',
     historySubtitle: 'Resultados salvos apenas neste navegador.',
+    historySave: 'Salvar histórico local',
+    historyClear: 'Limpar tudo',
   },
 };
 detectorCopy['zh-TW'] = {
@@ -175,8 +207,10 @@ detectorCopy['zh-TW'] = {
   uploadTitle: '上傳圖片/影片',
   uploadSubtitle: '選擇圖片或影片後點擊檢測。所有分析都在本機完成。',
   aria: '點擊選擇圖片或影片',
-  zoneTitle: '點擊或拖曳圖片/影片到此處',
+  zoneTitle: '點擊、拖曳或貼上圖片/影片到此處',
+  pasteHint: '支援 Ctrl+V / ⌘V 貼上 · 單一檔案拖入或貼上即自動偵測',
   button: '開始檢測',
+  cancel: '取消',
   init: '正在初始化…',
   platformsTitle: '可識別的平台 / 工具',
   platformsDesc:
@@ -186,6 +220,9 @@ detectorCopy['zh-TW'] = {
   results: '檢測結果',
   empty: '選一個原始檔案試試。越原始的檔案，越容易保留可檢測的來源信號。',
   history: '最近檢測',
+  historySubtitle: '點擊可重新查看結果（僅保存在本地瀏覽器）。',
+  historySave: '保存本機歷史',
+  historyClear: '清空全部',
 };
 const copy = detectorCopy[lang] ?? detectorCopy.en;
 
@@ -296,11 +333,25 @@ const platformNames = [
         {copy.zoneTitle}
       </span>
       <small data-i18n="upload.zone.formats">{copy.formats}</small>
+      <small class="upload-paste-hint" data-i18n="upload.zone.paste_hint">
+        {copy.pasteHint}
+      </small>
     </label>
     <div id="file-meta" class="file-meta hidden" aria-live="polite"></div>
-    <button id="analyze-btn" class="primary" disabled data-i18n="upload.button">
-      {copy.button}
-    </button>
+    <div class="detector-actions">
+      <button id="analyze-btn" class="primary" disabled data-i18n="upload.button">
+        {copy.button}
+      </button>
+      <button
+        id="cancel-btn"
+        type="button"
+        class="cancel-btn hidden"
+        disabled
+        data-i18n="btn.cancel"
+      >
+        {copy.cancel}
+      </button>
+    </div>
     <p
       id="status"
       class="status muted"
@@ -404,10 +455,40 @@ const platformNames = [
 <AdSlot placement="after-detector-results" lang={lang} />
 
 <section class="card history-section">
-  <h2 data-i18n="history.title">{copy.history}</h2>
-  <p class="muted compact" data-i18n="history.subtitle">
-    {copy.historySubtitle}
-  </p>
+  <div class="history-header">
+    <div class="history-heading">
+      <h2 data-i18n="history.title">{copy.history}</h2>
+      <p class="muted compact" data-i18n="history.subtitle">
+        {copy.historySubtitle}
+      </p>
+    </div>
+    <div class="history-controls">
+      <label class="history-toggle" for="history-toggle">
+        <span id="history-toggle-label" data-i18n="history.save">
+          {copy.historySave}
+        </span>
+        <button
+          type="button"
+          role="switch"
+          id="history-toggle"
+          class="history-switch"
+          aria-checked="true"
+          aria-labelledby="history-toggle-label"
+        >
+          <span class="history-switch-thumb" aria-hidden="true"></span>
+        </button>
+      </label>
+      <button
+        type="button"
+        id="history-clear"
+        class="history-clear-btn"
+        data-i18n="history.clear"
+        disabled
+      >
+        {copy.historyClear}
+      </button>
+    </div>
+  </div>
   <div id="history-list" class="history-list"></div>
 </section>
 

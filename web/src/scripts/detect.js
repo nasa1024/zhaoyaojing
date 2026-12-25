@@ -1,11 +1,25 @@
-import { ensureWasm, getFfmpeg, EngineLoadError } from './engine-loader.js';
-import { saveHistory, renderHistory } from './history.js';
+import { ensureWasm, getFfmpeg, terminateFfmpeg, EngineLoadError } from './engine-loader.js';
+import {
+  saveHistory,
+  renderHistory,
+  isHistoryEnabled,
+  setHistoryEnabled,
+  clearHistory,
+} from './history.js';
 import { escapeHtml, labelForConfidence } from './format.js';
+import {
+  BATCH_FILTERS,
+  matchesBatchFilter,
+  filterBatchResults,
+  buildBatchCsv,
+  buildBatchJson,
+  downloadBlob,
+} from './batch-export.js';
 
 const i18nModuleUrl = '/scripts/i18n.js';
 const renderModuleUrl = '/scripts/render.js';
 const stateModuleUrl = '/scripts/state.js';
-const [{ t, applyI18n }, { renderResult, setTranslator }, { deriveEvidenceState }] =
+const [{ t, applyI18n, getCurrentLang }, { renderResult, setTranslator }, { deriveEvidenceState }] =
   await Promise.all([
     import(/* @vite-ignore */ i18nModuleUrl),
     import(/* @vite-ignore */ renderModuleUrl),
@@ -13,29 +27,77 @@ const [{ t, applyI18n }, { renderResult, setTranslator }, { deriveEvidenceState 
   ]);
 setTranslator(t);
 
+// The translation table is only needed once a report exists, so it stays out of
+// the initial bundle. A failed load falls back to the engine's own wording.
+async function localizeEngineReport(report) {
+  const lang = getCurrentLang();
+  if (lang === 'zh-CN') return report;
+  try {
+    return (await import('./engine-messages.js')).localizeReport(report, lang);
+  } catch (error) {
+    console.warn('Report translation unavailable', error);
+    return report;
+  }
+}
+
 export function initDetector() {
   // ─── DOM refs ────────────────────────────────────────────────────
   const fileInput = document.querySelector('#file-input');
   const analyzeBtn = document.querySelector('#analyze-btn');
+  const cancelBtn = document.querySelector('#cancel-btn');
   const statusEl = document.querySelector('#status');
   const reportEl = document.querySelector('#report');
   const emptyStateEl = document.querySelector('#empty-state');
   const fileMetaEl = document.querySelector('#file-meta');
   const uploadZoneEl = document.querySelector('#upload-zone');
   const historyListEl = document.querySelector('#history-list');
+  const historyToggleEl = document.querySelector('#history-toggle');
+  const historyClearEl = document.querySelector('#history-clear');
   const expertModeEl = document.getElementById('expert-mode');
 
   let wasmApi = null;
   let selectedFiles = [];
   let isAnalyzing = false;
+  let activeAbortController = null;
   let lastSingleReport = null;
   let lastStatusSpec = null;
+  let activeBatchFilter = 'all';
+
+  function syncHistoryToggle() {
+    if (!historyToggleEl) return;
+    historyToggleEl.setAttribute('aria-checked', isHistoryEnabled() ? 'true' : 'false');
+  }
+
+  function refreshHistory() {
+    renderHistory({
+      historyListEl,
+      emptyStateEl,
+      reportEl,
+      t,
+      locale: getCurrentLang(),
+      renderSingleReport,
+      clearBtnEl: historyClearEl,
+    });
+  }
 
   // ─── Init ────────────────────────────────────────────────────────
   // Theme, language switch, and hamburger menu are owned by /scripts/lang-init.js
   // (loaded on every page by Base.astro). Do not re-bind them here.
   applyI18n();
-  renderHistory({ historyListEl, emptyStateEl, reportEl, t, renderSingleReport });
+  syncHistoryToggle();
+  refreshHistory();
+
+  historyToggleEl?.addEventListener('click', () => {
+    const nextEnabled = !isHistoryEnabled();
+    setHistoryEnabled(nextEnabled);
+    syncHistoryToggle();
+    refreshHistory();
+  });
+
+  historyClearEl?.addEventListener('click', () => {
+    clearHistory();
+    refreshHistory();
+  });
   setStatus(t('status.ready'));
   if (fileInput?.files?.length) {
     selectedFiles = Array.from(fileInput.files).filter(isSupportedMedia);
@@ -51,7 +113,8 @@ export function initDetector() {
 
   document.addEventListener('langchange', () => {
     syncAnalyzeButton();
-    if (selectedFiles.length) renderSelectedFiles(selectedFiles);
+    refreshHistory();
+    if (selectedFiles.length) renderSelectedFiles(selectedFiles, { updateStatus: false });
     if (lastStatusSpec?.messageKey) {
       const retryLabel = lastStatusSpec.retryKey
         ? t(lastStatusSpec.retryKey)
@@ -70,25 +133,124 @@ export function initDetector() {
     if (typeof window.gtag === 'function') window.gtag('event', name, params);
   }
 
-  // ─── File selection ──────────────────────────────────────────────
-  fileInput.addEventListener('change', (event) => {
-    const files = Array.from(event.target.files || []);
-    selectedFiles = files.filter(isSupportedMedia);
-    if (selectedFiles.length) {
+  // ─── File selection & additive queue ─────────────────────────────
+  function fileQueueKey(file) {
+    return `${file.name}::${file.size}::${file.lastModified}`;
+  }
+
+  function isEditableElement(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.isContentEditable) return true;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA') return true;
+    if (tag === 'INPUT') {
+      const type = (el.getAttribute('type') || 'text').toLowerCase();
+      return !['file', 'checkbox', 'radio', 'button', 'submit', 'reset'].includes(type);
+    }
+    return Boolean(
+      el.closest?.(
+        '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]',
+      ),
+    );
+  }
+
+  function fallbackExtensionForMime(mime) {
+    const map = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+      'image/gif': 'gif',
+      'image/bmp': 'bmp',
+      'image/tiff': 'tiff',
+      'video/mp4': 'mp4',
+      'video/quicktime': 'mov',
+      'video/x-m4v': 'm4v',
+      'video/webm': 'webm',
+      'video/x-msvideo': 'avi',
+      'video/avi': 'avi',
+    };
+    return map[(mime || '').toLowerCase()] || '';
+  }
+
+  function normalizePastedFile(file) {
+    if (file.name && file.name.trim()) return file;
+    const isVideo = isSupportedVideo(file);
+    const ext = fallbackExtensionForMime(file.type) || (isVideo ? 'mp4' : 'png');
+    const prefix = isVideo ? 'pasted-video' : 'pasted-image';
+    return new File([file], `${prefix}.${ext}`, {
+      type: file.type || (isVideo ? 'video/mp4' : 'image/png'),
+      lastModified: file.lastModified || Date.now(),
+    });
+  }
+
+  function extractClipboardFiles(clipboardData) {
+    if (!clipboardData) return [];
+    const fromItems = [];
+    if (clipboardData.items?.length) {
+      for (const item of Array.from(clipboardData.items)) {
+        if (item?.kind === 'file') {
+          const file = item.getAsFile?.();
+          if (file) fromItems.push(file);
+        }
+      }
+    }
+    if (fromItems.length) return fromItems;
+    return Array.from(clipboardData.files || []).filter(Boolean);
+  }
+
+  function appendFilesToQueue(
+    rawFiles,
+    { inputSource, autoRunSingle = false, normalizeClipboard = false },
+  ) {
+    if (isAnalyzing) return;
+    if (!rawFiles.length) return;
+
+    const valid = rawFiles
+      .filter(isSupportedMedia)
+      .map((file) => (normalizeClipboard ? normalizePastedFile(file) : file));
+
+    if (!valid.length) {
+      setStatus(t('status.unsupported'), true);
+      return;
+    }
+
+    const wasEmpty = selectedFiles.length === 0;
+    const seen = new Set(selectedFiles.map(fileQueueKey));
+    const added = [];
+    for (const file of valid) {
+      const key = fileQueueKey(file);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      added.push(file);
+    }
+
+    if (added.length) {
+      selectedFiles = [...selectedFiles, ...added];
       ga('upload_started', {
-        input_source: 'picker',
-        file_count: selectedFiles.length,
-        file_type: selectedFiles[0].type || mediaTypeFromName(selectedFiles[0].name),
+        input_source: inputSource,
+        file_count: added.length,
+        file_type: added[0].type || mediaTypeFromName(added[0].name),
       });
     }
+
+    fileInput.value = '';
     renderSelectedFiles(selectedFiles);
     syncAnalyzeButton();
+
+    if (autoRunSingle && wasEmpty && valid.length === 1 && !isAnalyzing) {
+      runAnalysis();
+    }
+  }
+
+  fileInput.addEventListener('change', (event) => {
+    const files = Array.from(event.target.files || []);
+    appendFilesToQueue(files, { inputSource: 'picker', autoRunSingle: false });
   });
 
   ['dragenter', 'dragover'].forEach((name) => {
     uploadZoneEl.addEventListener(name, (e) => {
       e.preventDefault();
-      uploadZoneEl.classList.add('drag-over');
+      if (!isAnalyzing) uploadZoneEl.classList.add('drag-over');
     });
   });
   ['dragleave', 'drop'].forEach((name) => {
@@ -100,21 +262,71 @@ export function initDetector() {
 
   uploadZoneEl.addEventListener('drop', (event) => {
     const files = Array.from(event.dataTransfer?.files || []);
-    const valid = files.filter(isSupportedMedia);
-    if (!valid.length) {
-      setStatus(t('status.unsupported'), true);
+    appendFilesToQueue(files, { inputSource: 'drop', autoRunSingle: true });
+  });
+
+  document.addEventListener('paste', (event) => {
+    if (isAnalyzing) return;
+    if (isEditableElement(event.target) || isEditableElement(document.activeElement)) return;
+    const files = extractClipboardFiles(event.clipboardData);
+    if (!files.length) return;
+    event.preventDefault();
+    appendFilesToQueue(files, {
+      inputSource: 'paste',
+      autoRunSingle: true,
+      normalizeClipboard: true,
+    });
+  });
+
+  fileMetaEl.addEventListener('click', (event) => {
+    if (isAnalyzing) return;
+    const removeBtn = event.target?.closest?.('.file-chip-remove');
+    if (removeBtn) {
+      const idx = Number.parseInt(removeBtn.dataset.removeIndex || '-1', 10);
+      if (idx >= 0 && idx < selectedFiles.length) {
+        selectedFiles = selectedFiles.filter((_, i) => i !== idx);
+        fileInput.value = '';
+        renderSelectedFiles(selectedFiles);
+        syncAnalyzeButton();
+      }
       return;
     }
-    selectedFiles = valid;
-    ga('upload_started', {
-      input_source: 'drop',
-      file_count: valid.length,
-      file_type: valid[0].type || mediaTypeFromName(valid[0].name),
-    });
-    fileInput.value = '';
-    renderSelectedFiles(valid);
-    syncAnalyzeButton();
+    const clearBtn = event.target?.closest?.('.queue-clear-btn');
+    if (clearBtn) {
+      selectedFiles = [];
+      fileInput.value = '';
+      renderSelectedFiles(selectedFiles);
+      syncAnalyzeButton();
+    }
   });
+
+  // ─── Abort helpers ───────────────────────────────────────────────
+  function createAbortError() {
+    const err = new Error('Analysis cancelled');
+    err.name = 'AbortError';
+    return err;
+  }
+
+  function isAbortError(error) {
+    return error?.name === 'AbortError';
+  }
+
+  function throwIfAborted(signal) {
+    if (signal?.aborted) throw createAbortError();
+  }
+
+  function raceWithAbort(promise, signal) {
+    if (!signal) return promise;
+    if (signal.aborted) return Promise.reject(createAbortError());
+    let onAbort;
+    const abortPromise = new Promise((_, reject) => {
+      onAbort = () => reject(createAbortError());
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+    return Promise.race([promise, abortPromise]).finally(() => {
+      if (onAbort) signal.removeEventListener('abort', onAbort);
+    });
+  }
 
   // ─── Analyze ─────────────────────────────────────────────────────
   async function runAnalysis() {
@@ -123,6 +335,11 @@ export function initDetector() {
       setStatus(t('status.no_file'), true);
       return;
     }
+
+    const controller = new AbortController();
+    activeAbortController = controller;
+    const { signal } = controller;
+    const results = [];
 
     try {
       isAnalyzing = true;
@@ -139,16 +356,19 @@ export function initDetector() {
         }
       }
       setStatus(t('status.loading_engine') || '正在加载检测引擎…');
-      wasmApi = await ensureWasm();
+      wasmApi = await raceWithAbort(ensureWasm(), signal);
+      throwIfAborted(signal);
       setStatus(t('status.analyzing'));
       ga('analysis_started', { file_count: selectedFiles.length });
 
-      const results = [];
       for (let i = 0; i < selectedFiles.length; i++) {
+        throwIfAborted(signal);
         const file = selectedFiles[i];
         setStatus(`${t('status.analyzing')} (${i + 1}/${selectedFiles.length})`);
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const outcome = await analyzeFile(file, bytes);
+        const bytes = new Uint8Array(await raceWithAbort(file.arrayBuffer(), signal));
+        throwIfAborted(signal);
+        const outcome = await analyzeFile(file, bytes, signal);
+        throwIfAborted(signal);
         results.push({
           file,
           report: outcome.report,
@@ -171,9 +391,10 @@ export function initDetector() {
         file_count: results.length,
       });
 
+      activeBatchFilter = 'all';
       renderReports(results);
       saveHistory(results);
-      renderHistory({ historyListEl, emptyStateEl, reportEl, t, renderSingleReport });
+      refreshHistory();
 
       if (results.some((entry) => entry.frameAnalysisFailed)) {
         setStatus(t('video.frame_failed_detail'), {
@@ -187,6 +408,19 @@ export function initDetector() {
         setStatus(t('status.done'));
       }
     } catch (error) {
+      if (isAbortError(error) || signal.aborted) {
+        if (results.length > 0) {
+          renderReports(results);
+        } else if (reportEl.classList.contains('hidden')) {
+          emptyStateEl.classList.remove('hidden');
+        }
+        setStatus(t('status.cancelled'), { messageKey: 'status.cancelled' });
+        ga('analysis_cancelled', {
+          file_count: selectedFiles.length,
+          completed_count: results.length,
+        });
+        return;
+      }
       console.error(error);
       if (reportEl.classList.contains('hidden')) emptyStateEl.classList.remove('hidden');
       const isEngineError = error instanceof EngineLoadError || error?.name === 'EngineLoadError';
@@ -202,6 +436,7 @@ export function initDetector() {
         error_type: error?.code || error?.constructor?.name || 'UnknownError',
       });
     } finally {
+      if (activeAbortController === controller) activeAbortController = null;
       isAnalyzing = false;
       document.getElementById('report-skeleton')?.classList.add('hidden');
       syncAnalyzeButton();
@@ -210,20 +445,29 @@ export function initDetector() {
 
   async function retryVideoFrames(results) {
     if (isAnalyzing) return;
+    const controller = new AbortController();
+    activeAbortController = controller;
+    const { signal } = controller;
+
     try {
       isAnalyzing = true;
       syncAnalyzeButton();
       setStatus(t('status.analyzing'));
-      wasmApi = await ensureWasm();
+      wasmApi = await raceWithAbort(ensureWasm(), signal);
+      throwIfAborted(signal);
 
       for (const entry of results) {
         if (!entry.frameAnalysisFailed) continue;
+        throwIfAborted(signal);
         try {
-          const bytes = new Uint8Array(await entry.file.arrayBuffer());
-          const frameReports = await analyzeVideoFrames(entry.file, bytes);
+          const bytes = new Uint8Array(await raceWithAbort(entry.file.arrayBuffer(), signal));
+          throwIfAborted(signal);
+          const frameReports = await analyzeVideoFrames(entry.file, bytes, signal);
+          throwIfAborted(signal);
           entry.report = mergeFrameReports(entry.baseReport, frameReports);
           entry.frameAnalysisFailed = false;
         } catch (error) {
+          if (isAbortError(error) || signal.aborted) throw error;
           console.warn('Video frame analysis retry failed', error);
           entry.report = withLimitation(entry.baseReport, t('video.frame_failed_detail'));
           entry.frameAnalysisFailed = true;
@@ -232,7 +476,7 @@ export function initDetector() {
 
       renderReports(results);
       saveHistory(results);
-      renderHistory({ historyListEl, emptyStateEl, reportEl, t, renderSingleReport });
+      refreshHistory();
 
       if (results.some((entry) => entry.frameAnalysisFailed)) {
         setStatus(t('video.frame_failed_detail'), {
@@ -246,6 +490,14 @@ export function initDetector() {
         setStatus(t('status.done'));
       }
     } catch (error) {
+      if (isAbortError(error) || signal.aborted) {
+        setStatus(t('status.cancelled'), { messageKey: 'status.cancelled' });
+        ga('analysis_cancelled', {
+          file_count: results.length,
+          completed_count: results.filter((entry) => !entry.frameAnalysisFailed).length,
+        });
+        return;
+      }
       console.error(error);
       setStatus(t('video.frame_failed_detail'), {
         isError: true,
@@ -255,30 +507,42 @@ export function initDetector() {
         onRetry: () => retryVideoFrames(results),
       });
     } finally {
+      if (activeAbortController === controller) activeAbortController = null;
       isAnalyzing = false;
       syncAnalyzeButton();
     }
   }
 
   analyzeBtn.addEventListener('click', runAnalysis);
+  cancelBtn?.addEventListener('click', () => {
+    if (!isAnalyzing || !activeAbortController) return;
+    activeAbortController.abort();
+  });
 
-  async function analyzeFile(file, bytes) {
-    const report = wasmApi.analyzeMedia
-      ? await wasmApi.analyzeMedia(bytes, file.name)
-      : await wasmApi.analyzeImage(bytes, file.name);
+  async function analyzeFile(file, bytes, signal) {
+    throwIfAborted(signal);
+    const analyzePromise = wasmApi.analyzeMedia
+      ? wasmApi.analyzeMedia(bytes, file.name)
+      : wasmApi.analyzeImage(bytes, file.name);
+    const rawReport = await raceWithAbort(analyzePromise, signal);
+    throwIfAborted(signal);
+    const report = await raceWithAbort(localizeEngineReport(rawReport), signal);
+    throwIfAborted(signal);
 
     if (!shouldAnalyzeVideoFrames(file, report)) {
       return { report, baseReport: report, frameAnalysisFailed: false };
     }
 
     try {
-      const frameReports = await analyzeVideoFrames(file, bytes);
+      const frameReports = await analyzeVideoFrames(file, bytes, signal);
+      throwIfAborted(signal);
       return {
         report: mergeFrameReports(report, frameReports),
         baseReport: report,
         frameAnalysisFailed: false,
       };
     } catch (error) {
+      if (isAbortError(error) || signal?.aborted) throw error;
       console.warn('Video frame analysis failed', error);
       return {
         report: withLimitation(report, t('video.frame_failed_detail')),
@@ -294,93 +558,141 @@ export function initDetector() {
     );
   }
 
-  async function analyzeVideoFrames(file, bytes) {
-    const frames = await extractVideoFrames(file, bytes);
+  async function analyzeVideoFrames(file, bytes, signal) {
+    throwIfAborted(signal);
+    const frames = await extractVideoFrames(file, bytes, signal);
+    throwIfAborted(signal);
     const reports = [];
     for (const frame of frames) {
+      throwIfAborted(signal);
       if (!frame?.rgba || !frame.width || !frame.height) continue;
-      reports.push(
-        await wasmApi.analyzeVideoFrameRgba(
+      const rawFrameReport = await raceWithAbort(
+        wasmApi.analyzeVideoFrameRgba(
           frame.rgba,
           Number(frame.width),
           Number(frame.height),
           Number(frame.timestamp ?? frame.timestamp_seconds ?? 0),
         ),
+        signal,
       );
+      throwIfAborted(signal);
+      reports.push(await raceWithAbort(localizeEngineReport(rawFrameReport), signal));
     }
     return reports;
   }
 
-  async function extractVideoFrames(file, bytes) {
+  async function extractVideoFrames(file, bytes, signal) {
+    throwIfAborted(signal);
     if (typeof window.__AICHECK_TEST_FRAME_EXTRACTOR__ === 'function') {
-      return await window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, bytes);
+      return await raceWithAbort(
+        window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, bytes, signal),
+        signal,
+      );
     }
 
-    const [ffmpeg, duration] = await Promise.all([getFfmpeg(), getVideoDuration(file)]);
-    const inputName = `input-${Date.now()}-${safeFfmpegName(file.name)}`;
-    const outputWidth = 320;
-    const outputHeight = 180;
-    const timestamps =
-      Number.isFinite(duration) && duration > 0
-        ? [duration * 0.25, duration * 0.5, duration * 0.75]
-        : [1, 2, 3];
-    const frames = [];
+    let activeFfmpeg = null;
+    const onAbort = () => {
+      terminateFfmpeg(activeFfmpeg);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
 
-    await ffmpeg.writeFile(inputName, bytes);
     try {
-      for (const timestampSeconds of timestamps) {
-        const timestamp = Math.max(0, Math.round(timestampSeconds * 10) / 10);
-        const outputName = `frame-${String(timestamp).replace('.', '-')}-${Date.now()}.rgba`;
-        const args = [
-          '-ss',
-          String(timestamp),
-          '-i',
-          inputName,
-          '-frames:v',
-          '1',
-          '-vf',
-          `scale=${outputWidth}:${outputHeight},format=rgba`,
-          '-f',
-          'rawvideo',
-          outputName,
-        ];
-        const code = await ffmpeg.exec(args);
-        if (code !== 0) continue;
-        const data = await ffmpeg.readFile(outputName);
-        if (data?.length === outputWidth * outputHeight * 4) {
-          frames.push({ rgba: data, width: outputWidth, height: outputHeight, timestamp });
+      throwIfAborted(signal);
+      const ffmpegPromise = getFfmpeg().then((instance) => {
+        activeFfmpeg = instance;
+        if (signal?.aborted) {
+          terminateFfmpeg(instance);
         }
-        try {
-          await ffmpeg.deleteFile(outputName);
-        } catch {}
-      }
-    } finally {
-      try {
-        await ffmpeg.deleteFile(inputName);
-      } catch {}
-    }
+        return instance;
+      });
+      const [ffmpeg, duration] = await raceWithAbort(
+        Promise.all([ffmpegPromise, getVideoDuration(file, signal)]),
+        signal,
+      );
+      throwIfAborted(signal);
+      const inputName = `input-${Date.now()}-${safeFfmpegName(file.name)}`;
+      const outputWidth = 320;
+      const outputHeight = 180;
+      const timestamps =
+        Number.isFinite(duration) && duration > 0
+          ? [duration * 0.25, duration * 0.5, duration * 0.75]
+          : [1, 2, 3];
+      const frames = [];
 
-    if (!frames.length) {
-      throw new Error(t('video.no_frames') || 'No decodable video frames were extracted');
+      await raceWithAbort(ffmpeg.writeFile(inputName, bytes), signal);
+      try {
+        for (const timestampSeconds of timestamps) {
+          throwIfAborted(signal);
+          const timestamp = Math.max(0, Math.round(timestampSeconds * 10) / 10);
+          const outputName = `frame-${String(timestamp).replace('.', '-')}-${Date.now()}.rgba`;
+          const args = [
+            '-ss',
+            String(timestamp),
+            '-i',
+            inputName,
+            '-frames:v',
+            '1',
+            '-vf',
+            `scale=${outputWidth}:${outputHeight},format=rgba`,
+            '-f',
+            'rawvideo',
+            outputName,
+          ];
+          const code = await raceWithAbort(ffmpeg.exec(args), signal);
+          throwIfAborted(signal);
+          if (code !== 0) continue;
+          const data = await raceWithAbort(ffmpeg.readFile(outputName), signal);
+          throwIfAborted(signal);
+          if (data?.length === outputWidth * outputHeight * 4) {
+            frames.push({ rgba: data, width: outputWidth, height: outputHeight, timestamp });
+          }
+          try {
+            await ffmpeg.deleteFile(outputName);
+          } catch {}
+        }
+      } finally {
+        if (!signal?.aborted) {
+          try {
+            await ffmpeg.deleteFile(inputName);
+          } catch {}
+        }
+      }
+
+      throwIfAborted(signal);
+      if (!frames.length) {
+        throw new Error(t('video.no_frames') || 'No decodable video frames were extracted');
+      }
+      return frames;
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted) {
+        terminateFfmpeg(activeFfmpeg);
+        throw createAbortError();
+      }
+      throw error;
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
     }
-    return frames;
   }
 
-  function getVideoDuration(file) {
+  function getVideoDuration(file, signal) {
+    if (signal?.aborted) return Promise.resolve(Number.NaN);
     return new Promise((resolve) => {
       const video = document.createElement('video');
       const url = URL.createObjectURL(file);
       let done = false;
       const timer = window.setTimeout(() => cleanup(Number.NaN), 3000);
+      const onAbort = () => cleanup(Number.NaN);
       const cleanup = (value) => {
         if (done) return;
         done = true;
         window.clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
         URL.revokeObjectURL(url);
         video.removeAttribute('src');
         video.load();
         resolve(value);
       };
+      signal?.addEventListener('abort', onAbort, { once: true });
       video.preload = 'metadata';
       video.muted = true;
       video.onloadedmetadata = () => cleanup(video.duration);
@@ -415,34 +727,44 @@ export function initDetector() {
   }
 
   // ─── Render: selected files ──────────────────────────────────────
-  function renderSelectedFiles(files) {
+  function renderSelectedFiles(files, { updateStatus = true } = {}) {
     if (!files.length) {
       fileMetaEl.classList.add('hidden');
       fileMetaEl.innerHTML = '';
-      setStatus(t('status.no_file'));
+      if (updateStatus) setStatus(t('status.no_file'));
       return;
     }
     fileMetaEl.classList.remove('hidden');
-    if (files.length === 1) {
-      const file = files[0];
-      fileMetaEl.innerHTML = `
-        <div>
-          <strong>${escapeHtml(file.name)}</strong>
-          <span>${escapeHtml(file.type || 'unknown')}</span>
+    const total = files.reduce((s, f) => s + f.size, 0);
+    const removePrefix = t('queue.remove_aria') || 'Remove';
+    const disabledAttr = isAnalyzing ? 'disabled' : '';
+    const headerHtml =
+      files.length >= 2
+        ? `
+        <div class="file-queue-header">
+          <span class="file-queue-summary">
+            <strong>${files.length} ${escapeHtml(t('upload.files.selected') || 'files selected')}</strong>
+            <span>${escapeHtml(formatBytes(total))}</span>
+          </span>
+          <button type="button" class="queue-clear-btn" ${disabledAttr}>${escapeHtml(t('queue.clear_all') || 'Clear all')}</button>
         </div>
-        <span>${escapeHtml(formatBytes(file.size))}</span>
-      `;
-    } else {
-      const total = files.reduce((s, f) => s + f.size, 0);
-      fileMetaEl.innerHTML = `
-        <div>
-          <strong>${files.length} ${t('upload.files.selected') || 'files selected'}</strong>
-          <span>${files.map((f) => escapeHtml(f.name)).join(', ')}</span>
-        </div>
-        <span>${escapeHtml(formatBytes(total))}</span>
-      `;
+      `
+        : '';
+    const chipsHtml = files
+      .map(
+        (file, idx) => `
+      <li class="file-chip">
+        <span class="file-chip-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
+        <span class="file-chip-size">${escapeHtml(formatBytes(file.size))}</span>
+        <button type="button" class="file-chip-remove" data-remove-index="${idx}" aria-label="${escapeHtml(`${removePrefix} ${file.name}`)}" ${disabledAttr}>&times;</button>
+      </li>
+    `,
+      )
+      .join('');
+    fileMetaEl.innerHTML = `${headerHtml}<ul class="file-queue-list" role="list">${chipsHtml}</ul>`;
+    if (updateStatus) {
+      setStatus((t('status.selected') || 'Selected: ') + files.map((f) => f.name).join(', '));
     }
-    setStatus((t('status.selected') || 'Selected: ') + files.map((f) => f.name).join(', '));
   }
 
   // ─── Render: multi-file reports ──────────────────────────────────
@@ -467,19 +789,47 @@ export function initDetector() {
     // Summary bar for batch
     const aiCount = results.filter((r) => r.report.ai_generated).length;
     const expertOn = expertModeEl?.checked ?? false;
+    const filterFallbacks = {
+      all: 'All',
+      ai: 'AI detected',
+      none: 'No signals',
+      high: 'High',
+      medium: 'Medium',
+      low: 'Low',
+    };
+    const filterPillsHtml = BATCH_FILTERS.map((key) => {
+      const count = filterBatchResults(results, key).length;
+      const isActive = key === activeBatchFilter;
+      const label = t(`batch.filter.${key}`) || filterFallbacks[key];
+      return `<button type="button" class="batch-filter-pill${isActive ? ' is-active' : ''}" data-batch-filter="${key}" aria-pressed="${isActive ? 'true' : 'false'}">${escapeHtml(label)} <span class="batch-filter-count">${count}</span></button>`;
+    }).join('');
+
     const summaryHtml = `
       <div class="batch-summary">
-        <strong>${results.length} ${t('batch.files') || 'files'}</strong> —
-        <span class="badge ${aiCount > 0 ? 'high' : 'none'}">${aiCount} ${t('batch.ai_detected') || 'AI signals detected'}</span>
-        <button class="share-btn" id="share-btn">${t('share.button') || '📋 Copy Report'}</button>
+        <div class="batch-summary-top">
+          <div class="batch-summary-meta">
+            <strong>${results.length} ${escapeHtml(t('batch.files') || 'files')}</strong> —
+            <span class="badge ${aiCount > 0 ? 'high' : 'none'}">${aiCount} ${escapeHtml(t('batch.ai_detected') || 'AI signals detected')}</span>
+            <span class="batch-visible-count" data-batch-visible-count></span>
+          </div>
+          <div class="batch-actions">
+            <button type="button" class="share-btn" id="share-btn">${escapeHtml(t('share.button') || '📋 Copy Report')}</button>
+            <button type="button" class="share-btn batch-export-btn" id="export-csv-btn">${escapeHtml(t('batch.export_csv') || 'Export CSV')}</button>
+            <button type="button" class="share-btn batch-export-btn" id="export-json-btn">${escapeHtml(t('batch.export_json') || 'Export JSON')}</button>
+            <span class="batch-copy-status sr-only" role="status" aria-live="polite"></span>
+          </div>
+        </div>
+        <div class="batch-filters" role="group" aria-label="${escapeHtml(t('batch.filter.label') || 'Filter results')}">
+          ${filterPillsHtml}
+        </div>
       </div>
       <div class="batch-results">
         ${results
           .map(
             (r, i) => `
-          <details class="batch-item" ${i === 0 ? 'open' : ''}>
+          <details class="batch-item" data-batch-idx="${i}" ${i === 0 ? 'open' : ''}>
             <summary class="batch-item-header">
-              <span class="badge ${r.report.overall_confidence || 'none'}">${escapeHtml(labelForConfidence(r.report.overall_confidence))}</span>
+              <span class="badge ${r.report.overall_confidence || 'none'}">${escapeHtml(labelForConfidence(r.report.overall_confidence, t))}</span>
               <span class="batch-item-name">${escapeHtml(r.file.name)}</span>
             </summary>
             <div class="batch-item-body" data-batch-idx="${i}"></div>
@@ -487,6 +837,7 @@ export function initDetector() {
         `,
           )
           .join('')}
+        <div class="batch-empty-filter hidden" role="status">${escapeHtml(t('batch.filter.empty') || 'No files match this filter.')}</div>
       </div>
     `;
     reportEl.innerHTML = summaryHtml;
@@ -495,7 +846,70 @@ export function initDetector() {
       const bodyEl = reportEl.querySelector(`.batch-item-body[data-batch-idx="${i}"]`);
       if (bodyEl) renderResult(bodyEl, r.report, { expert: expertOn });
     });
-    document.getElementById('share-btn')?.addEventListener('click', () => copyReport(results));
+
+    const applyBatchFilter = (filter) => {
+      activeBatchFilter = BATCH_FILTERS.includes(filter) ? filter : 'all';
+      let visibleCount = 0;
+      reportEl.querySelectorAll('.batch-item').forEach((itemEl) => {
+        const idx = Number(itemEl.dataset.batchIdx);
+        const visible = matchesBatchFilter(results[idx], activeBatchFilter);
+        itemEl.classList.toggle('hidden', !visible);
+        if (visible) visibleCount += 1;
+      });
+      reportEl.querySelectorAll('.batch-filter-pill').forEach((pillEl) => {
+        const active = pillEl.dataset.batchFilter === activeBatchFilter;
+        pillEl.classList.toggle('is-active', active);
+        pillEl.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      const countEl = reportEl.querySelector('[data-batch-visible-count]');
+      if (countEl) {
+        const tpl = t('batch.visible_count') || 'Showing {visible} of {total} files';
+        countEl.textContent = tpl
+          .replace('{visible}', String(visibleCount))
+          .replace('{total}', String(results.length));
+      }
+      const emptyEl = reportEl.querySelector('.batch-empty-filter');
+      if (emptyEl) emptyEl.classList.toggle('hidden', visibleCount > 0);
+      const isEmpty = visibleCount === 0;
+      ['share-btn', 'export-csv-btn', 'export-json-btn'].forEach((id) => {
+        const btn = document.getElementById(id);
+        if (btn) btn.disabled = isEmpty;
+      });
+    };
+
+    applyBatchFilter(activeBatchFilter);
+
+    reportEl.querySelector('.batch-filters')?.addEventListener('click', (event) => {
+      const pill = event.target?.closest?.('.batch-filter-pill[data-batch-filter]');
+      if (!pill) return;
+      applyBatchFilter(pill.dataset.batchFilter);
+    });
+
+    document.getElementById('share-btn')?.addEventListener('click', () => {
+      copyReport(filterBatchResults(results, activeBatchFilter));
+    });
+    document.getElementById('export-csv-btn')?.addEventListener('click', () => {
+      const subset = filterBatchResults(results, activeBatchFilter);
+      if (!subset.length) return;
+      const csv = buildBatchCsv(subset, deriveEvidenceState);
+      const suffix = activeBatchFilter === 'all' ? '' : `-${activeBatchFilter}`;
+      downloadBlob(
+        `aicheck365-batch-report${suffix}.csv`,
+        new Blob([csv], { type: 'text/csv;charset=utf-8' }),
+      );
+      ga('report_exported', { format: 'batch_csv' });
+    });
+    document.getElementById('export-json-btn')?.addEventListener('click', () => {
+      const subset = filterBatchResults(results, activeBatchFilter);
+      if (!subset.length) return;
+      const json = buildBatchJson(results, subset, activeBatchFilter, deriveEvidenceState);
+      const suffix = activeBatchFilter === 'all' ? '' : `-${activeBatchFilter}`;
+      downloadBlob(
+        `aicheck365-batch-report${suffix}.json`,
+        new Blob([json], { type: 'application/json;charset=utf-8' }),
+      );
+      ga('report_exported', { format: 'batch_json' });
+    });
   }
 
   function renderSingleReport(report) {
@@ -505,8 +919,10 @@ export function initDetector() {
   }
 
   // ─── Share / copy ────────────────────────────────────────────────
-  function copyReport(results) {
+  async function copyReport(results) {
+    if (!results?.length) return;
     const btn = document.getElementById('share-btn');
+    const liveStatus = reportEl.querySelector('.batch-copy-status');
     const lines = results
       .map(({ file, report }) => {
         const signals = (report.signals || [])
@@ -525,25 +941,51 @@ export function initDetector() {
       })
       .join('\n\n---\n\n');
 
-    navigator.clipboard
-      .writeText(lines)
-      .then(() => {
-        if (btn) {
-          btn.textContent = t('share.copied') || '✓ Copied!';
-          btn.classList.add('copied');
-          setTimeout(() => {
-            btn.textContent = t('share.button') || '📋 Copy Report';
-            btn.classList.remove('copied');
-          }, 2000);
-        }
-      })
-      .catch(() => {});
+    let ok;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('clipboard_unavailable');
+      await navigator.clipboard.writeText(lines);
+      ok = true;
+    } catch {
+      ok = false;
+    }
+
+    if (btn) {
+      if (btn._copyResetTimer) window.clearTimeout(btn._copyResetTimer);
+      const feedbackText = ok
+        ? t('share.copied') || '✓ Copied!'
+        : t('share.copy_failed') || 'Copy failed';
+      btn.textContent = feedbackText;
+      btn.classList.toggle('copied', ok);
+      btn.classList.toggle('copy-failed', !ok);
+      if (liveStatus) {
+        liveStatus.textContent = '';
+        liveStatus.textContent = feedbackText;
+      }
+      btn._copyResetTimer = window.setTimeout(() => {
+        btn.textContent = t('share.button') || '📋 Copy Report';
+        btn.classList.remove('copied', 'copy-failed');
+        btn._copyResetTimer = null;
+      }, 2000);
+    }
   }
 
   // ─── Utils ───────────────────────────────────────────────────────
+  function syncQueueControls() {
+    fileMetaEl.querySelectorAll('.file-chip-remove, .queue-clear-btn').forEach((btn) => {
+      btn.disabled = isAnalyzing;
+    });
+  }
+
   function syncAnalyzeButton() {
     analyzeBtn.disabled = !selectedFiles.length || isAnalyzing;
     analyzeBtn.textContent = isAnalyzing ? t('btn.running') : t('btn.idle');
+    if (cancelBtn) {
+      cancelBtn.classList.toggle('hidden', !isAnalyzing);
+      cancelBtn.disabled = !isAnalyzing;
+      cancelBtn.textContent = t('btn.cancel');
+    }
+    syncQueueControls();
   }
 
   function isSupportedMedia(file) {
@@ -645,8 +1087,9 @@ export function initDetector() {
       const res = await fetch(fileRef);
       if (!res.ok) throw new Error(`Failed to fetch sample: ${res.status}`);
       const blob = await res.blob();
-      const ext = (fileRef.split('.').pop() || 'bin').split(/[?#]/)[0];
-      const file = new File([blob], `${id || 'sample'}.${ext}`, { type: blob.type });
+      // Keep the neutral served name: ids such as "google-veo-…" would trigger the
+      // file-name rule and add a signal the sample does not really have.
+      const file = new File([blob], fileRef.split('/').pop().split(/[?#]/)[0], { type: blob.type });
       selectedFiles = [file];
       renderSelectedFiles(selectedFiles);
       syncAnalyzeButton();
@@ -685,12 +1128,15 @@ export function initDetector() {
   function handleSampleCard(card) {
     const fileRef = card?.dataset?.fileRef;
     if (!fileRef) return;
-    ga('sample_opened', { input_source: 'card', sample: card.dataset.sampleId || '' });
+    ga('sample_opened', {
+      input_source: card.matches('button') ? 'tool_page' : 'card',
+      sample: card.dataset.sampleId || '',
+    });
     document.querySelector('#upload-zone')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     loadSampleIntoDetector(fileRef, card.dataset.sampleId);
   }
   document.addEventListener('click', (e) => {
-    const card = e.target?.closest?.('.sample-card[data-file-ref]');
+    const card = e.target?.closest?.('.sample-card[data-file-ref], button[data-file-ref]');
     if (card) handleSampleCard(card);
   });
   document.addEventListener('keydown', (e) => {

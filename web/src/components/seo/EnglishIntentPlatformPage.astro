@@ -3,7 +3,7 @@ import Base from '../../layouts/Base.astro';
 import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 interface Props {
-  slug: 'comfyui' | 'stable-diffusion' | 'firefly';
+  slug: 'comfyui' | 'stable-diffusion' | 'firefly' | 'veo';
 }
 
 const { slug } = Astro.props;
@@ -11,6 +11,157 @@ const SITE_URL = 'https://www.aicheck365.com';
 const defaultUpdatedAt = '2026-08-27';
 
 const profiles = {
+  veo: {
+    title: 'Google Veo Video Detector: C2PA & SynthID Check | AICheck365',
+    description:
+      'Check if a video was made with Google Veo. See the real C2PA and MP4 fields in a Veo file, what SynthID adds, and what is left after YouTube or TikTok.',
+    h1: 'Google Veo Video Detector: How to Check a Veo File',
+    meta: 'Free · No sign-up · Tested on a real Veo MP4 · Updated 2026-12-26',
+    updatedAt: '2026-12-26',
+    lead: 'An original Veo download can identify itself. The sample we tested carries a C2PA manifest signed by Google LLC and an MP4 field that names Google. Google also embeds SynthID, an invisible watermark that needs a different tool. This page shows what each one looks like and which survives a repost.',
+    directAnswer: {
+      heading: 'The answer: read C2PA first, then check SynthID',
+      body: 'Drop the original MP4 into the AI video detector. If you see digitalSourceType = trainedAlgorithmicMedia with a valid Google signature, the file declares itself AI-generated. If the clip came from social media, that manifest has probably been stripped. Ask Gemini or SynthID Detector to look for the watermark instead.',
+      cta: { href: '/en/ai-video-detector/', label: 'Check a Veo video' },
+    },
+    ownershipHeading: 'Which tool reads what',
+    ownershipRows: [
+      [
+        'AI Video Detector',
+        'C2PA, MP4 metadata, SEI markers and known frame watermarks. It runs in your browser and does not upload the video.',
+      ],
+      [
+        'MP4/MOV Metadata Inspector',
+        'The raw box tree and every field path, when you want to see where a value is stored.',
+      ],
+      [
+        'Gemini app or SynthID Detector',
+        'The invisible SynthID watermark. Both need a sign-in and upload the file to Google.',
+      ],
+    ],
+    sampleHeading: 'What we found in a real Veo MP4',
+    sampleRows: [
+      [
+        'C2PA signal, high confidence',
+        'digitalSourceType: trainedAlgorithmicMedia. The manifest says “Created by Google Generative AI” and is signed by Google LLC.',
+      ],
+      ['MP4 signal, medium confidence', '©too: Google, the encoding tool field in the container.'],
+      [
+        'SynthID',
+        'The manifest states that an imperceptible SynthID watermark was applied. That is a statement in the metadata. We did not read the watermark itself.',
+      ],
+      [
+        'Trust state',
+        'Valid rather than trusted: the signature checks out, but Google’s certificate is not in this engine’s trust list.',
+      ],
+    ],
+    signalHeading: 'How strong is each Veo signal?',
+    signalRows: [
+      [
+        'Valid C2PA manifest',
+        'Strong. The signature covers the file, so changing the video breaks it. The manifest names Google Generative AI, not the Veo version.',
+      ],
+      [
+        '©too: Google',
+        'Supporting. It is plain text that anyone can edit, and other Google tools may write the same value.',
+      ],
+      [
+        'SynthID detected by Google',
+        'Strong for “made or edited with a SynthID-enabled model”. It does not tell you which product or prompt was used.',
+      ],
+      [
+        'No signal',
+        'Unknown. A re-encoded Veo clip and a phone recording can look the same at this level.',
+      ],
+    ],
+    insights: [
+      {
+        heading: 'What happens after YouTube, TikTok or WhatsApp',
+        body: 'Those services re-encode uploads. The new file usually has no C2PA manifest and a different encoding tool field, so a metadata check comes back empty. SynthID sits in the picture and sound, which gives it a better chance of surviving. For a reposted clip, go straight to the watermark check and look for the first upload.',
+      },
+      {
+        heading: 'Limits when you ask Gemini',
+        body: 'Google’s help page allows files up to 100 MB and videos shorter than 90 seconds. SynthID verification there recognizes content from Google’s own AI tools. A negative answer therefore does not rule out Kling, Runway or an open-source model.',
+      },
+    ],
+    steps: {
+      heading: 'How to check a suspected Veo video',
+      items: [
+        [
+          'Ask for the original download',
+          'A file saved from Gemini, Flow or the API keeps far more than a clip saved from a feed.',
+        ],
+        [
+          'Run the local check',
+          'Open the AI video detector and drop the MP4 in. You can load our Veo sample there first to see a positive result.',
+        ],
+        [
+          'Read the C2PA state',
+          'Look for a valid signature and trainedAlgorithmicMedia. A Google name without a valid signature is only a clue.',
+        ],
+        [
+          'Check SynthID if the file is a copy',
+          'Upload it to Gemini or synthid.com if you are comfortable sharing it with Google.',
+        ],
+        [
+          'Trace the source',
+          'If both checks are empty, find the earliest post and compare versions.',
+        ],
+      ],
+    },
+    limits: [
+      'We tested one original Veo MP4 from June 2026. Later Veo versions or other export routes may write different fields.',
+      'AICheck365 does not decode SynthID.',
+      'C2PA in this file identifies Google Generative AI. Attributing it to Veo is an inference, because Veo is Google’s video model.',
+    ],
+    faq: [
+      [
+        'Is there a free Google Veo detector?',
+        'Yes. The AI video detector on this site reads the C2PA and MP4 fields in an original Veo file for free and without an upload. Google’s Gemini app and SynthID Detector check the invisible watermark, with a sign-in and daily limits.',
+      ],
+      [
+        'Do Veo videos have a watermark?',
+        'The sample we tested records an invisible SynthID watermark in its manifest. Some Google products also add a visible label, but a crop can remove that, so do not rely on seeing one.',
+      ],
+      [
+        'Can you tell Veo from Sora or Kling?',
+        'In an original file, often yes. A Veo file names Google, a Sora file names OpenAI, and Kling can leave its own marker in the video stream. Once those are stripped, metadata cannot separate them.',
+      ],
+      [
+        'Does removing metadata make a Veo video undetectable?',
+        'It defeats the metadata check. SynthID is designed to survive common edits and compression, so Google’s tools may still find it.',
+      ],
+    ],
+    related: [
+      ['/en/ai-video-detector/', 'AI video detector'],
+      ['/en/blog/how-to-detect-ai-videos/', 'How to tell if a video is AI generated'],
+      ['/en/blog/synthid-detector/', 'How SynthID Detector works'],
+      ['/en/platforms/gemini/', 'Gemini images: C2PA and SynthID'],
+      ['/en/platforms/sora/', 'Checking Sora files'],
+    ],
+    sources: [
+      [
+        '/data/samples.json',
+        'AICheck365 public sample records',
+        'Origin, test date and observed signals for the Veo MP4.',
+      ],
+      [
+        'https://support.google.com/gemini/answer/16722517',
+        'Google: verify AI-generated images, videos and audio',
+        'File limits and what Gemini can recognize.',
+      ],
+      [
+        'https://spec.c2pa.org/specifications/specifications/2.2/index.html',
+        'C2PA Technical Specification 2.2',
+        'How manifests are embedded in MP4 files.',
+      ],
+      [
+        '/en/methodology/',
+        'AICheck365 methodology',
+        'How validity, trust and evidence levels are reported.',
+      ],
+    ],
+  },
   comfyui: {
     title: 'ComfyUI Workflow from Image: PNG Metadata Viewer (Free) | AICheck365',
     description:
@@ -518,7 +669,9 @@ const jsonLd = [
     <article
       class="card content-article priority-seo-page"
       data-priority-page={`platforms/${slug}`}
-      data-seo-intent={slug === 'firefly' ? 'verification-guide' : 'informational-guide'}
+      data-seo-intent={
+        ['firefly', 'veo'].includes(slug) ? 'verification-guide' : 'informational-guide'
+      }
     >
       <h1>{profile.h1}</h1>
       <p class="article-meta">{profile.meta}</p>
@@ -537,7 +690,11 @@ const jsonLd = [
       </section>
 
       <section>
-        <h2>Guide page or extraction tool?</h2>
+        <h2>
+          {'ownershipHeading' in profile
+            ? profile.ownershipHeading
+            : 'Guide page or extraction tool?'}
+        </h2>
         <table class="tool-glossary">
           <tbody>
             {profile.ownershipRows.map(([label, value]) => (

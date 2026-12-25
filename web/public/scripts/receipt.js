@@ -10,6 +10,7 @@ function ga(name, params) {
 
 async function copyToClipboard(text) {
   try {
+    if (!navigator.clipboard?.writeText) return false;
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
@@ -117,18 +118,55 @@ export function mountReceipt(container, report, translate) {
     ['png', 'receipt.btn.png', '下载 PNG'],
     ['print', 'receipt.btn.print', '打印 / PDF'],
   ];
-  wrap.innerHTML = buttons
-    .map(([act, key, fb]) => `<button data-act="${act}">${tr(key, fb)}</button>`)
-    .join('');
+  wrap.innerHTML =
+    buttons
+      .map(([act, key, fb]) => {
+        const label = tr(key, fb);
+        return `<button type="button" data-act="${act}">${label}</button>`;
+      })
+      .join('') +
+    `<span class="receipt-copy-status sr-only" role="status" aria-live="polite"></span>`;
+  wrap.querySelectorAll('button[data-act]').forEach((btn) => {
+    btn.dataset.label = btn.textContent || '';
+  });
+  const liveStatus = wrap.querySelector('.receipt-copy-status');
+  const timers = new WeakMap();
+
+  function showCopyFeedback(btn, ok) {
+    if (!btn) return;
+    const prevTimer = timers.get(btn);
+    if (prevTimer) window.clearTimeout(prevTimer);
+    const original = btn.dataset.label || btn.textContent || '';
+    const feedbackText = ok
+      ? tr('receipt.copied', '已复制 ✓')
+      : tr('receipt.copy_failed', '复制失败');
+    btn.textContent = feedbackText;
+    btn.classList.toggle('copied', ok);
+    btn.classList.toggle('copy-failed', !ok);
+    if (liveStatus) {
+      liveStatus.textContent = '';
+      liveStatus.textContent = feedbackText;
+    }
+    const timer = window.setTimeout(() => {
+      btn.textContent = original;
+      btn.classList.remove('copied', 'copy-failed');
+      timers.delete(btn);
+    }, 2000);
+    timers.set(btn, timer);
+  }
+
   wrap.addEventListener('click', async (e) => {
-    const act = e.target?.dataset?.act;
+    const btn = e.target?.closest?.('button[data-act]');
+    const act = btn?.dataset?.act;
     if (!act) return;
     if (act === 'text') {
-      copyToClipboard(receiptToText(model)); // fire-and-forget; errors handled internally
-      ga('report_exported', { format: 'text' });
+      const ok = await copyToClipboard(receiptToText(model));
+      showCopyFeedback(btn, ok);
+      if (ok) ga('report_exported', { format: 'text' });
     } else if (act === 'cite') {
-      copyToClipboard(receiptToCitation(model));
-      ga('report_exported', { format: 'citation' });
+      const ok = await copyToClipboard(receiptToCitation(model));
+      showCopyFeedback(btn, ok);
+      if (ok) ga('report_exported', { format: 'citation' });
     } else if (act === 'json') {
       download(
         'aicheck365-receipt.json',

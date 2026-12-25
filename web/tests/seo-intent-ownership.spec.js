@@ -217,7 +217,7 @@ test('Korean and Traditional Chinese AI image checkers embed the detector and st
   }
 });
 
-test('Spanish AI video detector embeds the detector, stays single-language and is linked from Spanish video pages', async ({
+test('Spanish AI video detector embeds the detector, pairs with English and is linked from Spanish video pages', async ({
   page,
   request,
 }) => {
@@ -231,7 +231,6 @@ test('Spanish AI video detector embeds the detector, stays single-language and i
     'detector-de-videos-ia',
   );
   await expect(page.locator('#file-input')).toHaveAttribute('accept', /video\/mp4/);
-  await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
 
   for (const linkingPage of ['/es/', '/es/blog/how-to-detect-ai-videos/', '/es/platforms/sora/']) {
     expect(await (await request.get(linkingPage)).text(), linkingPage).toContain(
@@ -240,4 +239,53 @@ test('Spanish AI video detector embeds the detector, stays single-language and i
   }
   const sitemap = await (await request.get('/sitemap-0.xml')).text();
   expect(sitemap).toContain(`https://www.aicheck365.com${pathname}`);
+});
+
+test('English and Spanish video detectors declare each other as hreflang alternates', async ({
+  page,
+}) => {
+  for (const pathname of ['/en/ai-video-detector/', '/es/detector-de-videos-ia/']) {
+    await page.goto(pathname);
+    const alternates = await page
+      .locator('link[rel="alternate"][hreflang]')
+      .evaluateAll((links) =>
+        Object.fromEntries(
+          links.map((link) => [link.getAttribute('hreflang'), new URL(link.href).pathname]),
+        ),
+      );
+    expect(alternates, pathname).toEqual({
+      'x-default': '/en/ai-video-detector/',
+      en: '/en/ai-video-detector/',
+      es: '/es/detector-de-videos-ia/',
+    });
+  }
+});
+
+test('Spanish AI image detector owns the image tool intent', async ({ page, request }) => {
+  const pathname = '/es/detector-de-imagenes-ia/';
+  await page.goto(pathname);
+  await expect(page.locator('h1')).toContainText('Detector de imágenes IA');
+  await expect(page.locator('#file-input')).toHaveAttribute('accept', /image\/png/);
+  await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
+  for (const linkingPage of [
+    '/es/',
+    '/es/blog/how-to-detect-ai-images/',
+    '/es/detector-de-videos-ia/',
+  ]) {
+    expect(await (await request.get(linkingPage)).text(), linkingPage).toContain(
+      `href="${pathname}"`,
+    );
+  }
+});
+
+test('the Veo sample button reports only signals stored in the file, in the page language', async ({
+  page,
+}) => {
+  await page.goto('/en/ai-video-detector/');
+  await page.locator('button[data-file-ref]').click();
+  const report = page.locator('#report');
+  await expect(report).toBeVisible({ timeout: 60000 });
+  await expect(report).toContainText('trainedAlgorithmicMedia');
+  await expect(report).not.toContainText('The file name matches');
+  expect(await report.innerText()).not.toMatch(/[\u4e00-\u9fff]/);
 });

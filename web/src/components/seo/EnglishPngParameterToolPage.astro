@@ -140,6 +140,20 @@ const jsonLd = [
             <span>{copy.uploadZone}</span>
             <small class="muted">{copy.formats}</small>
           </label>
+          {tech.samples?.length > 0 && (
+            <div class="related-links tool-samples">
+              {tech.samples.map((sample) => (
+                <button
+                  type="button"
+                  class="ghost"
+                  data-sample-url={sample.url}
+                  data-sample-name={sample.name}
+                >
+                  {locale.samples?.[sample.key] ?? sample.name}
+                </button>
+              ))}
+            </div>
+          )}
           <p id="tool-status" class="status muted" role="status" aria-live="polite"></p>
           <div class="tool-toolbar">
             <input
@@ -147,11 +161,12 @@ const jsonLd = [
               type="text"
               placeholder={locale.ui.filterPlaceholder}
               aria-label={locale.ui.filterPlaceholder}
+              disabled
             />
-            <button id="tool-copy" class="ghost" type="button">
+            <button id="tool-copy" class="ghost" type="button" disabled>
               {locale.ui.copy}
             </button>
-            <button id="tool-export" class="ghost" type="button">
+            <button id="tool-export" class="ghost" type="button" disabled>
               {locale.ui.exportJson}
             </button>
           </div>

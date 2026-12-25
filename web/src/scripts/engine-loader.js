@@ -240,6 +240,33 @@ export function getFfmpeg(options = {}) {
 }
 
 /**
+ * Terminates an active or in-flight FFmpeg instance and clears ffmpegLoader
+ * so the next video run initializes a clean FFmpeg worker.
+ */
+export function terminateFfmpeg(ffmpegInstance = null) {
+  const pendingLoader = ffmpegLoader;
+  ffmpegLoader = null;
+  try {
+    ffmpegInstance?.terminate?.();
+  } catch {
+    // Ignore errors when terminating an already-stopped worker.
+  }
+  if (pendingLoader) {
+    pendingLoader
+      .then((loaded) => {
+        if (loaded && loaded !== ffmpegInstance) {
+          try {
+            loaded.terminate?.();
+          } catch {
+            // Ignore cleanup errors on late-resolving FFmpeg workers.
+          }
+        }
+      })
+      .catch(() => {});
+  }
+}
+
+/**
  * Exposes read-only loader cache status for diagnostics and automated tests.
  */
 export function getEngineLoaderState() {

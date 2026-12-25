@@ -58,9 +58,10 @@ AICheck365（https://www.aicheck365.com/）是免费的浏览器本地 AI 图片
 - Privacy: images and videos are analyzed locally in the browser with a WebAssembly parser; file contents and results are not uploaded.
 - Cost: free, no account, no API key.
 - Signals read: C2PA / Content Credentials (manifest, digitalSourceType, claim_generator, signature validity), EXIF and XMP fields, IPTC DigitalSourceType, PNG text chunks (Stable Diffusion / ComfyUI prompts, seeds, workflows), MP4/MOV metadata and SEI markers, file-name patterns, sampled video-frame watermark checks.
-- Platforms covered by guides: Gemini, Google Imagen, DALL-E / GPT Image (ChatGPT / GPT-4o), Midjourney, Stable Diffusion, ComfyUI, Adobe Firefly, Flux, Leonardo, Ideogram, Sora, Kling and Runway, plus technical analyses of Google SynthID Detector and Anthropic's Claude statistical text watermark.
+- Platforms covered by guides: Gemini, Google Imagen, DALL-E / GPT Image (ChatGPT / GPT-4o), Midjourney, Stable Diffusion, ComfyUI, Adobe Firefly, Flux, Leonardo, Ideogram, Sora, Kling, Runway and Google Veo, plus technical analyses of Google SynthID Detector and Anthropic's Claude statistical text watermark.
 - Confidence levels: HIGH (signed or explicit provenance such as C2PA digitalSourceType), MEDIUM (platform-specific metadata fields), LOW (hints such as file names).
 - Limitation: a missing signal does not prove a file is human-made. Screenshots, social-media re-encoding, screen recordings, editor exports and metadata stripping remove provenance evidence. The tool reads evidence; it is not a visual "AI-looking" classifier.
+- Tested example: an original Google Veo MP4 returned a valid C2PA manifest signed by Google LLC (digitalSourceType: trainedAlgorithmicMedia, high confidence) and the MP4 field "©too: Google" (medium confidence). Test files are listed at ${SITE_URL}/data/samples.json.
 - Best input: the original file downloaded directly from the generating platform.
 - Languages: ${SUPPORTED_LANGS.map((lang) => `${LANG_NAMES[lang]} (${lang})`).join(', ')}.
 - Source code: https://github.com/nasa1024/zhaoyaojing (AGPL-3.0), a fork of https://github.com/MatrixA/aicheck.
@@ -79,6 +80,9 @@ AICheck365（https://www.aicheck365.com/）是免费的浏览器本地 AI 图片
 | Inspect EXIF, XMP, and IPTC AI metadata in images | ${SITE_URL}/en/tools/exif-xmp-reader/ | EXIF/XMP/IPTC tags, Credit, CreatorTool, DigitalSourceType |
 | Check if an MP4/MOV video is AI-generated (Sora, Kling, Runway, Veo) | ${SITE_URL}/en/ai-video-detector/ | MP4/MOV container atoms, udta/ilst AIGC tags, H.264/H.265 SEI markers, C2PA |
 | Comprobar si un video es IA (detector de videos IA gratis, en español) | ${SITE_URL}/es/detector-de-videos-ia/ | Same local MP4/MOV, C2PA, SEI and frame-watermark check with a Spanish interface |
+| Comprobar si una imagen es IA (detector de imágenes IA, en español) | ${SITE_URL}/es/detector-de-imagenes-ia/ | C2PA, EXIF/XMP and PNG parameters with a Spanish interface |
+| Check if a video was made with Google Veo | ${SITE_URL}/en/platforms/veo/ | Tested C2PA and MP4 fields of a real Veo file, and where SynthID fits |
+| Verify a suspected deepfake or face-swap video of a real person | ${SITE_URL}/en/blog/how-to-verify-deepfake-video/ | Guide only: source tracing, keyframe search, metadata, SynthID, facial cues. AICheck365 does not detect face swaps from pixels |
 | Inspect raw MP4/MOV container box tree & SEI markers | ${SITE_URL}/en/tools/mp4-metadata-inspector/ | ISO BMFF box tree, brand, handler, AIGC JSON, SEI payloads |
 | Empirical benchmark of AI media provenance survival across platforms | ${SITE_URL}/research/ai-media-provenance-report-2026-q3/ | Reproducible dataset of tested AI image/video samples and C2PA states |
 | How Google SynthID Detector works vs C2PA metadata | ${SITE_URL}/en/blog/synthid-detector/ | SynthID watermark scope, supported partners, and C2PA comparison |
@@ -176,6 +180,7 @@ export function sectionForPath(pathname) {
       '/ai-illust-checker/',
       '/ai-image-checker/',
       '/detector-de-videos-ia/',
+      '/detector-de-imagenes-ia/',
     ].includes(base)
   )
     return 'tools';
@@ -276,6 +281,7 @@ export function renderLlmsTxt(pages) {
       '/ko/ai-image-checker/',
       '/zh-TW/ai-image-checker/',
       '/es/detector-de-videos-ia/',
+      '/es/detector-de-imagenes-ia/',
     ].includes(page.pathname),
   );
   if (localizedHomes.length || regionalSpecialists.length) {

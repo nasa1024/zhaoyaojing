@@ -33,7 +33,8 @@ import Base from '../layouts/Base.astro';
           <li>
             <strong>结果不远程保存</strong>
             ：检测结论仅呈现在当前浏览器会话中；若启用本地历史记录，也只保存在设备浏览器的{' '}
-            <code>localStorage</code> 中。
+            <code>localStorage</code>{' '}
+            中，你可随时在首页检测卡片的“最近检测”区域暂停记录、删除单条记录或一键清空全部历史。
           </li>
           <li>
             <strong>零文件内容遥测</strong>
@@ -60,7 +61,8 @@ import Base from '../layouts/Base.astro';
               浏览器本地存储（<code>localStorage</code>）
             </strong>
             ：仅在你的设备上保存主题设置（<code>theme</code>
-            ）、界面语言偏好、可选本地检测历史与隐私同意选择（<code>aicheck_consent_v1</code>）。
+            ）、界面语言偏好、可选本地检测历史与记录开关（可直接在检测卡片中暂停、单条删除或清空，而不影响其他偏好设置）以及隐私同意选择（
+            <code>aicheck_consent_v1</code>）。
           </li>
           <li>
             <strong>边缘服务器日志</strong>：通过 Cloudflare 处理标准网络请求时，边缘日志可能记录 IP

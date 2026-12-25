@@ -160,6 +160,7 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
     test(`.tool-toolbar input[type="text"] shows visible high-contrast focus outline and ring in ${theme} mode`, async ({
       page,
     }) => {
+      test.setTimeout(90000);
       await page.goto('/en/tools/ai-image-metadata-viewer/');
       await page.evaluate((t) => {
         document.documentElement.setAttribute('data-theme', t);
@@ -169,8 +170,11 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
       const filterInput = page.locator('.tool-toolbar input[type="text"]');
       await expect(filterInput).toBeVisible();
 
-      // Reach the filter input via keyboard Tab (from preceding sample button)
+      // Run a sample so the toolbar filter input becomes enabled, then reach it via keyboard Tab
       const prevButton = page.locator('[data-sample-url]').last();
+      await prevButton.click();
+      await expect(filterInput).toBeEnabled({ timeout: 60000 });
+      await expect(prevButton).toBeEnabled();
       await prevButton.focus();
       await page.keyboard.press('Tab');
       await expect(filterInput).toBeFocused();
@@ -211,6 +215,7 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
   test('.tool-toolbar input[type="text"] preserves native focus outline in forced-colors mode', async ({
     browser,
   }) => {
+    test.setTimeout(90000);
     const context = await browser.newContext({ forcedColors: 'active' });
     const page = await context.newPage();
 
@@ -219,6 +224,9 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
     await expect(filterInput).toBeVisible();
 
     const prevButton = page.locator('[data-sample-url]').last();
+    await prevButton.click();
+    await expect(filterInput).toBeEnabled({ timeout: 60000 });
+    await expect(prevButton).toBeEnabled();
     await prevButton.focus();
     await page.keyboard.press('Tab');
     await expect(filterInput).toBeFocused();
@@ -233,6 +241,245 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
 
     expect(outline.outlineStyle).not.toBe('none');
     expect(Number.parseFloat(outline.outlineWidth)).toBeGreaterThanOrEqual(2);
+
+    await context.close();
+  });
+
+  for (const theme of ['light', 'dark']) {
+    test(`scoped research .eyebrow and methodology .breadcrumb a:hover meet WCAG 2.2 AA in ${theme} mode`, async ({
+      page,
+    }) => {
+      const expectedRgb = theme === 'light' ? [58, 95, 10] : [200, 255, 61];
+
+      for (const route of [
+        '/research/',
+        '/research/ai-media-provenance-report-2026-q3/',
+        '/research/comfyui-sdxl-png-2026-06/',
+      ]) {
+        await page.goto(route);
+        await page.evaluate((t) => {
+          document.documentElement.setAttribute('data-theme', t);
+          document.body.setAttribute('data-theme', t);
+        }, theme);
+
+        const eyebrow = page.locator('.eyebrow').first();
+        await expect(eyebrow).toBeVisible();
+
+        const colors = await eyebrow.evaluate((el) => {
+          const resolveVar = (cssVar) => {
+            const probe = document.createElement('div');
+            probe.style.color = cssVar;
+            document.body.appendChild(probe);
+            const c = getComputedStyle(probe).color;
+            probe.remove();
+            return c;
+          };
+          return {
+            color: getComputedStyle(el).color,
+            bg: resolveVar('var(--bg)'),
+            card: resolveVar('var(--card)'),
+          };
+        });
+
+        const fg = parseRgb(colors.color);
+        expect(fg.slice(0, 3)).toEqual(expectedRgb);
+        expect(contrastRatio(fg, parseRgb(colors.bg))).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(fg, parseRgb(colors.card))).toBeGreaterThanOrEqual(4.5);
+      }
+
+      await page.goto('/methodology/');
+      await page.evaluate((t) => {
+        document.documentElement.setAttribute('data-theme', t);
+        document.body.setAttribute('data-theme', t);
+      }, theme);
+
+      const breadcrumbLink = page.locator('.breadcrumb a').first();
+      await expect(breadcrumbLink).toBeVisible();
+      await breadcrumbLink.hover();
+
+      const hoverColors = await breadcrumbLink.evaluate((el) => {
+        const resolveVar = (cssVar) => {
+          const probe = document.createElement('div');
+          probe.style.color = cssVar;
+          document.body.appendChild(probe);
+          const c = getComputedStyle(probe).color;
+          probe.remove();
+          return c;
+        };
+        return {
+          color: getComputedStyle(el).color,
+          bg: resolveVar('var(--bg)'),
+          card: resolveVar('var(--card)'),
+        };
+      });
+
+      const hoverFg = parseRgb(hoverColors.color);
+      expect(hoverFg.slice(0, 3)).toEqual(expectedRgb);
+      expect(contrastRatio(hoverFg, parseRgb(hoverColors.bg))).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(hoverFg, parseRgb(hoverColors.card))).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test(`.comparison-scroll:focus-visible shows high-contrast outline and focus ring in ${theme} mode`, async ({
+      page,
+    }) => {
+      const expectedRgb = theme === 'light' ? [58, 95, 10] : [200, 255, 61];
+
+      for (const route of ['/research/', '/research/ai-media-provenance-report-2026-q3/']) {
+        await page.goto(route);
+        await page.evaluate((t) => {
+          document.documentElement.setAttribute('data-theme', t);
+          document.body.setAttribute('data-theme', t);
+        }, theme);
+
+        const scrollRegion = page.locator('.comparison-scroll').first();
+        await expect(scrollRegion).toBeVisible();
+        await scrollRegion.scrollIntoViewIfNeeded();
+
+        // Focus via keyboard so :focus-visible matches
+        await page.evaluate(() => {
+          const target = document.querySelector('.comparison-scroll');
+          const focusables = [
+            ...document.querySelectorAll(
+              'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])',
+            ),
+          ];
+          const idx = focusables.indexOf(target);
+          if (idx > 0) focusables[idx - 1].focus();
+        });
+        await page.keyboard.press('Tab');
+        await expect(scrollRegion).toBeFocused();
+
+        const styles = await scrollRegion.evaluate((el) => {
+          const s = getComputedStyle(el);
+          const resolveVar = (cssVar) => {
+            const probe = document.createElement('div');
+            probe.style.color = cssVar;
+            document.body.appendChild(probe);
+            const c = getComputedStyle(probe).color;
+            probe.remove();
+            return c;
+          };
+          return {
+            outlineStyle: s.outlineStyle,
+            outlineWidth: s.outlineWidth,
+            outlineColor: s.outlineColor,
+            boxShadow: s.boxShadow,
+            bg: resolveVar('var(--bg)'),
+            card: resolveVar('var(--card)'),
+            matchesFocusVisible: el.matches(':focus-visible'),
+          };
+        });
+
+        expect(styles.matchesFocusVisible).toBe(true);
+        expect(styles.outlineStyle).toBe('solid');
+        expect(styles.outlineWidth).toBe('2px');
+        expect(styles.boxShadow).not.toBe('none');
+
+        const outlineRgb = parseRgb(styles.outlineColor);
+        expect(outlineRgb.slice(0, 3)).toEqual(expectedRgb);
+        expect(contrastRatio(outlineRgb, parseRgb(styles.bg))).toBeGreaterThanOrEqual(3.0);
+        expect(contrastRatio(outlineRgb, parseRgb(styles.card))).toBeGreaterThanOrEqual(3.0);
+      }
+    });
+
+    test(`/404/ heading renders at full opacity with --muted color in ${theme} mode`, async ({
+      page,
+    }) => {
+      await page.goto('/404/');
+      await page.evaluate((t) => {
+        document.documentElement.setAttribute('data-theme', t);
+        document.body.setAttribute('data-theme', t);
+      }, theme);
+
+      const heading = page.locator('.not-found-card h1');
+      await expect(heading).toBeVisible();
+
+      const info = await heading.evaluate((el) => {
+        const s = getComputedStyle(el);
+        const resolveVar = (cssVar) => {
+          const probe = document.createElement('div');
+          probe.style.color = cssVar;
+          document.body.appendChild(probe);
+          const c = getComputedStyle(probe).color;
+          probe.remove();
+          return c;
+        };
+        return {
+          opacity: Number.parseFloat(s.opacity),
+          color: s.color,
+          muted: resolveVar('var(--muted)'),
+          card: resolveVar('var(--card)'),
+        };
+      });
+
+      expect(info.opacity).toBe(1);
+      expect(parseRgb(info.color).slice(0, 3)).toEqual(parseRgb(info.muted).slice(0, 3));
+      expect(contrastRatio(parseRgb(info.color), parseRgb(info.card))).toBeGreaterThanOrEqual(3.0);
+    });
+  }
+
+  test('homepage .signal-ticker provides keyboard-accessible pause/resume control with session persistence', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    const ticker = page.locator('.signal-ticker');
+    const track = page.locator('.signal-ticker__track');
+    const toggle = page.locator('#signal-ticker-toggle');
+
+    await expect(ticker).toBeVisible();
+    await expect(ticker).not.toHaveAttribute('aria-hidden', 'true');
+    await expect(track).toHaveAttribute('aria-hidden', 'true');
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute('type', 'button');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+    const box = await toggle.boundingBox();
+    expect(box && box.width >= 24 && box.height >= 24).toBeTruthy();
+
+    const initialPlayState = await track.evaluate((el) => getComputedStyle(el).animationPlayState);
+    expect(initialPlayState).toBe('running');
+
+    // Keyboard activate to pause
+    await toggle.focus();
+    await expect(toggle).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(toggle).toContainText('继续滚动');
+    const pausedPlayState = await track.evaluate((el) => getComputedStyle(el).animationPlayState);
+    expect(pausedPlayState).toBe('paused');
+
+    // Persists across reload in the same session
+    await page.reload();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(toggle).toContainText('继续滚动');
+    const persistedPlayState = await track.evaluate(
+      (el) => getComputedStyle(el).animationPlayState,
+    );
+    expect(persistedPlayState).toBe('paused');
+
+    // Resume via Space key
+    await toggle.focus();
+    await page.keyboard.press('Space');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(toggle).toContainText('暂停滚动');
+    const resumedPlayState = await track.evaluate((el) => getComputedStyle(el).animationPlayState);
+    expect(resumedPlayState).toBe('running');
+  });
+
+  test('homepage .signal-ticker hides pause control and stops animation under prefers-reduced-motion: reduce', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ reducedMotion: 'reduce' });
+    const page = await context.newPage();
+
+    await page.goto('/');
+    await expect(page.locator('#signal-ticker-toggle')).toBeHidden();
+    const animName = await page
+      .locator('.signal-ticker__track')
+      .evaluate((el) => getComputedStyle(el).animationName);
+    expect(animName).toBe('none');
 
     await context.close();
   });

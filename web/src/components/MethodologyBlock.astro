@@ -1,6 +1,8 @@
 ---
 import { homeStrings, resolveLang } from '../i18n/home.js';
-const m = homeStrings(resolveLang(Astro.url.pathname)).methodology;
+const lang = resolveLang(Astro.url.pathname);
+const m = homeStrings(lang).methodology;
+const methodologyHref = lang === 'zh-CN' ? '/methodology/' : `/${lang}/methodology/`;
 ---
 
 <section class="methodology-block card content-section" id="methodology">
@@ -24,7 +26,7 @@ const m = homeStrings(resolveLang(Astro.url.pathname)).methodology;
     </div>
   </div>
   <p class="methodology-slogan">{m.slogan}</p>
-  <a href="/methodology/" class="methodology-link">
+  <a href={methodologyHref} class="methodology-link">
     {m.link} →
   </a>
 </section>

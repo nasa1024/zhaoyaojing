@@ -1,4 +1,9 @@
 ---
+import {
+  GUIDE as DEEPFAKE_GUIDE,
+  SLUG as DEEPFAKE_GUIDE_SLUG,
+  UPDATED_AT as DEEPFAKE_GUIDE_UPDATED_AT,
+} from '../data/deepfake-video-guide.js';
 import Base from '../layouts/Base.astro';
 import LegalTrustPages from './LegalTrustPages.astro';
 import {
@@ -828,7 +833,13 @@ const platformSeoName = platform?.name.endsWith('AI') ? platform.name : `${platf
 const relatedPlatforms = ['dall-e', 'gemini', 'sora', 'kling']
   .map((slug) => platforms.find((item) => item.slug === slug))
   .filter((item) => item && item.slug !== platformSlug && !isRedirectedPlatform(lang, item.slug));
-const visiblePlatforms = platforms.filter((item) => !isRedirectedPlatform(lang, item.slug));
+const visiblePlatforms = [
+  // Veo has an English guide only.
+  ...(lang === 'en'
+    ? [{ slug: 'veo', name: 'Google Veo', signals: ['C2PA', 'MP4/MOV', 'SynthID'] }]
+    : []),
+  ...platforms.filter((item) => !isRedirectedPlatform(lang, item.slug)),
+];
 // §12: mandatory per-profile disclaimer (localized)
 const PLATFORM_DISCLAIMER = {
   'zh-CN':
@@ -2280,9 +2291,9 @@ const priorityPlatformProfiles = {
       description:
         'Inspect existing and archived Sora MP4/MOV files for C2PA, container metadata, SEI markers, file-name clues, and frame watermarks after Sora Web/App ended.',
       h1: 'Sora provenance checks for existing and archived video files',
-      meta: 'Target query: Sora AI detector for existing files · Updated July 10, 2026 · Parser: aicheck 0.2.0',
-      updatedAt: '2026-07-10',
-      lead: 'OpenAI says the Sora Web/App service ended on April 26, 2026, and set September 24, 2026 as the stop date for the Sora API. This page is therefore an archive and provenance workflow for files you already have, not a guide to accessing the discontinued product. Preserve the original MP4 or MOV: AICheck365 checks C2PA/JUMBF evidence, container fields, SEI markers, file-name clues, and sampled frame watermarks locally in the browser.',
+      meta: 'Target query: Sora AI detector for existing files · Updated December 26, 2026 · Parser: aicheck 0.2.0',
+      updatedAt: '2026-12-26',
+      lead: 'OpenAI ended the Sora web and app service on April 26, 2026 and the Sora API on September 24, 2026. This page is therefore an archive and provenance workflow for files you already have, not a guide to accessing the discontinued product. Preserve the original MP4 or MOV: AICheck365 checks C2PA/JUMBF evidence, container fields, SEI markers, file-name clues, and sampled frame watermarks locally in the browser.',
       directAnswer: {
         heading: 'Service status: use this checker for existing Sora files',
         body: 'Sora Web/App is no longer available. If you already have a Sora export, keep the untouched file and inspect its container evidence before editing or re-encoding it. A readable Sora or C2PA signal can support provenance; a missing signal cannot prove that the video was not made with Sora.',
@@ -2361,7 +2372,7 @@ const priorityPlatformProfiles = {
       faq: [
         [
           'Is Sora still available?',
-          'OpenAI states that Sora Web/App ended on April 26, 2026. OpenAI set September 24, 2026 as the stop date for the Sora API. This page is intended for existing and archived files.',
+          'No. OpenAI ended the Sora web and app service on April 26, 2026 and the Sora API on September 24, 2026. This page is intended for existing and archived files.',
         ],
         [
           'Can AICheck365 identify every archived Sora video?',
@@ -4498,9 +4509,9 @@ const priorityPlatformProfiles = {
       description:
         'Sora の MP4/MOV に残る来歴を調べます。C2PA/JUMBF、コンテナのボックス、SEI マーカー、フレーム透かしをブラウザ内で無料検査。アップロードは不要です。',
       h1: '手元に残る Sora 動画の来歴を確かめる',
-      meta: '主要検索語: Sora 動画 判定 · 更新: 2026-07-23 · パーサー: aicheck 0.2.0',
-      updatedAt: '2026-07-23',
-      lead: 'OpenAI の案内では、Sora の Web/App は 2026年4月26日に提供を終了し、Sora API の停止日は 2026年9月24日と案内されています。そのため、このページは終了したサービスの使い方ではなく、すでに手元にある、あるいは保存済みのファイルを調べるための手順です。鍵になるのは元の MP4/MOV をそのまま保つことです。AICheck365 は C2PA/JUMBF、コンテナのフィールド、SEI マーカー、抽出したフレームの透かしを、ブラウザの中だけで確認します。',
+      meta: '主要検索語: Sora 動画 判定 · 更新: 2026-12-26 · パーサー: aicheck 0.2.0',
+      updatedAt: '2026-12-26',
+      lead: 'OpenAI は Sora の Web/App を 2026年4月26日に、Sora API を 2026年9月24日に終了しました。そのため、このページは終了したサービスの使い方ではなく、すでに手元にある、あるいは保存済みのファイルを調べるための手順です。鍵になるのは元の MP4/MOV をそのまま保つことです。AICheck365 は C2PA/JUMBF、コンテナのフィールド、SEI マーカー、抽出したフレームの透かしを、ブラウザの中だけで確認します。',
       directAnswer: {
         heading: '結論：判断材料はコンテナに残った証拠です',
         body: '編集や再エンコードをする前に、ダウンロードしたままのファイルを調べてください。読み取れる C2PA 宣言や Sora 由来の文字列が見つかれば来歴の裏づけになります。ただし逆は成り立ちません。シグナルが無いことは、その動画が Sora で作られていない証明にはならず、単にこのコピーに読める証拠が残っていないという意味です。',
@@ -4599,7 +4610,7 @@ const priorityPlatformProfiles = {
       faq: [
         [
           'Sora はまだ使えますか？',
-          'OpenAI は Sora の Web/App が 2026年4月26日に終了したと案内しています。Sora API の停止日は 2026年9月24日と案内されています。このページは、すでに手元にあるファイルや保存済みのファイルを対象にしています。',
+          'いいえ。OpenAI は Sora の Web/App を 2026年4月26日に、Sora API を 2026年9月24日に終了しました。このページは、すでに手元にあるファイルや保存済みのファイルを対象にしています。',
         ],
         [
           '保存した Sora 動画なら必ず判別できますか？',
@@ -11407,6 +11418,7 @@ const IMAGE_CHECKERS = {
   ja: { href: '/ja/ai-illust-checker/', label: 'AIイラスト判定ツール' },
   ko: { href: '/ko/ai-image-checker/', label: 'AI 사진·그림 판독기' },
   'zh-TW': { href: '/zh-TW/ai-image-checker/', label: 'AI 圖片辨識網站' },
+  es: { href: '/es/detector-de-imagenes-ia/', label: 'Detector de imágenes IA' },
 };
 const VIDEO_ONLY_PLATFORMS = new Set(['sora', 'kling', 'runway']);
 const IMAGE_ARTICLES = new Set([
@@ -11416,17 +11428,24 @@ const IMAGE_ARTICLES = new Set([
 ]);
 // Same idea for the dedicated video detectors, linked from video platform guides.
 const VIDEO_CHECKERS = {
+  en: { href: '/en/ai-video-detector/', label: 'Free AI video detector' },
   es: { href: '/es/detector-de-videos-ia/', label: 'Detector de videos IA gratis' },
 };
 const isImagePage = platform ? !VIDEO_ONLY_PLATFORMS.has(platform.slug) : IMAGE_ARTICLES.has(path);
 const isVideoPlatform = platform ? VIDEO_ONLY_PLATFORMS.has(platform.slug) : false;
 const imageChecker =
   (isImagePage ? IMAGE_CHECKERS[lang] : isVideoPlatform ? VIDEO_CHECKERS[lang] : null) ?? null;
-const articleCtas = priorityArticleProfile
+const deepfakeGuide = DEEPFAKE_GUIDE[lang];
+const deepfakeCta =
+  path === 'blog/how-to-detect-ai-videos' && deepfakeGuide
+    ? [{ href: `/${lang}/blog/${DEEPFAKE_GUIDE_SLUG}/`, label: deepfakeGuide.h1, localized: false }]
+    : [];
+const profileCtas = priorityArticleProfile
   ? imageChecker && !priorityArticleProfile.ctas.some((cta) => cta.href === imageChecker.href)
     ? [{ ...imageChecker, localized: false }, ...priorityArticleProfile.ctas]
     : priorityArticleProfile.ctas
   : [];
+const articleCtas = [...profileCtas, ...deepfakeCta];
 const profileHref = (link) =>
   link.localized === false || isExternalHref(link.href) ? link.href : localHref(link.href);
 const absoluteProfileHref = (link) => {
@@ -11488,7 +11507,12 @@ let jsonLd: Record<string, unknown>[] = jsonLdBase(
 if (path === 'blog') {
   pageTitle = c.blogTitle;
   pageDescription = c.blogDesc;
-  jsonLd = jsonLdBase('CollectionPage', pageTitle, pageDescription);
+  jsonLd = jsonLdBase(
+    'CollectionPage',
+    pageTitle,
+    pageDescription,
+    deepfakeGuide ? DEEPFAKE_GUIDE_UPDATED_AT : modifiedAt,
+  );
 } else if (path.startsWith('blog/')) {
   pageTitle = articleTitle;
   pageDescription = articleDesc;
@@ -11496,7 +11520,12 @@ if (path === 'blog') {
 } else if (path === 'platforms') {
   pageTitle = c.platformsTitle;
   pageDescription = c.platformsDesc;
-  jsonLd = jsonLdBase('CollectionPage', pageTitle, pageDescription);
+  jsonLd = jsonLdBase(
+    'CollectionPage',
+    pageTitle,
+    pageDescription,
+    lang === 'en' ? '2026-12-26' : modifiedAt,
+  );
 } else if (platform) {
   pageTitle = `${platformSeoName} AI Image/Video Detector & Scanner`;
   if (lang === 'zh-CN') pageTitle = `${platformSeoName} 图片/视频检测指南`;
@@ -11569,17 +11598,31 @@ if (priorityArticleProfile) {
   ];
 }
 
-const articles = Object.keys(pageTitles).map((slug) => ({
-  slug: slug.replace('blog/', ''),
-  title: titleFor(slug),
-  desc:
-    articleDescriptions[slug]?.[lang] ?? articleDescriptions[slug]?.en ?? defaultArticleLead[lang],
-  tags: slug.includes('videos')
-    ? ['AI video', 'MP4', 'C2PA']
-    : slug.includes('c2pa')
-      ? ['C2PA', 'metadata']
-      : ['AI media', 'metadata'],
-}));
+const articles = [
+  ...Object.keys(pageTitles).map((slug) => ({
+    slug: slug.replace('blog/', ''),
+    title: titleFor(slug),
+    desc:
+      articleDescriptions[slug]?.[lang] ??
+      articleDescriptions[slug]?.en ??
+      defaultArticleLead[lang],
+    tags: slug.includes('videos')
+      ? ['AI video', 'MP4', 'C2PA']
+      : slug.includes('c2pa')
+        ? ['C2PA', 'metadata']
+        : ['AI media', 'metadata'],
+  })),
+  ...(deepfakeGuide
+    ? [
+        {
+          slug: DEEPFAKE_GUIDE_SLUG,
+          title: deepfakeGuide.h1,
+          desc: deepfakeGuide.description,
+          tags: ['Deepfake', 'AI video'],
+        },
+      ]
+    : []),
+];
 const platformNoindex = platform ? isNoindexPlatform(lang, platform.slug) : false;
 const platformAlternates =
   platform && !platformNoindex ? indexableLangsForPlatform(platform.slug) : undefined;
@@ -11655,7 +11698,9 @@ const platformAlternates =
                 </div>
               </div>
               <p>{c.platformLead(item.name)}</p>
-              <span class="card-link">{c.read} -&gt;</span>
+              <span class="card-link">
+                {c.read} {'->'}
+              </span>
             </a>
           ))}
         </div>
@@ -11750,7 +11795,9 @@ const platformAlternates =
           <p>{priorityArticleProfile.ctaLead}</p>
           <div class="related-links">
             {articleCtas.map((cta) => (
-              <a href={profileHref(cta)}>{cta.label} -&gt;</a>
+              <a href={profileHref(cta)}>
+                {cta.label} {'->'}
+              </a>
             ))}
           </div>
         </div>
@@ -11817,7 +11864,7 @@ const platformAlternates =
             class="primary"
             style="display:inline-block;text-decoration:none;padding:12px 28px;"
           >
-            {c.inspect} -&gt;
+            {c.inspect} {'->'}
           </a>
         </div>
       </article>
@@ -11916,7 +11963,9 @@ const platformAlternates =
             <p>{priorityPlatformProfile.ctaLead}</p>
             <div class="related-links">
               {priorityPlatformProfile.ctas.map((cta) => (
-                <a href={profileHref(cta)}>{cta.label} -&gt;</a>
+                <a href={profileHref(cta)}>
+                  {cta.label} {'->'}
+                </a>
               ))}
             </div>
           </div>
@@ -11959,11 +12008,13 @@ const platformAlternates =
           <div class="related-links">
             {imageChecker && (
               <a href={imageChecker.href} data-no-localize>
-                {imageChecker.label} -&gt;
+                {imageChecker.label} {'->'}
               </a>
             )}
             {relatedPlatforms.map((item) => (
-              <a href={localHref(`/platforms/${item.slug}/`)}>{item.name} -&gt;</a>
+              <a href={localHref(`/platforms/${item.slug}/`)}>
+                {item.name} {'->'}
+              </a>
             ))}
           </div>
         </div>
@@ -11996,7 +12047,7 @@ const platformAlternates =
               class="primary"
               style="display:inline-block;text-decoration:none;padding:12px 28px;"
             >
-              {c.inspect} -&gt;
+              {c.inspect} {'->'}
             </a>
           </div>
         </article>
@@ -12008,11 +12059,13 @@ const platformAlternates =
           <div class="related-links">
             {imageChecker && (
               <a href={imageChecker.href} data-no-localize>
-                {imageChecker.label} -&gt;
+                {imageChecker.label} {'->'}
               </a>
             )}
             {relatedPlatforms.map((item) => (
-              <a href={localHref(`/platforms/${item.slug}/`)}>{item.name} -&gt;</a>
+              <a href={localHref(`/platforms/${item.slug}/`)}>
+                {item.name} {'->'}
+              </a>
             ))}
           </div>
         </div>

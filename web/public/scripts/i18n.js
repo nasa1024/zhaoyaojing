@@ -35,7 +35,7 @@ const translations = {
       '<strong>重要提示：</strong>这不是万能 AI 鉴定器。它只读取当前文件里还保留的 EXIF / XMP / C2PA / PNG 文本块 / MP4/MOV 元数据 / 文件名等线索。视频帧分析会在本地浏览器执行，可能较慢。经过社交平台压缩、截图或重新导出的文件，很多信号会消失。',
     'upload.title': '上传图片/视频',
     'upload.subtitle': '选择图片或视频后点击检测。所有分析都在本机完成，视频帧分析可能较慢。',
-    'upload.zone.title': '点击或拖拽图片/视频到此处',
+    'upload.zone.title': '点击、拖拽或粘贴图片/视频到此处',
     'upload.zone.formats':
       '支持 JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI',
     'upload.button': '开始检测',
@@ -151,7 +151,7 @@ const translations = {
       '<strong>重要提示：</strong>這不是萬能 AI 鑑定器。它只基於 EXIF / XMP / C2PA / PNG 文字區塊 / MP4/MOV 元數據 / 檔案名稱等來源訊號做輔助判斷。影片幀分析會在本地瀏覽器執行，可能較慢。若檔案經社群平台壓縮、截圖、重新匯出或清除元數據，很多訊號會直接消失。',
     'upload.title': '上傳圖片/影片',
     'upload.subtitle': '選擇圖片或影片後點擊偵測。所有分析都在本機完成，影片幀分析可能較慢。',
-    'upload.zone.title': '點擊或拖曳圖片/影片到此處',
+    'upload.zone.title': '點擊、拖曳或貼上圖片/影片到此處',
     'upload.zone.formats':
       '支援 JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI',
     'upload.button': '開始偵測',
@@ -280,7 +280,7 @@ const translations = {
     'upload.title': 'Upload Image/Video',
     'upload.subtitle':
       'Select an image or video and click Analyze. All processing happens locally; video-frame analysis may be slower.',
-    'upload.zone.title': 'Click or drag an image/video here',
+    'upload.zone.title': 'Click, drag, or paste an image/video here',
     'upload.zone.formats':
       'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI supported',
     'upload.button': 'Analyze',
@@ -401,7 +401,7 @@ const translations = {
     'upload.title': '画像/動画をアップロード',
     'upload.subtitle':
       '画像または動画を選択して「検出」をクリックしてください。すべての処理はローカルで行われます。',
-    'upload.zone.title': '画像/動画をクリックまたはドラッグ',
+    'upload.zone.title': '画像/動画をクリック、ドラッグ、または貼り付け',
     'upload.zone.formats':
       'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI 対応',
     'upload.button': '検出開始',
@@ -527,7 +527,7 @@ const translations = {
     'upload.title': '이미지/동영상 업로드',
     'upload.subtitle':
       '이미지 또는 동영상을 선택하고 분석을 클릭하세요. 모든 처리는 로컬에서 이루어집니다.',
-    'upload.zone.title': '클릭하거나 이미지/동영상을 드래그하세요',
+    'upload.zone.title': '이미지/동영상을 클릭, 드래그 또는 붙여넣기',
     'upload.zone.formats':
       'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI 지원',
     'upload.button': '분석 시작',
@@ -652,7 +652,7 @@ const translations = {
     'upload.title': 'Bild/Video hochladen',
     'upload.subtitle':
       'Wählen Sie ein Bild oder Video und klicken Sie auf „Analysieren". Die Verarbeitung erfolgt lokal.',
-    'upload.zone.title': 'Klicken oder Bild/Video hierher ziehen',
+    'upload.zone.title': 'Bild/Video anklicken, hierher ziehen oder einfügen',
     'upload.zone.formats':
       'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI unterstützt',
     'upload.button': 'Analysieren',
@@ -779,7 +779,7 @@ const translations = {
     'upload.title': 'Télécharger une image/vidéo',
     'upload.subtitle':
       "Sélectionnez une image ou une vidéo et cliquez sur Analyser. Tout le traitement s'effectue localement.",
-    'upload.zone.title': 'Cliquez ou déposez une image/vidéo ici',
+    'upload.zone.title': 'Cliquez, glissez ou collez une image/vidéo ici',
     'upload.zone.formats':
       'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI supportés',
     'upload.button': 'Analyser',
@@ -907,7 +907,7 @@ const translations = {
     'upload.title': 'Subir imagen/video',
     'upload.subtitle':
       'Selecciona una imagen o video y haz clic en Analizar. Todo el procesamiento ocurre localmente.',
-    'upload.zone.title': 'Haz clic o arrastra una imagen/video aquí',
+    'upload.zone.title': 'Haz clic, arrastra o pega una imagen/video aquí',
     'upload.zone.formats':
       'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI compatibles',
     'upload.button': 'Analizar',
@@ -1034,7 +1034,7 @@ const translations = {
     'upload.title': 'Enviar imagem/vídeo',
     'upload.subtitle':
       'Selecione uma imagem ou vídeo e clique em Analisar. Todo o processamento ocorre localmente.',
-    'upload.zone.title': 'Clique ou arraste uma imagem/vídeo aqui',
+    'upload.zone.title': 'Clique, arraste ou cole uma imagem/vídeo aqui',
     'upload.zone.formats':
       'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI suportados',
     'upload.button': 'Analisar',
@@ -1509,6 +1509,349 @@ const LOADER_RETRY_LABELS = {
   },
 };
 for (const [lang, labels] of Object.entries(LOADER_RETRY_LABELS)) {
+  if (translations[lang]) Object.assign(translations[lang], labels);
+}
+
+// ─── Paste, additive queue chips, and cancel controls (merged above) ──
+const DETECTOR_QUEUE_CANCEL_LABELS = {
+  'zh-CN': {
+    'upload.zone.paste_hint': '支持 Ctrl+V / ⌘V 粘贴 · 单个文件拖入或粘贴即自动检测',
+    'queue.remove_aria': '移除',
+    'queue.clear_all': '清空全部',
+    'btn.cancel': '取消',
+    'status.cancelled': '检测已取消。',
+  },
+  'zh-TW': {
+    'upload.zone.paste_hint': '支援 Ctrl+V / ⌘V 貼上 · 單一檔案拖入或貼上即自動偵測',
+    'queue.remove_aria': '移除',
+    'queue.clear_all': '清除全部',
+    'btn.cancel': '取消',
+    'status.cancelled': '偵測已取消。',
+  },
+  en: {
+    'upload.zone.paste_hint': 'Supports Ctrl+V / ⌘V paste · Single drop or paste auto-analyzes',
+    'queue.remove_aria': 'Remove',
+    'queue.clear_all': 'Clear all',
+    'btn.cancel': 'Cancel',
+    'status.cancelled': 'Analysis cancelled.',
+  },
+  ja: {
+    'upload.zone.paste_hint': 'Ctrl+V / ⌘V で貼り付け対応 · 1件のドロップ/貼り付けで自動検出',
+    'queue.remove_aria': '削除',
+    'queue.clear_all': 'すべてクリア',
+    'btn.cancel': 'キャンセル',
+    'status.cancelled': '検出をキャンセルしました。',
+  },
+  ko: {
+    'upload.zone.paste_hint': 'Ctrl+V / ⌘V 붙여넣기 지원 · 단일 파일 드롭/붙여넣기 시 자동 분석',
+    'queue.remove_aria': '제거',
+    'queue.clear_all': '모두 지우기',
+    'btn.cancel': '취소',
+    'status.cancelled': '분석이 취소되었습니다.',
+  },
+  de: {
+    'upload.zone.paste_hint':
+      'Strg+V / ⌘V unterstützt · Einzelne Datei startet Analyse automatisch',
+    'queue.remove_aria': 'Entfernen',
+    'queue.clear_all': 'Alle entfernen',
+    'btn.cancel': 'Abbrechen',
+    'status.cancelled': 'Analyse abgebrochen.',
+  },
+  fr: {
+    'upload.zone.paste_hint': 'Ctrl+V / ⌘V pris en charge · Analyse auto pour un fichier unique',
+    'queue.remove_aria': 'Retirer',
+    'queue.clear_all': 'Tout effacer',
+    'btn.cancel': 'Annuler',
+    'status.cancelled': 'Analyse annulée.',
+  },
+  es: {
+    'upload.zone.paste_hint': 'Admite Ctrl+V / ⌘V · Un solo archivo se analiza automáticamente',
+    'queue.remove_aria': 'Quitar',
+    'queue.clear_all': 'Limpiar todo',
+    'btn.cancel': 'Cancelar',
+    'status.cancelled': 'Análisis cancelado.',
+  },
+  'pt-BR': {
+    'upload.zone.paste_hint': 'Suporta Ctrl+V / ⌘V · Arquivo único inicia análise automaticamente',
+    'queue.remove_aria': 'Remover',
+    'queue.clear_all': 'Limpar tudo',
+    'btn.cancel': 'Cancelar',
+    'status.cancelled': 'Análise cancelada.',
+  },
+};
+for (const [lang, labels] of Object.entries(DETECTOR_QUEUE_CANCEL_LABELS)) {
+  if (translations[lang]) Object.assign(translations[lang], labels);
+}
+
+// ─── Batch export, filter pills, and inline copy feedback labels ──
+const BATCH_EXPORT_COPY_LABELS = {
+  'zh-CN': {
+    'share.copy_failed': '复制失败',
+    'batch.export_csv': '导出 CSV',
+    'batch.export_json': '导出 JSON',
+    'batch.visible_count': '显示 {visible} / {total} 个文件',
+    'batch.filter.label': '按结果筛选',
+    'batch.filter.all': '全部',
+    'batch.filter.ai': '检测到 AI',
+    'batch.filter.none': '无信号',
+    'batch.filter.high': '高置信度',
+    'batch.filter.medium': '中置信度',
+    'batch.filter.low': '低置信度',
+    'batch.filter.empty': '当前筛选条件下没有匹配的文件。',
+    'receipt.copied': '已复制 ✓',
+    'receipt.copy_failed': '复制失败',
+  },
+  'zh-TW': {
+    'share.copy_failed': '複製失敗',
+    'batch.export_csv': '匯出 CSV',
+    'batch.export_json': '匯出 JSON',
+    'batch.visible_count': '顯示 {visible} / {total} 個檔案',
+    'batch.filter.label': '依結果篩選',
+    'batch.filter.all': '全部',
+    'batch.filter.ai': '偵測到 AI',
+    'batch.filter.none': '無訊號',
+    'batch.filter.high': '高可信度',
+    'batch.filter.medium': '中可信度',
+    'batch.filter.low': '低可信度',
+    'batch.filter.empty': '目前篩選條件下沒有符合的檔案。',
+    'receipt.copied': '已複製 ✓',
+    'receipt.copy_failed': '複製失敗',
+  },
+  en: {
+    'share.copy_failed': 'Copy failed',
+    'batch.export_csv': 'Export CSV',
+    'batch.export_json': 'Export JSON',
+    'batch.visible_count': 'Showing {visible} of {total} files',
+    'batch.filter.label': 'Filter results',
+    'batch.filter.all': 'All',
+    'batch.filter.ai': 'AI detected',
+    'batch.filter.none': 'No signals',
+    'batch.filter.high': 'High',
+    'batch.filter.medium': 'Medium',
+    'batch.filter.low': 'Low',
+    'batch.filter.empty': 'No files match this filter.',
+    'receipt.copied': 'Copied ✓',
+    'receipt.copy_failed': 'Copy failed',
+  },
+  ja: {
+    'share.copy_failed': 'コピー失敗',
+    'batch.export_csv': 'CSV をエクスポート',
+    'batch.export_json': 'JSON をエクスポート',
+    'batch.visible_count': '{total} 件中 {visible} 件を表示',
+    'batch.filter.label': '結果を絞り込む',
+    'batch.filter.all': 'すべて',
+    'batch.filter.ai': 'AI 検出',
+    'batch.filter.none': 'シグナルなし',
+    'batch.filter.high': '高',
+    'batch.filter.medium': '中',
+    'batch.filter.low': '低',
+    'batch.filter.empty': 'このフィルターに一致するファイルはありません。',
+    'receipt.copied': 'コピー済み ✓',
+    'receipt.copy_failed': 'コピー失敗',
+  },
+  ko: {
+    'share.copy_failed': '복사 실패',
+    'batch.export_csv': 'CSV 내보내기',
+    'batch.export_json': 'JSON 내보내기',
+    'batch.visible_count': '전체 {total}개 중 {visible}개 표시',
+    'batch.filter.label': '결과 필터',
+    'batch.filter.all': '전체',
+    'batch.filter.ai': 'AI 감지됨',
+    'batch.filter.none': '신호 없음',
+    'batch.filter.high': '높음',
+    'batch.filter.medium': '중간',
+    'batch.filter.low': '낮음',
+    'batch.filter.empty': '선택한 필터와 일치하는 파일이 없습니다.',
+    'receipt.copied': '복사됨 ✓',
+    'receipt.copy_failed': '복사 실패',
+  },
+  de: {
+    'share.copy_failed': 'Kopieren fehlgeschlagen',
+    'batch.export_csv': 'CSV exportieren',
+    'batch.export_json': 'JSON exportieren',
+    'batch.visible_count': '{visible} von {total} Dateien angezeigt',
+    'batch.filter.label': 'Ergebnisse filtern',
+    'batch.filter.all': 'Alle',
+    'batch.filter.ai': 'KI erkannt',
+    'batch.filter.none': 'Keine Signale',
+    'batch.filter.high': 'Hoch',
+    'batch.filter.medium': 'Mittel',
+    'batch.filter.low': 'Niedrig',
+    'batch.filter.empty': 'Keine Dateien entsprechen diesem Filter.',
+    'receipt.copied': 'Kopiert ✓',
+    'receipt.copy_failed': 'Kopieren fehlgeschlagen',
+  },
+  fr: {
+    'share.copy_failed': 'Échec de la copie',
+    'batch.export_csv': 'Exporter en CSV',
+    'batch.export_json': 'Exporter en JSON',
+    'batch.visible_count': '{visible} sur {total} fichiers affichés',
+    'batch.filter.label': 'Filtrer les résultats',
+    'batch.filter.all': 'Tous',
+    'batch.filter.ai': 'IA détectée',
+    'batch.filter.none': 'Aucun signal',
+    'batch.filter.high': 'Élevée',
+    'batch.filter.medium': 'Moyenne',
+    'batch.filter.low': 'Faible',
+    'batch.filter.empty': 'Aucun fichier ne correspond à ce filtre.',
+    'receipt.copied': 'Copié ✓',
+    'receipt.copy_failed': 'Échec de la copie',
+  },
+  es: {
+    'share.copy_failed': 'Error al copiar',
+    'batch.export_csv': 'Exportar CSV',
+    'batch.export_json': 'Exportar JSON',
+    'batch.visible_count': 'Mostrando {visible} de {total} archivos',
+    'batch.filter.label': 'Filtrar resultados',
+    'batch.filter.all': 'Todos',
+    'batch.filter.ai': 'IA detectada',
+    'batch.filter.none': 'Sin señales',
+    'batch.filter.high': 'Alta',
+    'batch.filter.medium': 'Media',
+    'batch.filter.low': 'Baja',
+    'batch.filter.empty': 'Ningún archivo coincide con este filtro.',
+    'receipt.copied': 'Copiado ✓',
+    'receipt.copy_failed': 'Error al copiar',
+  },
+  'pt-BR': {
+    'share.copy_failed': 'Falha ao copiar',
+    'batch.export_csv': 'Exportar CSV',
+    'batch.export_json': 'Exportar JSON',
+    'batch.visible_count': 'Mostrando {visible} de {total} arquivos',
+    'batch.filter.label': 'Filtrar resultados',
+    'batch.filter.all': 'Todos',
+    'batch.filter.ai': 'IA detectada',
+    'batch.filter.none': 'Sem sinais',
+    'batch.filter.high': 'Alta',
+    'batch.filter.medium': 'Média',
+    'batch.filter.low': 'Baixa',
+    'batch.filter.empty': 'Nenhum arquivo corresponde a este filtro.',
+    'receipt.copied': 'Copiado ✓',
+    'receipt.copy_failed': 'Falha ao copiar',
+  },
+};
+for (const [lang, labels] of Object.entries(BATCH_EXPORT_COPY_LABELS)) {
+  if (translations[lang]) Object.assign(translations[lang], labels);
+}
+
+const HISTORY_AND_CONFIDENCE_LABELS = {
+  'zh-CN': {
+    'confidence.high': '高',
+    'confidence.medium': '中',
+    'confidence.low': '低',
+    'confidence.none': '无',
+    'history.save': '保存本地历史',
+    'history.clear': '清空全部',
+    'history.paused': '已暂停保存本地历史。新的检测结果不会写入此浏览器。',
+    'history.delete': '删除',
+    'history.delete_item': '删除 {name}',
+    'history.just_now': '刚刚',
+  },
+  'zh-TW': {
+    'confidence.high': '高',
+    'confidence.medium': '中',
+    'confidence.low': '低',
+    'confidence.none': '無',
+    'history.save': '保存本機歷史',
+    'history.clear': '清空全部',
+    'history.paused': '已暫停保存本機歷史。新的偵測結果不會寫入此瀏覽器。',
+    'history.delete': '刪除',
+    'history.delete_item': '刪除 {name}',
+    'history.just_now': '剛剛',
+  },
+  en: {
+    'confidence.high': 'HIGH',
+    'confidence.medium': 'MEDIUM',
+    'confidence.low': 'LOW',
+    'confidence.none': 'NONE',
+    'history.save': 'Save local history',
+    'history.clear': 'Clear all',
+    'history.paused':
+      'Local history recording is paused. New detections will not be saved in this browser.',
+    'history.delete': 'Delete',
+    'history.delete_item': 'Delete {name}',
+    'history.just_now': 'Just now',
+  },
+  ja: {
+    'confidence.high': '高',
+    'confidence.medium': '中',
+    'confidence.low': '低',
+    'confidence.none': 'なし',
+    'history.save': 'ローカル履歴を保存',
+    'history.clear': 'すべて消去',
+    'history.paused':
+      'ローカル履歴の保存を一時停止しています。新しい検出結果はこのブラウザに保存されません。',
+    'history.delete': '削除',
+    'history.delete_item': '{name}を削除',
+    'history.just_now': 'たった今',
+  },
+  ko: {
+    'confidence.high': '높음',
+    'confidence.medium': '중간',
+    'confidence.low': '낮음',
+    'confidence.none': '없음',
+    'history.save': '로컬 기록 저장',
+    'history.clear': '모두 지우기',
+    'history.paused':
+      '로컬 기록 저장이 일시 중지되었습니다. 새 감지 결과는 이 브라우저에 저장되지 않습니다.',
+    'history.delete': '삭제',
+    'history.delete_item': '{name} 삭제',
+    'history.just_now': '방금',
+  },
+  de: {
+    'confidence.high': 'HOCH',
+    'confidence.medium': 'MITTEL',
+    'confidence.low': 'NIEDRIG',
+    'confidence.none': 'KEINE',
+    'history.save': 'Lokalen Verlauf speichern',
+    'history.clear': 'Alle löschen',
+    'history.paused':
+      'Die lokale Verlaufsspeicherung ist pausiert. Neue Prüfungen werden nicht in diesem Browser gespeichert.',
+    'history.delete': 'Löschen',
+    'history.delete_item': '{name} löschen',
+    'history.just_now': 'Gerade eben',
+  },
+  fr: {
+    'confidence.high': 'ÉLEVÉE',
+    'confidence.medium': 'MOYENNE',
+    'confidence.low': 'FAIBLE',
+    'confidence.none': 'AUCUNE',
+    'history.save': 'Enregistrer l’historique local',
+    'history.clear': 'Tout effacer',
+    'history.paused':
+      'L’enregistrement de l’historique local est en pause. Les nouvelles détections ne seront pas enregistrées dans ce navigateur.',
+    'history.delete': 'Supprimer',
+    'history.delete_item': 'Supprimer {name}',
+    'history.just_now': 'À l’instant',
+  },
+  es: {
+    'confidence.high': 'ALTA',
+    'confidence.medium': 'MEDIA',
+    'confidence.low': 'BAJA',
+    'confidence.none': 'NINGUNA',
+    'history.save': 'Guardar historial local',
+    'history.clear': 'Borrar todo',
+    'history.paused':
+      'El guardado del historial local está en pausa. Las nuevas detecciones no se guardarán en este navegador.',
+    'history.delete': 'Eliminar',
+    'history.delete_item': 'Eliminar {name}',
+    'history.just_now': 'Ahora mismo',
+  },
+  'pt-BR': {
+    'confidence.high': 'ALTA',
+    'confidence.medium': 'MÉDIA',
+    'confidence.low': 'BAIXA',
+    'confidence.none': 'NENHUMA',
+    'history.save': 'Salvar histórico local',
+    'history.clear': 'Limpar tudo',
+    'history.paused':
+      'O salvamento do histórico local está pausado. Novas detecções não serão salvas neste navegador.',
+    'history.delete': 'Excluir',
+    'history.delete_item': 'Excluir {name}',
+    'history.just_now': 'Agora mesmo',
+  },
+};
+for (const [lang, labels] of Object.entries(HISTORY_AND_CONFIDENCE_LABELS)) {
   if (translations[lang]) Object.assign(translations[lang], labels);
 }
 
