@@ -138,6 +138,7 @@ pub(crate) fn best_cross_channel_agreement(
 }
 
 /// Estimate high-frequency channel noise via the median absolute Laplacian using linear-time selection.
+#[allow(dead_code)]
 pub(crate) fn estimate_noise_level(channel: &[f64], width: usize, height: usize) -> f64 {
     if width < 3 || height < 3 {
         return 0.0;
@@ -245,24 +246,6 @@ pub(crate) fn analyze_invisible_rgba(
         return None;
     }
 
-    let channels = extract_rgb_channels(rgba, w, h);
-
-    let channel_pixels: Vec<Vec<f64>> = channels
-        .iter()
-        .map(|channel| {
-            channel
-                .iter()
-                .take(ch * w)
-                .enumerate()
-                .filter_map(|(i, &v)| if i % w < cw { Some(v) } else { None })
-                .collect()
-        })
-        .collect();
-
-    let channel_subbands: Vec<DwtSubbands> = channel_pixels
-        .iter()
-        .map(|px| haar_dwt_2d(px, cw, ch))
-        .collect();
     let sub_w = cw / 2;
     let sub_h = ch / 2;
 
@@ -270,12 +253,8 @@ pub(crate) fn analyze_invisible_rgba(
     let mut details = Vec::new();
     let mut has_exceptionally_strong = false;
 
-    // Analysis 1: Channel noise asymmetry
-    let channel_noises = [
-        estimate_noise_level(&channels[0], w, h),
-        estimate_noise_level(&channels[1], w, h),
-        estimate_noise_level(&channels[2], w, h),
-    ];
+    // Analysis 1: Channel noise asymmetry (full w * h frame via exact stack histograms)
+    let channel_noises = estimate_noise_levels_rgba(rgba, w, h);
     let mean_noise = channel_noises.iter().sum::<f64>() / 3.0;
     let mut debug_channel_noises = None;
     if mean_noise > 0.01 {
@@ -292,13 +271,24 @@ pub(crate) fn analyze_invisible_rgba(
         }
     }
 
+    // Fused row-major RGB extraction, even cropping, Haar DWT, and energy accumulation,
+    // reusing a single LL buffer across all 3 channels.
+    let mut ll_buf = vec![0.0f64; sub_w * sub_h];
+    let mut channel_coeffs: Vec<Vec<f64>> = Vec::with_capacity(3);
+    let mut channel_energies = [(0.0f64, 0.0f64); 3];
+
+    channel_energies[0] = haar_dwt_channel_rgba::<0>(rgba, w, sub_w, sub_h, &mut ll_buf);
+    channel_coeffs.push(extract_dct_coeffs(&ll_buf, sub_w, sub_h, EMBED_INDICES));
+
+    channel_energies[1] = haar_dwt_channel_rgba::<1>(rgba, w, sub_w, sub_h, &mut ll_buf);
+    channel_coeffs.push(extract_dct_coeffs(&ll_buf, sub_w, sub_h, EMBED_INDICES));
+
+    channel_energies[2] = haar_dwt_channel_rgba::<2>(rgba, w, sub_w, sub_h, &mut ll_buf);
+    channel_coeffs.push(extract_dct_coeffs(&ll_buf, sub_w, sub_h, EMBED_INDICES));
+
     // Analysis 2: Cross-channel bit agreement
     let all_quant_steps: Vec<f64> = std::iter::once(QUANT_STEP)
         .chain(ALT_QUANT_STEPS.iter().copied())
-        .collect();
-    let channel_coeffs: Vec<Vec<f64>> = channel_subbands
-        .iter()
-        .map(|sb| extract_dct_coeffs(&sb.ll, sub_w, sub_h, EMBED_INDICES))
         .collect();
     let (best_agreement, best_q) = best_cross_channel_agreement(&channel_coeffs, &all_quant_steps);
     details.push((
@@ -316,11 +306,7 @@ pub(crate) fn analyze_invisible_rgba(
     // Analysis 3: DWT residual energy ratio
     let mut energy_ratios = Vec::new();
     let mut debug_energy_ratios = Vec::new();
-    for (ch_idx, sb) in channel_subbands.iter().enumerate() {
-        let ll_energy: f64 = sb.ll.iter().map(|v| v * v).sum::<f64>();
-        let detail_energy: f64 = sb.lh.iter().map(|v| v * v).sum::<f64>()
-            + sb.hl.iter().map(|v| v * v).sum::<f64>()
-            + sb.hh.iter().map(|v| v * v).sum::<f64>();
+    for (ch_idx, &(ll_energy, detail_energy)) in channel_energies.iter().enumerate() {
         if ll_energy > 0.0 {
             let ratio = detail_energy / ll_energy;
             energy_ratios.push(ratio);
@@ -377,6 +363,117 @@ pub(crate) fn analyze_invisible_rgba(
     })
 }
 
+/// Estimate high-frequency RGB noise directly from RGBA bytes using exact integer
+/// absolute Laplacians (`0..=1020`) tallied into stack-allocated histograms.
+fn estimate_noise_levels_rgba(rgba: &[u8], width: usize, height: usize) -> [f64; 3] {
+    if width < 3 || height < 3 {
+        return [0.0; 3];
+    }
+    let Some(required) = width.checked_mul(height).and_then(|n| n.checked_mul(4)) else {
+        return [0.0; 3];
+    };
+    if rgba.len() < required {
+        return [0.0; 3];
+    }
+
+    let mut hists = [[0u32; 1021]; 3];
+    let row_stride = width * 4;
+
+    for y in 1..height - 1 {
+        let prev_row = &rgba[(y - 1) * row_stride..y * row_stride];
+        let curr_row = &rgba[y * row_stride..(y + 1) * row_stride];
+        let next_row = &rgba[(y + 1) * row_stride..(y + 2) * row_stride];
+
+        for x in 1..width - 1 {
+            let base = x * 4;
+            let prev_px = &prev_row[base..base + 3];
+            let next_px = &next_row[base..base + 3];
+            let curr_win = &curr_row[base - 4..base + 8];
+
+            for c in 0..3 {
+                let center = curr_win[4 + c] as i32;
+                let top = prev_px[c] as i32;
+                let bottom = next_px[c] as i32;
+                let left = curr_win[c] as i32;
+                let right = curr_win[8 + c] as i32;
+                let lap = (4 * center - top - bottom - left - right).unsigned_abs() as usize;
+                hists[c][lap] += 1;
+            }
+        }
+    }
+
+    let mid = ((width - 2) * (height - 2)) / 2;
+    let mut noises = [0.0f64; 3];
+    for c in 0..3 {
+        let mut acc = 0usize;
+        for (val, &count) in hists[c].iter().enumerate() {
+            acc += count as usize;
+            if acc > mid {
+                noises[c] = val as f64 / 0.6745;
+                break;
+            }
+        }
+    }
+    noises
+}
+
+/// Single-pass row-major 2D Haar DWT for one RGB channel directly from RGBA bytes.
+/// Implicitly crops odd dimensions to `(2 * half_w, 2 * half_h)`, writes the LL
+/// subband into `ll_out`, and returns `(ll_energy, detail_energy)` without
+/// allocating intermediate or detail subband buffers.
+fn haar_dwt_channel_rgba<const CH: usize>(
+    rgba: &[u8],
+    width: usize,
+    half_w: usize,
+    half_h: usize,
+    ll_out: &mut [f64],
+) -> (f64, f64) {
+    debug_assert!(CH < 3);
+    debug_assert!(ll_out.len() >= half_w * half_h);
+
+    let row_stride = width * 4;
+    let pair_bytes = half_w * 8;
+    let inv_sqrt2 = 1.0 / std::f64::consts::SQRT_2;
+    let mut ll_energy_x4 = 0u64;
+    let mut detail_energy_x4 = 0u64;
+
+    for y in 0..half_h {
+        let row0_start = (2 * y) * row_stride;
+        let row1_start = (2 * y + 1) * row_stride;
+        let row0 = &rgba[row0_start..row0_start + pair_bytes];
+        let row1 = &rgba[row1_start..row1_start + pair_bytes];
+        let ll_row = &mut ll_out[y * half_w..(y + 1) * half_w];
+
+        for ((p0, p1), ll_slot) in row0
+            .chunks_exact(8)
+            .zip(row1.chunks_exact(8))
+            .zip(ll_row.iter_mut())
+        {
+            let a0 = p0[CH] as i32;
+            let b0 = p0[CH + 4] as i32;
+            let a1 = p1[CH] as i32;
+            let b1 = p1[CH + 4] as i32;
+
+            let row_low0 = a0 + b0;
+            let row_low1 = a1 + b1;
+            let row_high0 = a0 - b0;
+            let row_high1 = a1 - b1;
+
+            let ll2 = row_low0 + row_low1;
+            let lh2 = row_low0 - row_low1;
+            let hl2 = row_high0 + row_high1;
+            let hh2 = row_high0 - row_high1;
+
+            *ll_slot = (row_low0 as f64 * inv_sqrt2 + row_low1 as f64 * inv_sqrt2) * inv_sqrt2;
+            ll_energy_x4 += (ll2 * ll2) as u64;
+            detail_energy_x4 += (lh2 * lh2 + hl2 * hl2 + hh2 * hh2) as u64;
+        }
+    }
+
+    (ll_energy_x4 as f64 * 0.25, detail_energy_x4 as f64 * 0.25)
+}
+
+#[cfg(test)]
 fn extract_rgb_channels(rgba: &[u8], w: usize, h: usize) -> [Vec<f64>; 3] {
     let mut r = Vec::with_capacity(w * h);
     let mut g = Vec::with_capacity(w * h);
@@ -389,6 +486,7 @@ fn extract_rgb_channels(rgba: &[u8], w: usize, h: usize) -> [Vec<f64>; 3] {
     [r, g, b]
 }
 
+#[cfg(test)]
 struct DwtSubbands {
     ll: Vec<f64>,
     lh: Vec<f64>,
@@ -396,6 +494,7 @@ struct DwtSubbands {
     hh: Vec<f64>,
 }
 
+#[cfg(test)]
 fn haar_dwt_2d(data: &[f64], width: usize, height: usize) -> DwtSubbands {
     let half_w = width / 2;
     let half_h = height / 2;
@@ -1374,5 +1473,379 @@ mod tests {
         assert_eq!(hits[0].corner, Corner::BottomRight);
         assert_eq!(hits[0].confidence, WatermarkConfidence::Medium);
         assert!(hits[0].is_known_ai_badge);
+    }
+
+    fn rgba_pattern(width: usize, height: usize) -> Vec<u8> {
+        let mut out = Vec::with_capacity(width * height * 4);
+        for y in 0..height {
+            for x in 0..width {
+                let r = ((x.wrapping_mul(37) ^ y.wrapping_mul(17)) + (x / 4)) as u8;
+                let g = ((x.wrapping_mul(13) + y.wrapping_mul(29)) ^ (y / 3)) as u8;
+                let b = ((x.wrapping_mul(7) ^ y.wrapping_mul(43)) + ((x + y) / 8)) as u8;
+                out.extend_from_slice(&[r, g, b, 255]);
+            }
+        }
+        out
+    }
+
+    fn rgba_synthetic_watermark(width: usize, height: usize) -> Vec<u8> {
+        let mut out = Vec::with_capacity(width * height * 4);
+        for y in 0..height {
+            for x in 0..width {
+                let block_val = if ((x / 8) + (y / 8)) % 2 == 0 {
+                    180u8
+                } else {
+                    80u8
+                };
+                // Asymmetric high-frequency perturbation across channels
+                let r = block_val.saturating_add(if (x + y) % 2 == 0 { 18 } else { 0 });
+                let g = block_val.saturating_add(if (x ^ y) % 3 == 0 { 4 } else { 0 });
+                let b = block_val;
+                out.extend_from_slice(&[r, g, b, 255]);
+            }
+        }
+        out
+    }
+
+    fn reference_analyze_invisible_rgba(
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+    ) -> Option<InvisibleWatermarkReport> {
+        let w = width as usize;
+        let h = height as usize;
+        let required_bytes = w.checked_mul(h)?.checked_mul(4)?;
+        if rgba.len() < required_bytes || w < INVISIBLE_MIN_DIM || h < INVISIBLE_MIN_DIM {
+            return None;
+        }
+        let cw = w - (w % 2);
+        let ch = h - (h % 2);
+        if cw < DWT_BLOCK * 4 || ch < DWT_BLOCK * 4 {
+            return None;
+        }
+
+        let channels = extract_rgb_channels(rgba, w, h);
+        let channel_pixels: Vec<Vec<f64>> = channels
+            .iter()
+            .map(|channel| {
+                channel
+                    .iter()
+                    .take(ch * w)
+                    .enumerate()
+                    .filter_map(|(i, &v)| if i % w < cw { Some(v) } else { None })
+                    .collect()
+            })
+            .collect();
+        let channel_subbands: Vec<DwtSubbands> = channel_pixels
+            .iter()
+            .map(|px| haar_dwt_2d(px, cw, ch))
+            .collect();
+        let sub_w = cw / 2;
+        let sub_h = ch / 2;
+
+        let mut indicators: Vec<&'static str> = Vec::new();
+        let mut details = Vec::new();
+        let mut has_exceptionally_strong = false;
+
+        let channel_noises = [
+            estimate_noise_level(&channels[0], w, h),
+            estimate_noise_level(&channels[1], w, h),
+            estimate_noise_level(&channels[2], w, h),
+        ];
+        let mean_noise = channel_noises.iter().sum::<f64>() / 3.0;
+        let mut debug_channel_noises = None;
+        if mean_noise > 0.01 {
+            let max_noise = channel_noises.iter().cloned().fold(f64::MIN, f64::max);
+            let min_noise = channel_noises.iter().cloned().fold(f64::MAX, f64::min);
+            let asymmetry = (max_noise - min_noise) / mean_noise;
+            debug_channel_noises = Some((channel_noises, asymmetry));
+            details.push(("noise_asymmetry".to_string(), format!("{:.3}", asymmetry)));
+            if asymmetry > NOISE_ASYMMETRY_THRESHOLD {
+                indicators.push("channel noise asymmetry");
+                if asymmetry > STRONG_NOISE_ASYMMETRY {
+                    has_exceptionally_strong = true;
+                }
+            }
+        }
+
+        let all_quant_steps: Vec<f64> = std::iter::once(QUANT_STEP)
+            .chain(ALT_QUANT_STEPS.iter().copied())
+            .collect();
+        let channel_coeffs: Vec<Vec<f64>> = channel_subbands
+            .iter()
+            .map(|sb| extract_dct_coeffs(&sb.ll, sub_w, sub_h, EMBED_INDICES))
+            .collect();
+        let (best_agreement, best_q) =
+            best_cross_channel_agreement(&channel_coeffs, &all_quant_steps);
+        details.push((
+            "cross_channel_agreement".to_string(),
+            format!("{:.3}", best_agreement),
+        ));
+        if best_agreement > BIT_AGREEMENT_THRESHOLD {
+            indicators.push("cross-channel bit consistency");
+            details.push(("best_quant_step".to_string(), format!("{:.0}", best_q)));
+            if best_agreement > STRONG_BIT_AGREEMENT {
+                has_exceptionally_strong = true;
+            }
+        }
+
+        let mut energy_ratios = Vec::new();
+        let mut debug_energy_ratios = Vec::new();
+        for (ch_idx, sb) in channel_subbands.iter().enumerate() {
+            let ll_energy: f64 = sb.ll.iter().map(|v| v * v).sum::<f64>();
+            let detail_energy: f64 = sb.lh.iter().map(|v| v * v).sum::<f64>()
+                + sb.hl.iter().map(|v| v * v).sum::<f64>()
+                + sb.hh.iter().map(|v| v * v).sum::<f64>();
+            if ll_energy > 0.0 {
+                let ratio = detail_energy / ll_energy;
+                energy_ratios.push(ratio);
+                debug_energy_ratios.push((["R", "G", "B"][ch_idx], ratio));
+            }
+        }
+        let mut debug_ratio_spread = None;
+        if energy_ratios.len() >= 2 {
+            let max_ratio = energy_ratios.iter().cloned().fold(f64::MIN, f64::max);
+            let min_ratio = energy_ratios.iter().cloned().fold(f64::MAX, f64::min);
+            let mean_ratio = energy_ratios.iter().sum::<f64>() / energy_ratios.len() as f64;
+            if mean_ratio > 0.0 {
+                let ratio_spread = (max_ratio - min_ratio) / mean_ratio;
+                debug_ratio_spread = Some(ratio_spread);
+                details.push((
+                    "energy_ratio_spread".to_string(),
+                    format!("{:.4}", ratio_spread),
+                ));
+                if ratio_spread > ENERGY_RATIO_SPREAD_THRESHOLD {
+                    indicators.push("asymmetric DWT energy distribution");
+                    if ratio_spread > STRONG_ENERGY_SPREAD {
+                        has_exceptionally_strong = true;
+                    }
+                }
+            }
+        }
+
+        let hit = if indicators.len() >= INVISIBLE_MIN_INDICATORS {
+            let strong =
+                indicators.len() >= 3 || (indicators.len() >= 2 && has_exceptionally_strong);
+            let confidence = if strong {
+                WatermarkConfidence::Medium
+            } else {
+                WatermarkConfidence::Low
+            };
+            Some(InvisibleWatermarkHit {
+                confidence,
+                strong,
+                indicators,
+                details,
+            })
+        } else {
+            None
+        };
+
+        Some(InvisibleWatermarkReport {
+            hit,
+            debug: InvisibleWatermarkDebug {
+                channel_noises: debug_channel_noises,
+                best_agreement,
+                best_q,
+                energy_ratios: debug_energy_ratios,
+                ratio_spread: debug_ratio_spread,
+            },
+        })
+    }
+
+    #[test]
+    fn test_fused_haar_dwt_matches_reference() {
+        let cases: Vec<(&str, usize, usize, Vec<u8>)> = vec![
+            ("even_128x128", 128, 128, rgba_pattern(128, 128)),
+            ("odd_127x129", 127, 129, rgba_pattern(127, 129)),
+            ("constant_128x128", 128, 128, rgba_uniform(128, 128, 128)),
+            ("constant_zero", 64, 64, rgba_uniform(64, 64, 0)),
+            (
+                "synthetic_watermark_128x128",
+                128,
+                128,
+                rgba_synthetic_watermark(128, 128),
+            ),
+            (
+                "synthetic_watermark_127x129",
+                127,
+                129,
+                rgba_synthetic_watermark(127, 129),
+            ),
+        ];
+
+        for (name, w, h, rgba) in cases {
+            let cw = w - (w % 2);
+            let ch = h - (h % 2);
+            let sub_w = cw / 2;
+            let sub_h = ch / 2;
+            let channels = extract_rgb_channels(&rgba, w, h);
+
+            let mut ll_buf = vec![0.0f64; sub_w * sub_h];
+            for (c, channel) in channels.iter().enumerate() {
+                let cropped: Vec<f64> = channel
+                    .iter()
+                    .take(ch * w)
+                    .enumerate()
+                    .filter_map(|(i, &v)| if i % w < cw { Some(v) } else { None })
+                    .collect();
+                let expected = haar_dwt_2d(&cropped, cw, ch);
+                let expected_ll_energy: f64 = expected.ll.iter().map(|v| v * v).sum();
+                let expected_detail_energy: f64 = expected.lh.iter().map(|v| v * v).sum::<f64>()
+                    + expected.hl.iter().map(|v| v * v).sum::<f64>()
+                    + expected.hh.iter().map(|v| v * v).sum::<f64>();
+
+                let (actual_ll_energy, actual_detail_energy) = match c {
+                    0 => haar_dwt_channel_rgba::<0>(&rgba, w, sub_w, sub_h, &mut ll_buf),
+                    1 => haar_dwt_channel_rgba::<1>(&rgba, w, sub_w, sub_h, &mut ll_buf),
+                    _ => haar_dwt_channel_rgba::<2>(&rgba, w, sub_w, sub_h, &mut ll_buf),
+                };
+
+                for (idx, (&a, &e)) in ll_buf.iter().zip(expected.ll.iter()).enumerate() {
+                    assert!(
+                        (a - e).abs() < 1e-12,
+                        "{name} ch={c} ll[{idx}] mismatch: actual={a}, expected={e}"
+                    );
+                }
+
+                let ll_rel = if expected_ll_energy > 0.0 {
+                    (actual_ll_energy - expected_ll_energy).abs() / expected_ll_energy
+                } else {
+                    (actual_ll_energy - expected_ll_energy).abs()
+                };
+                let detail_rel = if expected_detail_energy > 0.0 {
+                    (actual_detail_energy - expected_detail_energy).abs() / expected_detail_energy
+                } else {
+                    (actual_detail_energy - expected_detail_energy).abs()
+                };
+                assert!(
+                    ll_rel < 1e-12,
+                    "{name} ch={c} ll_energy mismatch: actual={actual_ll_energy}, expected={expected_ll_energy}"
+                );
+                assert!(
+                    detail_rel < 1e-12,
+                    "{name} ch={c} detail_energy mismatch: actual={actual_detail_energy}, expected={expected_detail_energy}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_estimate_noise_levels_rgba_matches_reference() {
+        // Small / short-buffer guards
+        assert_eq!(estimate_noise_levels_rgba(&[0u8; 16], 2, 2), [0.0; 3]);
+        assert_eq!(estimate_noise_levels_rgba(&[0u8; 80], 2, 10), [0.0; 3]);
+        assert_eq!(estimate_noise_levels_rgba(&[0u8; 16], 10, 10), [0.0; 3]);
+
+        let cases: Vec<(&str, usize, usize, Vec<u8>)> = vec![
+            ("tiny_3x3", 3, 3, rgba_pattern(3, 3)),
+            ("even_128x128", 128, 128, rgba_pattern(128, 128)),
+            ("odd_127x129", 127, 129, rgba_pattern(127, 129)),
+            ("constant_128x128", 128, 128, rgba_uniform(128, 128, 128)),
+            (
+                "synthetic_watermark_128x128",
+                128,
+                128,
+                rgba_synthetic_watermark(128, 128),
+            ),
+            (
+                "synthetic_watermark_127x129",
+                127,
+                129,
+                rgba_synthetic_watermark(127, 129),
+            ),
+        ];
+
+        for (name, w, h, rgba) in cases {
+            let channels = extract_rgb_channels(&rgba, w, h);
+            let actual = estimate_noise_levels_rgba(&rgba, w, h);
+            for c in 0..3 {
+                let expected = estimate_noise_level(&channels[c], w, h);
+                assert!(
+                    (actual[c] - expected).abs() < 1e-12,
+                    "{name} ch={c} noise mismatch: actual={}, expected={}",
+                    actual[c],
+                    expected
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_analyze_invisible_rgba_matches_reference_pipeline() {
+        let cases: Vec<(&str, u32, u32, Vec<u8>)> = vec![
+            ("even_128x128", 128, 128, rgba_pattern(128, 128)),
+            ("odd_127x129", 127, 129, rgba_pattern(127, 129)),
+            ("constant_128x128", 128, 128, rgba_uniform(128, 128, 128)),
+            ("constant_zero", 64, 64, rgba_uniform(64, 64, 0)),
+            (
+                "synthetic_watermark_128x128",
+                128,
+                128,
+                rgba_synthetic_watermark(128, 128),
+            ),
+            (
+                "synthetic_watermark_127x129",
+                127,
+                129,
+                rgba_synthetic_watermark(127, 129),
+            ),
+        ];
+
+        for (name, w, h, rgba) in cases {
+            let actual = analyze_invisible_rgba(&rgba, w, h).expect("expected Some report");
+            let expected =
+                reference_analyze_invisible_rgba(&rgba, w, h).expect("expected Some report");
+
+            assert_eq!(actual.hit, expected.hit, "{name} hit mismatch");
+            assert_eq!(
+                actual.debug.best_q, expected.debug.best_q,
+                "{name} best_q mismatch"
+            );
+            assert!(
+                (actual.debug.best_agreement - expected.debug.best_agreement).abs() < 1e-12,
+                "{name} best_agreement mismatch"
+            );
+            match (actual.debug.channel_noises, expected.debug.channel_noises) {
+                (Some((an, aa)), Some((en, ea))) => {
+                    for c in 0..3 {
+                        assert!(
+                            (an[c] - en[c]).abs() < 1e-12,
+                            "{name} channel_noises[{c}] mismatch"
+                        );
+                    }
+                    assert!((aa - ea).abs() < 1e-12, "{name} asymmetry mismatch");
+                }
+                (None, None) => {}
+                other => panic!("{name} channel_noises option mismatch: {other:?}"),
+            }
+            assert_eq!(
+                actual.debug.energy_ratios.len(),
+                expected.debug.energy_ratios.len(),
+                "{name} energy_ratios len mismatch"
+            );
+            for ((ac, ar), (ec, er)) in actual
+                .debug
+                .energy_ratios
+                .iter()
+                .zip(expected.debug.energy_ratios.iter())
+            {
+                assert_eq!(ac, ec, "{name} energy_ratio channel mismatch");
+                assert!(
+                    (ar - er).abs() < 1e-12,
+                    "{name} energy_ratio {ac} mismatch: actual={ar}, expected={er}"
+                );
+            }
+            match (actual.debug.ratio_spread, expected.debug.ratio_spread) {
+                (Some(a), Some(e)) => {
+                    assert!(
+                        (a - e).abs() < 1e-12,
+                        "{name} ratio_spread mismatch: actual={a}, expected={e}"
+                    );
+                }
+                (None, None) => {}
+                other => panic!("{name} ratio_spread option mismatch: {other:?}"),
+            }
+        }
     }
 }

@@ -80,10 +80,23 @@ pub(crate) fn detect(data: &[u8]) -> Vec<Mp4MetadataHit> {
     }
 
     let entries = extract_ilst_entries(data);
+    let mdat_prefix = get_box(data, 0, data.len(), b"mdat").map(|(start, end)| {
+        let scan_end = end.min(start + 1_048_576);
+        &data[start..scan_end]
+    });
+    detect_from_parts(&entries, mdat_prefix)
+}
+
+pub(crate) fn detect_from_parts(
+    entries: &[(String, String)],
+    mdat_prefix: Option<&[u8]>,
+) -> Vec<Mp4MetadataHit> {
     let mut hits = Vec::new();
-    hits.extend(detect_ilst_tools(&entries));
-    hits.extend(detect_aigc_label(&entries));
-    hits.extend(detect_sei_markers(data));
+    hits.extend(detect_ilst_tools(entries));
+    hits.extend(detect_aigc_label(entries));
+    if let Some(scan_data) = mdat_prefix {
+        hits.extend(detect_sei_markers_in_slice(scan_data));
+    }
     hits
 }
 
@@ -351,16 +364,12 @@ fn parse_ilst_keyed(
     results
 }
 
-fn extract_ilst_entries(data: &[u8]) -> Vec<(String, String)> {
-    let moov = match get_box(data, 0, data.len(), b"moov") {
-        Some(m) => m,
-        None => return vec![],
-    };
-    let udta = match get_box(data, moov.0, moov.1, b"udta") {
+pub(crate) fn extract_ilst_entries_from_moov(moov_content: &[u8]) -> Vec<(String, String)> {
+    let udta = match get_box(moov_content, 0, moov_content.len(), b"udta") {
         Some(u) => u,
         None => return vec![],
     };
-    let meta = match get_box(data, udta.0, udta.1, b"meta") {
+    let meta = match get_box(moov_content, udta.0, udta.1, b"meta") {
         Some(m) => m,
         None => return vec![],
     };
@@ -368,17 +377,25 @@ fn extract_ilst_entries(data: &[u8]) -> Vec<(String, String)> {
     if meta_content >= meta.1 {
         return vec![];
     }
-    let keys_box = get_box(data, meta_content, meta.1, b"keys");
-    let ilst = match get_box(data, meta_content, meta.1, b"ilst") {
+    let keys_box = get_box(moov_content, meta_content, meta.1, b"keys");
+    let ilst = match get_box(moov_content, meta_content, meta.1, b"ilst") {
         Some(i) => i,
         None => return vec![],
     };
     if let Some((keys_start, keys_end)) = keys_box {
-        let keys = parse_keys(data, keys_start, keys_end);
-        parse_ilst_keyed(data, &keys, ilst.0, ilst.1)
+        let keys = parse_keys(moov_content, keys_start, keys_end);
+        parse_ilst_keyed(moov_content, &keys, ilst.0, ilst.1)
     } else {
-        parse_ilst_standard(data, ilst.0, ilst.1)
+        parse_ilst_standard(moov_content, ilst.0, ilst.1)
     }
+}
+
+fn extract_ilst_entries(data: &[u8]) -> Vec<(String, String)> {
+    let moov = match get_box(data, 0, data.len(), b"moov") {
+        Some(m) => m,
+        None => return vec![],
+    };
+    extract_ilst_entries_from_moov(&data[moov.0..moov.1])
 }
 
 fn detect_ilst_tools(entries: &[(String, String)]) -> Vec<Mp4MetadataHit> {
@@ -457,28 +474,31 @@ fn detect_aigc_label(entries: &[(String, String)]) -> Vec<Mp4MetadataHit> {
     hits
 }
 
-fn detect_sei_markers(data: &[u8]) -> Vec<Mp4MetadataHit> {
-    let mut hits = Vec::new();
-    let mdat = match get_box(data, 0, data.len(), b"mdat") {
-        Some(m) => m,
-        None => return hits,
-    };
-    let scan_end = mdat.1.min(mdat.0 + 1_048_576);
-    let scan_data = &data[mdat.0..scan_end];
+pub(crate) fn find_sei_markers_in_slice(scan_data: &[u8]) -> Vec<(&'static [u8], &'static str)> {
+    let mut matches = Vec::new();
     for &(marker, tool_name) in SEI_MARKERS {
         if scan_data.windows(marker.len()).any(|w| w == marker) {
+            matches.push((marker, tool_name));
+        }
+    }
+    matches
+}
+
+fn detect_sei_markers_in_slice(scan_data: &[u8]) -> Vec<Mp4MetadataHit> {
+    find_sei_markers_in_slice(scan_data)
+        .into_iter()
+        .map(|(marker, tool_name)| {
             let marker_str = String::from_utf8_lossy(marker).to_string();
-            hits.push(Mp4MetadataHit {
+            Mp4MetadataHit {
                 confidence: CoreConfidence::Medium,
                 kind: Mp4HitKind::SeiMarker {
                     marker: marker_str.clone(),
                 },
                 tool: Some(tool_name.to_string()),
                 details: vec![("SEI marker".to_string(), marker_str)],
-            });
-        }
-    }
-    hits
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
