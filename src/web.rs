@@ -1,15 +1,16 @@
 #![cfg(target_arch = "wasm32")]
 
-use exif::{In, Reader, Tag, Value};
-use flate2::read::ZlibDecoder;
+use exif::Reader;
 use serde::Serialize;
 use std::collections::HashSet;
-use std::io::{Cursor, Read};
+use std::io::Cursor;
 use wasm_bindgen::prelude::*;
 
 use crate::{
     known_tools,
+    metadata_core::{self, ExifHit, XmpHit},
     mp4_metadata_core::{self, CoreConfidence, Mp4HitKind, Mp4MetadataHit},
+    png_text_core::{self, PngTextChunk},
     watermark_core::{self, InvisibleWatermarkHit, VisibleWatermarkHit, WatermarkConfidence},
     web_c2pa,
 };
@@ -77,37 +78,6 @@ const SUPPORTED_VIDEO_FORMATS: &[&str] = &[
     "video/x-msvideo",
 ];
 
-const XMP_AI_PROPERTIES: &[&str] = &[
-    "DigitalSourceType",
-    "AISystemUsed",
-    "AISystemVersionUsed",
-    "AIPromptInformation",
-    "CreatorTool",
-    "Credit",
-];
-
-const AI_SOURCE_TYPES: &[(&str, &str)] = &[
-    ("trainedAlgorithmicMedia", "trainedAlgorithmicMedia"),
-    (
-        "compositeWithTrainedAlgorithmicMedia",
-        "compositeWithTrainedAlgorithmicMedia",
-    ),
-    ("algorithmicMedia", "algorithmicMedia"),
-    ("compositeSynthetic", "compositeSynthetic"),
-    ("dataDrivenMedia", "dataDrivenMedia"),
-    ("trainedAlgorithmicData", "trainedAlgorithmicData"),
-];
-
-const PNG_RELEVANT_KEYWORDS: &[&str] = &[
-    "Software",
-    "Comment",
-    "Description",
-    "Source",
-    "Author",
-    "parameters",
-    "prompt",
-];
-
 const FILENAME_PATTERNS: &[(&str, &str)] = &[
     ("dall-e", "dall-e"),
     ("dalle", "dall-e"),
@@ -134,21 +104,7 @@ const FILENAME_PATTERNS: &[(&str, &str)] = &[
     ("pixverse", "pixverse"),
 ];
 
-const EXIF_AIGC_PRODUCER_PREFIXES: &[(&str, &str)] = &[("001191110000802100433B", "qwen")];
 const WEB_PARSER_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-wasm");
-
-const CAMERA_TAGS: &[Tag] = &[
-    Tag::Make,
-    Tag::Model,
-    Tag::LensModel,
-    Tag::FocalLength,
-    Tag::FNumber,
-    Tag::ExposureTime,
-    Tag::PhotographicSensitivity,
-    Tag::Flash,
-    Tag::MeteringMode,
-    Tag::WhiteBalance,
-];
 
 #[derive(Serialize, Clone)]
 struct Detail {
@@ -223,14 +179,6 @@ struct InspectorReport {
     fields: Vec<InspectorField>,
     blobs: Vec<InspectorBlob>,
     signals: Vec<BrowserSignal>,
-}
-
-struct PngTextChunk {
-    chunk_type: String,
-    keyword: String,
-    value: String,
-    compressed: bool,
-    language_tag: Option<String>,
 }
 
 #[wasm_bindgen(start)]
@@ -472,14 +420,14 @@ fn inspect_exif_xmp_report(bytes: &[u8]) -> Result<InspectorReport, JsValue> {
             for field in exif.fields() {
                 count += 1;
                 let key = field.tag.to_string();
-                let value = decode_exif_field_text(field).replace('"', "");
+                let value = metadata_core::decode_exif_field_text(field).replace('"', "");
                 let group = classify_metadata_group("EXIF", &key, &value);
                 let sensitive = is_sensitive_metadata(&key, &value);
                 let ai_related = is_ai_related_metadata(&key, &value);
                 fields.push(InspectorField {
                     group,
                     key,
-                    value: truncate(&value, 8000),
+                    value: metadata_core::truncate_chars(&value, 8000),
                     source: format!("EXIF::{:?}", field.ifd_num),
                     sensitive,
                     ai_related,
@@ -503,7 +451,7 @@ fn inspect_exif_xmp_report(bytes: &[u8]) -> Result<InspectorReport, JsValue> {
         blobs.push(InspectorBlob {
             title: "Raw XMP packet".to_string(),
             kind: "xml".to_string(),
-            value: truncate(&xml, 80_000),
+            value: metadata_core::truncate_chars(&xml, 80_000),
             sensitive: true,
             ai_related: xml.to_lowercase().contains("ai")
                 || known_tools::match_ai_tool(&xml).is_some(),
@@ -564,7 +512,7 @@ fn inspect_png_metadata_report(bytes: &[u8]) -> Result<InspectorReport, JsValue>
         ));
     }
 
-    let (chunks, mut warnings) = parse_png_text_chunks(bytes);
+    let (chunks, mut warnings) = png_text_core::parse_png_text_chunks(bytes);
     let mut blobs = Vec::new();
     let mut found_comfy = false;
     let mut found_a1111 = false;
@@ -595,7 +543,7 @@ fn inspect_png_metadata_report(bytes: &[u8]) -> Result<InspectorReport, JsValue>
         fields.push(InspectorField {
             group: group.to_string(),
             key: format!("{} ({})", chunk.keyword, chunk.chunk_type),
-            value: truncate(&chunk.value, 8000),
+            value: metadata_core::truncate_chars(&chunk.value, 8000),
             source: source.clone(),
             sensitive,
             ai_related,
@@ -611,7 +559,7 @@ fn inspect_png_metadata_report(bytes: &[u8]) -> Result<InspectorReport, JsValue>
             } else {
                 "text".to_string()
             },
-            value: truncate(&chunk.value, 120_000),
+            value: metadata_core::truncate_chars(&chunk.value, 120_000),
             sensitive,
             ai_related,
         });
@@ -717,7 +665,7 @@ fn inspect_mp4_metadata_report(bytes: &[u8]) -> Result<InspectorReport, JsValue>
         fields.push(InspectorField {
             group: "udta/meta/ilst".to_string(),
             key: key.clone(),
-            value: truncate(value, 8000),
+            value: metadata_core::truncate_chars(value, 8000),
             source: "MP4::udta/meta/ilst".to_string(),
             sensitive: is_sensitive_metadata(key, value),
             ai_related,
@@ -1242,222 +1190,125 @@ fn rgba_to_gray(rgba: &[u8], w: usize, h: usize) -> Vec<u8> {
 }
 
 fn detect_xmp(bytes: &[u8]) -> Vec<BrowserSignal> {
-    let search_data = if bytes.len() > 10 * 1_048_576 {
-        &bytes[..10 * 1_048_576]
-    } else {
-        bytes
-    };
+    metadata_core::detect_xmp(bytes)
+        .into_iter()
+        .map(browser_signal_from_xmp_hit)
+        .collect()
+}
 
-    let Some(xml) = extract_xmp_xml(search_data) else {
-        return Vec::new();
-    };
-
-    let mut signals = Vec::new();
-
-    if let Some(value) = extract_xmp_property(&xml, "DigitalSourceType") {
-        for (name, pattern) in AI_SOURCE_TYPES {
-            if value.contains(pattern) {
-                signals.push(make_signal(
-                    "XMP",
-                    "medium",
-                    format!("XMP DigitalSourceType 指向 AI 来源：{name}"),
-                    None,
-                    vec![detail("DigitalSourceType", value.clone())],
-                ));
-                break;
-            }
-        }
-    }
-
-    if let Some(value) = extract_xmp_property(&xml, "AISystemUsed") {
-        let tool = known_tools::match_ai_tool(&value).map(|s| s.to_string());
-        signals.push(make_signal(
+fn browser_signal_from_xmp_hit(hit: XmpHit) -> BrowserSignal {
+    match hit {
+        XmpHit::DigitalSourceType { source_type, value } => make_signal(
+            "XMP",
+            "medium",
+            format!("XMP DigitalSourceType 指向 AI 来源：{source_type}"),
+            None,
+            vec![detail("DigitalSourceType", value)],
+        ),
+        XmpHit::AiSystemUsed { value, tool } => make_signal(
             "XMP",
             "medium",
             format!("XMP AISystemUsed 记录了生成系统：{value}"),
             tool,
             vec![detail("AISystemUsed", value)],
-        ));
-    }
-
-    if let Some(value) = extract_xmp_property(&xml, "AIPromptInformation") {
-        signals.push(make_signal(
+        ),
+        XmpHit::AiPromptInformation { value } => make_signal(
             "XMP",
             "medium",
             "XMP 中发现 AIPromptInformation。".to_string(),
             None,
-            vec![detail("AIPromptInformation", truncate(&value, 240))],
-        ));
+            vec![detail(
+                "AIPromptInformation",
+                metadata_core::truncate_chars(&value, 240),
+            )],
+        ),
+        XmpHit::CreatorTool { value, tool } => make_signal(
+            "XMP",
+            "medium",
+            format!("XMP CreatorTool 命中已知 AI 工具：{value}"),
+            Some(tool),
+            vec![detail("CreatorTool", value)],
+        ),
+        XmpHit::Credit { value, tool } => make_signal(
+            "XMP",
+            "medium",
+            format!("XMP Credit 命中已知 AI 平台：{value}"),
+            Some(tool),
+            vec![detail("Credit", value)],
+        ),
     }
-
-    if let Some(value) = extract_xmp_property(&xml, "CreatorTool") {
-        if let Some(tool_name) = known_tools::match_ai_tool(&value) {
-            signals.push(make_signal(
-                "XMP",
-                "medium",
-                format!("XMP CreatorTool 命中已知 AI 工具：{value}"),
-                Some(tool_name.to_string()),
-                vec![detail("CreatorTool", value)],
-            ));
-        }
-    }
-
-    if let Some(value) = extract_xmp_property(&xml, "Credit") {
-        if let Some(tool_name) = known_tools::match_ai_tool(&value) {
-            signals.push(make_signal(
-                "XMP",
-                "medium",
-                format!("XMP Credit 命中已知 AI 平台：{value}"),
-                Some(tool_name.to_string()),
-                vec![detail("Credit", value)],
-            ));
-        }
-    }
-
-    signals
 }
 
 fn detect_exif(bytes: &[u8]) -> Vec<BrowserSignal> {
-    let mut cursor = Cursor::new(bytes);
-    let exif = match Reader::new().read_from_container(&mut cursor) {
-        Ok(exif) => exif,
-        Err(_) => return Vec::new(),
-    };
+    metadata_core::detect_exif(bytes)
+        .into_iter()
+        .map(browser_signal_from_exif_hit)
+        .collect()
+}
 
-    let mut signals = Vec::new();
-    let mut software_matched = false;
-
-    if let Some(field) = exif.get_field(Tag::Software, In::PRIMARY) {
-        let value = field.display_value().to_string().replace('"', "");
-        if let Some(tool_name) = known_tools::match_ai_tool(&value) {
-            signals.push(make_signal(
-                "EXIF",
-                "low",
-                format!("EXIF Software 命中已知 AI 工具：{value}"),
-                Some(tool_name.to_string()),
-                vec![detail("Software", value)],
-            ));
-            software_matched = true;
-        }
+fn browser_signal_from_exif_hit(hit: ExifHit) -> BrowserSignal {
+    match hit {
+        ExifHit::Software { value, tool } => make_signal(
+            "EXIF",
+            "low",
+            format!("EXIF Software 命中已知 AI 工具：{value}"),
+            Some(tool),
+            vec![detail("Software", value)],
+        ),
+        ExifHit::MakeOrModel { tag, value, tool } => make_signal(
+            "EXIF",
+            "low",
+            format!("EXIF {tag} 字段命中 AI 工具：{value}"),
+            Some(tool),
+            vec![detail(tag, value)],
+        ),
+        ExifHit::TextReferencesAi { tag, value, tool } => make_signal(
+            "EXIF",
+            "low",
+            format!("EXIF {tag} 字段引用了 AI 工具。"),
+            Some(tool),
+            vec![detail(tag, metadata_core::truncate_chars(&value, 240))],
+        ),
+        ExifHit::AigcLabel { tag, value, tool } => make_signal(
+            "EXIF",
+            "medium",
+            "EXIF UserComment 中发现 AIGC 标签。".to_string(),
+            tool,
+            vec![detail(tag, metadata_core::truncate_chars(&value, 240))],
+        ),
+        ExifHit::ArtistHash { value } => make_signal(
+            "EXIF",
+            "low",
+            "EXIF Artist 字段看起来像生成链路留下的哈希值。".to_string(),
+            None,
+            vec![detail("Artist", value)],
+        ),
+        ExifHit::NoCameraTags => make_signal(
+            "EXIF",
+            "low",
+            "EXIF 中缺少典型相机字段，和 AI 输出更一致。".to_string(),
+            None,
+            vec![detail("camera_tags_present", "0")],
+        ),
     }
-
-    for tag in [Tag::Make, Tag::Model] {
-        if let Some(field) = exif.get_field(tag, In::PRIMARY) {
-            let value = field.display_value().to_string().replace('"', "");
-            if let Some(tool_name) = known_tools::match_ai_tool(&value) {
-                signals.push(make_signal(
-                    "EXIF",
-                    "low",
-                    format!("EXIF {} 字段命中 AI 工具：{value}", tag),
-                    Some(tool_name.to_string()),
-                    vec![detail(tag.to_string(), value)],
-                ));
-                software_matched = true;
-            }
-        }
-    }
-
-    for tag in [Tag::ImageDescription, Tag::UserComment] {
-        if let Some(field) = exif.get_field(tag, In::PRIMARY) {
-            let raw_val = decode_exif_field_text(field);
-            let value = raw_val.replace('"', "");
-            if let Some(tool_name) = known_tools::match_ai_tool(&value) {
-                signals.push(make_signal(
-                    "EXIF",
-                    "low",
-                    format!("EXIF {} 字段引用了 AI 工具。", tag),
-                    Some(tool_name.to_string()),
-                    vec![detail(tag.to_string(), truncate(&value, 240))],
-                ));
-                software_matched = true;
-            } else if raw_val.contains("\"AIGC\"")
-                && (raw_val.contains("\"Label\":\"1\"") || raw_val.contains("\"Label\": \"1\""))
-            {
-                let tool = extract_json_field(&raw_val, "ContentProducer").and_then(|content| {
-                    EXIF_AIGC_PRODUCER_PREFIXES
-                        .iter()
-                        .find(|(prefix, _)| content.starts_with(prefix))
-                        .map(|(_, tool)| tool.to_string())
-                });
-                signals.push(make_signal(
-                    "EXIF",
-                    "medium",
-                    "EXIF UserComment 中发现 AIGC 标签。".to_string(),
-                    tool,
-                    vec![detail(tag.to_string(), truncate(&value, 240))],
-                ));
-                software_matched = true;
-            }
-        }
-    }
-
-    if let Some(field) = exif.get_field(Tag::Artist, In::PRIMARY) {
-        let value = field.display_value().to_string().replace('"', "");
-        let is_hex_hash =
-            value.len() >= 32 && value.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
-        if is_hex_hash {
-            signals.push(make_signal(
-                "EXIF",
-                "low",
-                "EXIF Artist 字段看起来像生成链路留下的哈希值。".to_string(),
-                None,
-                vec![detail("Artist", value)],
-            ));
-            software_matched = true;
-        }
-    }
-
-    if software_matched {
-        let camera_tag_count = CAMERA_TAGS
-            .iter()
-            .filter(|&&tag| exif.get_field(tag, In::PRIMARY).is_some())
-            .count();
-        if camera_tag_count == 0 {
-            signals.push(make_signal(
-                "EXIF",
-                "low",
-                "EXIF 中缺少典型相机字段，和 AI 输出更一致。".to_string(),
-                None,
-                vec![detail("camera_tags_present", "0")],
-            ));
-        }
-    }
-
-    signals
 }
 
 fn detect_png_text(bytes: &[u8]) -> Vec<BrowserSignal> {
-    if bytes.len() < 8 || &bytes[..8] != b"\x89PNG\r\n\x1a\n" {
-        return Vec::new();
-    }
-
-    let mut signals = Vec::new();
-    let (chunks, _) = parse_png_text_chunks(bytes);
-    for chunk in chunks {
-        append_png_text_signal(&chunk.keyword, &chunk.value, &mut signals);
-    }
-
-    signals
-}
-
-fn append_png_text_signal(keyword: &str, value: &str, signals: &mut Vec<BrowserSignal>) {
-    let keyword_lower = keyword.to_lowercase();
-    let is_relevant = PNG_RELEVANT_KEYWORDS
-        .iter()
-        .any(|entry| keyword_lower == entry.to_lowercase());
-    if !is_relevant {
-        return;
-    }
-
-    if let Some(tool_name) = known_tools::match_ai_tool(value) {
-        signals.push(make_signal(
-            "PNG",
-            "low",
-            format!("PNG 文本块 {keyword} 命中 AI 工具。"),
-            Some(tool_name.to_string()),
-            vec![detail(keyword.to_string(), truncate(value, 240))],
-        ));
-    }
+    metadata_core::detect_png_text(bytes)
+        .into_iter()
+        .map(|hit| {
+            make_signal(
+                "PNG",
+                "low",
+                format!("PNG 文本块 {} 命中 AI 工具。", hit.keyword),
+                Some(hit.tool),
+                vec![detail(
+                    hit.keyword,
+                    metadata_core::truncate_chars(&hit.value, 240),
+                )],
+            )
+        })
+        .collect()
 }
 
 fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
@@ -1467,178 +1318,6 @@ fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     let width = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
     let height = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
     Some((width, height))
-}
-
-fn parse_png_text_chunks(bytes: &[u8]) -> (Vec<PngTextChunk>, Vec<String>) {
-    let mut chunks = Vec::new();
-    let mut warnings = Vec::new();
-    let mut pos = 8usize;
-
-    while pos + 12 <= bytes.len() {
-        let length =
-            u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]])
-                as usize;
-        let chunk_type = &bytes[pos + 4..pos + 8];
-        let chunk_data_end = pos + 8 + length;
-        if chunk_data_end > bytes.len() {
-            warnings.push("PNG chunk length 超出文件边界，后续文本块可能被截断。".to_string());
-            break;
-        }
-        let chunk_data = &bytes[pos + 8..chunk_data_end];
-
-        match chunk_type {
-            b"tEXt" => parse_png_text_chunk(chunk_data, "tEXt", false, &mut chunks, &mut warnings),
-            b"zTXt" => parse_png_ztxt_chunk(chunk_data, &mut chunks, &mut warnings),
-            b"iTXt" => parse_png_itxt_chunk(chunk_data, &mut chunks, &mut warnings),
-            b"IEND" => break,
-            _ => {}
-        }
-
-        pos = chunk_data_end + 4;
-    }
-
-    (chunks, warnings)
-}
-
-fn parse_png_text_chunk(
-    chunk_data: &[u8],
-    chunk_type: &str,
-    compressed: bool,
-    chunks: &mut Vec<PngTextChunk>,
-    warnings: &mut Vec<String>,
-) {
-    let Some(null_pos) = chunk_data.iter().position(|&b| b == 0) else {
-        warnings.push(format!("{chunk_type} 文本块缺少 keyword 分隔符。"));
-        return;
-    };
-    let Ok(keyword) = std::str::from_utf8(&chunk_data[..null_pos]) else {
-        warnings.push(format!("{chunk_type} keyword 不是 UTF-8。"));
-        return;
-    };
-    let Ok(value) = std::str::from_utf8(&chunk_data[null_pos + 1..]) else {
-        warnings.push(format!("{chunk_type} value 不是 UTF-8。"));
-        return;
-    };
-    chunks.push(PngTextChunk {
-        chunk_type: chunk_type.to_string(),
-        keyword: keyword.to_string(),
-        value: value.to_string(),
-        compressed,
-        language_tag: None,
-    });
-}
-
-fn parse_png_ztxt_chunk(
-    chunk_data: &[u8],
-    chunks: &mut Vec<PngTextChunk>,
-    warnings: &mut Vec<String>,
-) {
-    let Some(null_pos) = chunk_data.iter().position(|&b| b == 0) else {
-        warnings.push("zTXt 文本块缺少 keyword 分隔符。".to_string());
-        return;
-    };
-    let Ok(keyword) = std::str::from_utf8(&chunk_data[..null_pos]) else {
-        warnings.push("zTXt keyword 不是 UTF-8。".to_string());
-        return;
-    };
-    if null_pos + 2 > chunk_data.len() {
-        warnings.push(format!("zTXt {keyword} 缺少压缩方法字段。"));
-        return;
-    }
-    let compression_method = chunk_data[null_pos + 1];
-    if compression_method != 0 {
-        warnings.push(format!(
-            "zTXt {keyword} 使用未知压缩方法 {compression_method}。"
-        ));
-        return;
-    }
-    match inflate_zlib_text(&chunk_data[null_pos + 2..]) {
-        Ok(value) => chunks.push(PngTextChunk {
-            chunk_type: "zTXt".to_string(),
-            keyword: keyword.to_string(),
-            value,
-            compressed: true,
-            language_tag: None,
-        }),
-        Err(err) => warnings.push(format!("zTXt {keyword} 解压失败：{err}")),
-    }
-}
-
-fn parse_png_itxt_chunk(
-    chunk_data: &[u8],
-    chunks: &mut Vec<PngTextChunk>,
-    warnings: &mut Vec<String>,
-) {
-    let Some(keyword_end) = chunk_data.iter().position(|&b| b == 0) else {
-        warnings.push("iTXt 文本块缺少 keyword 分隔符。".to_string());
-        return;
-    };
-    let Ok(keyword) = std::str::from_utf8(&chunk_data[..keyword_end]) else {
-        warnings.push("iTXt keyword 不是 UTF-8。".to_string());
-        return;
-    };
-    if keyword_end + 3 > chunk_data.len() {
-        warnings.push(format!("iTXt {keyword} 缺少压缩标记。"));
-        return;
-    }
-    let compressed = chunk_data[keyword_end + 1] == 1;
-    let compression_method = chunk_data[keyword_end + 2];
-    let mut cursor = keyword_end + 3;
-    let Some(lang_end_rel) = chunk_data[cursor..].iter().position(|&b| b == 0) else {
-        warnings.push(format!("iTXt {keyword} 缺少 language tag。"));
-        return;
-    };
-    let lang_end = cursor + lang_end_rel;
-    let language_tag = std::str::from_utf8(&chunk_data[cursor..lang_end])
-        .ok()
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_string());
-    cursor = lang_end + 1;
-    let Some(translated_end_rel) = chunk_data[cursor..].iter().position(|&b| b == 0) else {
-        warnings.push(format!("iTXt {keyword} 缺少 translated keyword。"));
-        return;
-    };
-    cursor += translated_end_rel + 1;
-    let text_bytes = &chunk_data[cursor..];
-    let value = if compressed {
-        if compression_method != 0 {
-            warnings.push(format!(
-                "iTXt {keyword} 使用未知压缩方法 {compression_method}。"
-            ));
-            return;
-        }
-        match inflate_zlib_text(text_bytes) {
-            Ok(value) => value,
-            Err(err) => {
-                warnings.push(format!("iTXt {keyword} 解压失败：{err}"));
-                return;
-            }
-        }
-    } else {
-        match std::str::from_utf8(text_bytes) {
-            Ok(value) => value.to_string(),
-            Err(_) => {
-                warnings.push(format!("iTXt {keyword} 文本不是 UTF-8。"));
-                return;
-            }
-        }
-    };
-    chunks.push(PngTextChunk {
-        chunk_type: "iTXt".to_string(),
-        keyword: keyword.to_string(),
-        value,
-        compressed,
-        language_tag,
-    });
-}
-
-fn inflate_zlib_text(data: &[u8]) -> Result<String, String> {
-    let mut decoder = ZlibDecoder::new(data);
-    let mut out = String::new();
-    decoder
-        .read_to_string(&mut out)
-        .map_err(|err| err.to_string())?;
-    Ok(out)
 }
 
 fn is_png_ai_related(keyword: &str, value: &str) -> bool {
@@ -1671,7 +1350,7 @@ fn append_png_parameter_fields(chunk: &PngTextChunk, fields: &mut Vec<InspectorF
                 ai_related: true,
             });
         }
-        if let Some(first_node) = extract_json_field(&chunk.value, "class_type") {
+        if let Some(first_node) = metadata_core::extract_json_field(&chunk.value, "class_type") {
             fields.push(InspectorField {
                 group: "ComfyUI 工作流".to_string(),
                 key: "first_class_type".to_string(),
@@ -1705,7 +1384,7 @@ fn append_a1111_parameter_fields(value: &str, fields: &mut Vec<InspectorField>) 
         fields.push(InspectorField {
             group: "A1111 / Stable Diffusion 参数".to_string(),
             key: "positive_prompt".to_string(),
-            value: truncate(prompt, 8000),
+            value: metadata_core::truncate_chars(prompt, 8000),
             source: source.to_string(),
             sensitive: true,
             ai_related: true,
@@ -1722,7 +1401,7 @@ fn append_a1111_parameter_fields(value: &str, fields: &mut Vec<InspectorField>) 
         fields.push(InspectorField {
             group: "A1111 / Stable Diffusion 参数".to_string(),
             key: "negative_prompt".to_string(),
-            value: truncate(negative_prompt.trim(), 8000),
+            value: metadata_core::truncate_chars(negative_prompt.trim(), 8000),
             source: source.to_string(),
             sensitive: true,
             ai_related: true,
@@ -1764,42 +1443,21 @@ fn append_a1111_parameter_fields(value: &str, fields: &mut Vec<InspectorField>) 
     }
 }
 
-fn extract_xmp_xml(data: &[u8]) -> Option<String> {
-    let patterns = [
-        (b"<x:xmpmeta".as_slice(), b"</x:xmpmeta>".as_slice()),
-        (b"<xmpmeta".as_slice(), b"</xmpmeta>".as_slice()),
-        (b"<rdf:RDF".as_slice(), b"</rdf:RDF>".as_slice()),
-    ];
-
-    for (begin, end) in patterns {
-        if let Some(start) = find_subsequence(data, begin) {
-            if let Some(relative_end) = find_subsequence(&data[start..], end) {
-                let xml_end = start + relative_end + end.len();
-                if let Ok(xml) = std::str::from_utf8(&data[start..xml_end]) {
-                    return Some(xml.to_string());
-                }
-            }
-        }
-    }
-
-    None
-}
-
 fn extract_xmp_xml_for_inspector(data: &[u8]) -> Option<String> {
     let search_data = if data.len() > 20 * 1_048_576 {
         &data[..20 * 1_048_576]
     } else {
         data
     };
-    extract_xmp_xml(search_data)
+    metadata_core::extract_xmp_xml(search_data)
 }
 
 fn extract_xmp_fields_for_inspector(xml: &str) -> Vec<InspectorField> {
     let mut fields = Vec::new();
     let mut seen = HashSet::new();
 
-    for prop_name in XMP_AI_PROPERTIES {
-        if let Some(value) = extract_xmp_property(xml, prop_name) {
+    for prop_name in metadata_core::XMP_AI_PROPERTIES {
+        if let Some(value) = metadata_core::extract_xmp_property(xml, prop_name) {
             push_xmp_field(prop_name, &value, &mut seen, &mut fields);
         }
     }
@@ -1843,7 +1501,7 @@ fn extract_xmp_fields_for_inspector(xml: &str) -> Vec<InspectorField> {
         "AIPromptInformation",
         "AISystemUsed",
     ] {
-        if let Some(value) = extract_xmp_property(xml, prop_name) {
+        if let Some(value) = metadata_core::extract_xmp_property(xml, prop_name) {
             push_xmp_field(prop_name, &value, &mut seen, &mut fields);
         }
     }
@@ -1910,7 +1568,7 @@ fn push_xmp_field(
     fields.push(InspectorField {
         group,
         key: key.to_string(),
-        value: truncate(&value, 8000),
+        value: metadata_core::truncate_chars(&value, 8000),
         source: "XMP".to_string(),
         sensitive,
         ai_related,
@@ -1926,100 +1584,4 @@ fn normalize_xml_text(value: &str) -> String {
         .replace("&gt;", ">")
         .trim()
         .to_string()
-}
-
-fn extract_xmp_property(xml: &str, prop_name: &str) -> Option<String> {
-    for prefix in ["Iptc4xmpExt:", "xmp:", "dc:", "photoshop:", ""] {
-        let open_tag = format!("<{}{}", prefix, prop_name);
-        if let Some(start) = xml.find(&open_tag) {
-            let after_tag = &xml[start + open_tag.len()..];
-            if let Some(gt_pos) = after_tag.find('>') {
-                let content_start = gt_pos + 1;
-                let close_tag = format!("</{}{}>", prefix, prop_name);
-                if let Some(end_pos) = after_tag.find(&close_tag) {
-                    if end_pos > content_start {
-                        let value = after_tag[content_start..end_pos].trim();
-                        if !value.is_empty() {
-                            return Some(value.to_string());
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    for prefix in ["Iptc4xmpExt:", "xmp:", "dc:", "photoshop:", ""] {
-        let attr = format!("{}{}=\"", prefix, prop_name);
-        if let Some(start) = xml.find(&attr) {
-            let value_start = start + attr.len();
-            if let Some(end) = xml[value_start..].find('"') {
-                let value = &xml[value_start..value_start + end];
-                if !value.is_empty() {
-                    return Some(value.to_string());
-                }
-            }
-        }
-    }
-
-    None
-}
-
-fn decode_exif_field_text(field: &exif::Field) -> String {
-    if let Value::Undefined(ref bytes, _) = field.value {
-        if bytes.len() > 8 {
-            if let Ok(text) = std::str::from_utf8(&bytes[8..]) {
-                return text.trim_end_matches('\0').to_string();
-            }
-        }
-    }
-    field.display_value().to_string()
-}
-
-fn extract_json_field(json: &str, field: &str) -> Option<String> {
-    let pattern = format!("\"{}\"", field);
-    let idx = json.find(&pattern)?;
-    let after = &json[idx + pattern.len()..];
-    let after = after.trim_start();
-    let after = after.strip_prefix(':')?;
-    let after = after.trim_start();
-    let after = after.strip_prefix('"')?;
-    let end = after.find('"')?;
-    Some(after[..end].to_string())
-}
-
-fn find_subsequence(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
-}
-
-fn truncate(text: &str, max: usize) -> String {
-    let mut chars = text.chars();
-    let truncated: String = chars.by_ref().take(max).collect();
-    if chars.next().is_none() {
-        text.to_string()
-    } else {
-        format!("{}...", truncated)
-    }
-}
-
-#[allow(dead_code)]
-fn dump_known_xmp_properties(bytes: &[u8]) -> Vec<(String, String)> {
-    let search_data = if bytes.len() > 10 * 1_048_576 {
-        &bytes[..10 * 1_048_576]
-    } else {
-        bytes
-    };
-
-    let Some(xml) = extract_xmp_xml(search_data) else {
-        return Vec::new();
-    };
-
-    let mut properties = Vec::new();
-    for prop_name in XMP_AI_PROPERTIES {
-        if let Some(value) = extract_xmp_property(&xml, prop_name) {
-            properties.push((prop_name.to_string(), value));
-        }
-    }
-    properties
 }
