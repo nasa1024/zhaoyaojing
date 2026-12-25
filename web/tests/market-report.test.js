@@ -1,9 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCsv, buildCountryReport, reportToCsv } from '../scripts/build-country-performance-report.mjs';
+import {
+  parseCsv,
+  buildCountryReport,
+  reportToCsv,
+} from '../scripts/build-country-performance-report.mjs';
 
 test('parseCsv handles quotes, commas, CRLF and percent values', () => {
-  const rows = parseCsv('Country,Event name,Event count,Note\r\n"United States",analysis_started,"1,200","a, b"\r\n');
+  const rows = parseCsv(
+    'Country,Event name,Event count,Note\r\n"United States",analysis_started,"1,200","a, b"\r\n',
+  );
   assert.equal(rows.length, 1);
   assert.equal(rows[0].country, 'United States');
   assert.equal(rows[0].eventname, 'analysis_started');
@@ -44,7 +50,27 @@ Germany,30,300,10%,8
 });
 
 test('reportToCsv emits dashboard-ready percentage and money fields', () => {
-  const csv = reportToCsv([{ country: 'Germany', currency: 'EUR', sessions: 1, users: 1, analysis_starts: 2, analysis_completes: 1, completion_rate: 0.5, analysis_errors: 0, adsense_page_views: 100, adsense_earnings: 1, page_rpm: 10, earnings_per_completion: 1, gsc_clicks: 2, gsc_impressions: 10, gsc_ctr: 0.2, gsc_average_position: 8.5, monetization_score: 3.2 }]);
+  const csv = reportToCsv([
+    {
+      country: 'Germany',
+      currency: 'EUR',
+      sessions: 1,
+      users: 1,
+      analysis_starts: 2,
+      analysis_completes: 1,
+      completion_rate: 0.5,
+      analysis_errors: 0,
+      adsense_page_views: 100,
+      adsense_earnings: 1,
+      page_rpm: 10,
+      earnings_per_completion: 1,
+      gsc_clicks: 2,
+      gsc_impressions: 10,
+      gsc_ctr: 0.2,
+      gsc_average_position: 8.5,
+      monetization_score: 3.2,
+    },
+  ]);
   assert.match(csv, /50\.00%/);
   assert.match(csv, /20\.00%/);
   assert.match(csv, /10\.0000/);

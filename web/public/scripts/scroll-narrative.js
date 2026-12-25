@@ -11,13 +11,16 @@ if (reduceMotion) {
   stepEls.forEach((el) => el.classList.add('active'));
 } else {
   autoEls.forEach((el) => el.classList.add('reveal'));
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach((e) => {
-      if (!e.isIntersecting) return;
-      e.target.classList.add('active');
-      io.unobserve(e.target);
-    });
-  }, { threshold: 0.12 });
+  const io = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        e.target.classList.add('active');
+        io.unobserve(e.target);
+      });
+    },
+    { threshold: 0.12 },
+  );
   stepEls.forEach((el) => io.observe(el));
   autoEls.forEach((el) => io.observe(el));
 }

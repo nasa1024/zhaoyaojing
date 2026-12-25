@@ -15,10 +15,14 @@ export function escapeHtml(value) {
 export function labelForConfidence(confidence, t) {
   const key = (() => {
     switch ((confidence || '').toLowerCase()) {
-      case 'high':   return 'high';
-      case 'medium': return 'medium';
-      case 'low':    return 'low';
-      default:       return 'none';
+      case 'high':
+        return 'high';
+      case 'medium':
+        return 'medium';
+      case 'low':
+        return 'low';
+      default:
+        return 'none';
     }
   })();
   const translated = typeof t === 'function' ? t(`confidence.${key}`) : null;

@@ -14,10 +14,8 @@ interface Props {
   caption?: string;
 }
 
-const {
-  experiments,
-  caption = 'Comparison of published AICheck365 provenance experiments',
-} = Astro.props;
+const { experiments, caption = 'Comparison of published AICheck365 provenance experiments' } =
+  Astro.props;
 ---
 
 <div class="comparison-scroll" role="region" aria-label={caption} tabindex="0">
@@ -36,11 +34,15 @@ const {
     <tbody>
       {experiments.map((experiment) => (
         <tr>
-          <th scope="row"><a href={experiment.researchUrl}>{experiment.platform}</a></th>
+          <th scope="row">
+            <a href={experiment.researchUrl}>{experiment.platform}</a>
+          </th>
           <td>{experiment.fileFormat}</td>
           <td>{experiment.sampleCount}</td>
           <td>{experiment.parserVersion}</td>
-          <td><time datetime={experiment.testDate}>{experiment.testDate}</time></td>
+          <td>
+            <time datetime={experiment.testDate}>{experiment.testDate}</time>
+          </td>
           <td>{experiment.mainFindings}</td>
         </tr>
       ))}

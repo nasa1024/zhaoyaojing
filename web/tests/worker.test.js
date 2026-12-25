@@ -9,10 +9,15 @@ import {
 import worker, { affiliateRedirect, canonicalRedirect } from '../worker.js';
 
 test('redirects the apex host to HTTPS www while preserving path and query', () => {
-  const response = canonicalRedirect(new Request('http://aicheck365.com/en/platforms/gemini/?ref=gsc'));
+  const response = canonicalRedirect(
+    new Request('http://aicheck365.com/en/platforms/gemini/?ref=gsc'),
+  );
 
   assert.equal(response.status, 301);
-  assert.equal(response.headers.get('location'), 'https://www.aicheck365.com/en/platforms/gemini/?ref=gsc');
+  assert.equal(
+    response.headers.get('location'),
+    'https://www.aicheck365.com/en/platforms/gemini/?ref=gsc',
+  );
 });
 
 test('redirects HTTP requests on the canonical host to HTTPS', () => {
@@ -48,26 +53,43 @@ test('does not redirect preview or workers.dev hostnames', () => {
 });
 
 test('redirects localized research URLs to the single English research page in one hop', () => {
-  const response = canonicalRedirect(new Request('http://aicheck365.com/zh-TW/research/firefly-jpeg-2026-06/'));
+  const response = canonicalRedirect(
+    new Request('http://aicheck365.com/zh-TW/research/firefly-jpeg-2026-06/'),
+  );
 
   assert.equal(response.status, 301);
-  assert.equal(response.headers.get('location'), 'https://www.aicheck365.com/research/firefly-jpeg-2026-06/');
   assert.equal(
-    canonicalRedirect(new Request('https://www.aicheck365.com/ko/research/')).headers.get('location'),
+    response.headers.get('location'),
+    'https://www.aicheck365.com/research/firefly-jpeg-2026-06/',
+  );
+  assert.equal(
+    canonicalRedirect(new Request('https://www.aicheck365.com/ko/research/')).headers.get(
+      'location',
+    ),
     'https://www.aicheck365.com/research/',
   );
-  assert.equal(canonicalRedirect(new Request('https://www.aicheck365.com/research/openai-png-2026-06/')), null);
+  assert.equal(
+    canonicalRedirect(new Request('https://www.aicheck365.com/research/openai-png-2026-06/')),
+    null,
+  );
   assert.equal(canonicalRedirect(new Request('https://www.aicheck365.com/ja/researcher/')), null);
 });
 
 test('redirects localized data file URLs to the single root file', () => {
-  const response = canonicalRedirect(new Request('https://www.aicheck365.com/pt-BR/data/samples.json/'));
+  const response = canonicalRedirect(
+    new Request('https://www.aicheck365.com/pt-BR/data/samples.json/'),
+  );
 
   assert.equal(response.status, 301);
   assert.equal(response.headers.get('location'), 'https://www.aicheck365.com/data/samples.json');
-  assert.equal(canonicalRedirect(new Request('https://www.aicheck365.com/data/samples.json')), null);
   assert.equal(
-    canonicalRedirect(new Request('https://www.aicheck365.com/data/samples.json/')).headers.get('location'),
+    canonicalRedirect(new Request('https://www.aicheck365.com/data/samples.json')),
+    null,
+  );
+  assert.equal(
+    canonicalRedirect(new Request('https://www.aicheck365.com/data/samples.json/')).headers.get(
+      'location',
+    ),
     'https://www.aicheck365.com/data/samples.json',
   );
 });
@@ -97,7 +119,10 @@ test('marks raw data files noindex without touching pages', async () => {
 test('preserves /_astro/ immutable cache headers on production host', async () => {
   const env = { ASSETS: { fetch: async () => new Response('js', { status: 200 }) } };
 
-  const asset = await worker.fetch(new Request('https://www.aicheck365.com/_astro/app.1234.js'), env);
+  const asset = await worker.fetch(
+    new Request('https://www.aicheck365.com/_astro/app.1234.js'),
+    env,
+  );
 
   assert.equal(asset.headers.get('cache-control'), 'public, max-age=31536000, immutable');
   assert.equal(asset.headers.get('strict-transport-security'), 'max-age=31536000');
@@ -154,7 +179,9 @@ test('resolveAffiliateDestination preserves query params, maps aliases with prec
 
   const resolvedPrecedence = resolveAffiliateDestination(
     'adobe-firefly',
-    new URLSearchParams('subId1=custom-loc&locale=zh-TW&subId2=hero&placement=rail&subId3=B&state=C'),
+    new URLSearchParams(
+      'subId1=custom-loc&locale=zh-TW&subId2=hero&placement=rail&subId3=B&state=C',
+    ),
     overrides,
   );
   const parsed = new URL(resolvedPrecedence);
@@ -200,7 +227,9 @@ test('resolveAffiliateDestination ignores unsafe subIds, unknown query params, n
 
   const resolved = resolveAffiliateDestination(
     'safe-partner',
-    new URLSearchParams('locale=user@example.com&placement=hero%0d%0ax:1&state=ok_state&url=https://evil.com'),
+    new URLSearchParams(
+      'locale=user@example.com&placement=hero%0d%0ax:1&state=ok_state&url=https://evil.com',
+    ),
     overrides,
   );
   assert.equal(resolved, 'https://partner.example.com/go?ref=site&subId3=ok_state');
@@ -232,7 +261,9 @@ test('worker redirects enabled /go/<slug> with 302 and strict security/SEO heade
   };
 
   const prodResponse = await worker.fetch(
-    new Request('https://www.aicheck365.com/go/adobe-firefly?locale=zh-TW&placement=result-state-c&state=C'),
+    new Request(
+      'https://www.aicheck365.com/go/adobe-firefly?locale=zh-TW&placement=result-state-c&state=C',
+    ),
     env,
   );
   assert.equal(assetsCalled, false);
@@ -349,7 +380,10 @@ test('canonicalRedirect runs before affiliateRedirect on apex and HTTP /go/ requ
     env,
   );
   assert.equal(response.status, 301);
-  assert.equal(response.headers.get('location'), 'https://www.aicheck365.com/go/adobe-firefly?locale=de');
+  assert.equal(
+    response.headers.get('location'),
+    'https://www.aicheck365.com/go/adobe-firefly?locale=de',
+  );
   assert.equal(response.headers.get('strict-transport-security'), 'max-age=31536000');
 });
 
@@ -357,9 +391,18 @@ test('redirects consolidated platform shell pages and legacy /en/ai-image-detect
   const cases = [
     ['https://www.aicheck365.com/en/ai-image-detector/', 'https://www.aicheck365.com/en/'],
     ['http://aicheck365.com/en/ai-image-detector', 'https://www.aicheck365.com/en/'],
-    ['https://www.aicheck365.com/ja/platforms/imagen/', 'https://www.aicheck365.com/ja/platforms/gemini/'],
-    ['https://www.aicheck365.com/ko/platforms/leonardo', 'https://www.aicheck365.com/ko/platforms/'],
-    ['https://www.aicheck365.com/es/platforms/ideogram/', 'https://www.aicheck365.com/es/platforms/'],
+    [
+      'https://www.aicheck365.com/ja/platforms/imagen/',
+      'https://www.aicheck365.com/ja/platforms/gemini/',
+    ],
+    [
+      'https://www.aicheck365.com/ko/platforms/leonardo',
+      'https://www.aicheck365.com/ko/platforms/',
+    ],
+    [
+      'https://www.aicheck365.com/es/platforms/ideogram/',
+      'https://www.aicheck365.com/es/platforms/',
+    ],
     ['https://www.aicheck365.com/zh-TW/platforms/imagen/', null],
   ];
 
@@ -377,7 +420,10 @@ test('redirects consolidated platform shell pages and legacy /en/ai-image-detect
 test('marks /samples/ assets noindex and adds Cache-Control on public CSS/JS', async () => {
   const env = { ASSETS: { fetch: async () => new Response('ok', { status: 200 }) } };
 
-  const sample = await worker.fetch(new Request('https://www.aicheck365.com/samples/plain-photo.jpg'), env);
+  const sample = await worker.fetch(
+    new Request('https://www.aicheck365.com/samples/plain-photo.jpg'),
+    env,
+  );
   assert.equal(sample.headers.get('x-robots-tag'), 'noindex');
 
   for (const assetPath of [
@@ -389,7 +435,11 @@ test('marks /samples/ assets noindex and adds Cache-Control on public CSS/JS', a
     '/pkg/aicheck_bg.wasm',
   ]) {
     const asset = await worker.fetch(new Request(`https://www.aicheck365.com${assetPath}`), env);
-    assert.equal(asset.headers.get('cache-control'), 'public, max-age=86400, stale-while-revalidate=604800', assetPath);
+    assert.equal(
+      asset.headers.get('cache-control'),
+      'public, max-age=86400, stale-while-revalidate=604800',
+      assetPath,
+    );
     assert.equal(asset.headers.get('x-robots-tag'), null, assetPath);
   }
 
@@ -402,7 +452,9 @@ test('marks /samples/ assets noindex and adds Cache-Control on public CSS/JS', a
 
 test('turns the asset binding trailing-slash 307 into a 301 and leaves other redirects alone', async () => {
   const redirectTo = (location) => ({
-    ASSETS: { fetch: async () => new Response(null, { status: 307, headers: { Location: location } }) },
+    ASSETS: {
+      fetch: async () => new Response(null, { status: 307, headers: { Location: location } }),
+    },
   });
 
   const slash = await worker.fetch(
@@ -412,6 +464,9 @@ test('turns the asset binding trailing-slash 307 into a 301 and leaves other red
   assert.equal(slash.status, 301);
   assert.equal(slash.headers.get('location'), '/en/ai-video-detector/?utm_source=x');
 
-  const other = await worker.fetch(new Request('https://www.aicheck365.com/en/index.html'), redirectTo('/en/'));
+  const other = await worker.fetch(
+    new Request('https://www.aicheck365.com/en/index.html'),
+    redirectTo('/en/'),
+  );
   assert.equal(other.status, 307);
 });

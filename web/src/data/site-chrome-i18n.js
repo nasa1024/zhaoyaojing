@@ -1,14 +1,4 @@
-export const SITE_CHROME_LANGS = [
-  'zh-CN',
-  'zh-TW',
-  'en',
-  'ja',
-  'ko',
-  'de',
-  'fr',
-  'es',
-  'pt-BR',
-];
+export const SITE_CHROME_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 
 export const SITE_CHROME_LOCALES = {
   'zh-CN': {

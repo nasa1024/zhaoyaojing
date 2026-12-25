@@ -19,12 +19,16 @@ const h = homeStrings(resolveLang(Astro.url.pathname)).experiments;
           </div>
           <div class="experiment-meta">
             <span>{e.fileFormat}</span>
-            <span>{e.sampleCount} {h.samples}</span>
+            <span>
+              {e.sampleCount} {h.samples}
+            </span>
             {e.resultChanged && <span class="badge medium">{h.changed}</span>}
           </div>
           <p class="experiment-findings">{e.mainFindings}</p>
           {e.parserVersion && (
-            <p class="muted experiment-parser">{h.parser}: {e.parserVersion}</p>
+            <p class="muted experiment-parser">
+              {h.parser}: {e.parserVersion}
+            </p>
           )}
           {(e.researchUrl || e.detailUrl) && (
             <a

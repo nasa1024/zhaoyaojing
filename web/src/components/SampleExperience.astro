@@ -20,10 +20,23 @@ const h = homeStrings(resolveLang(Astro.url.pathname)).sample;
           role="button"
         >
           {/\.(jpe?g|png|webp|gif|avif)$/i.test(s.fileRef ?? '') ? (
-            <img class="sample-thumb" src={s.fileRef} alt={s.title} loading="lazy" decoding="async" />
+            <img
+              class="sample-thumb"
+              src={s.fileRef}
+              alt={s.title}
+              loading="lazy"
+              decoding="async"
+            />
           ) : (
             <div class="sample-thumb sample-thumb--video" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
                 <rect x="2" y="4" width="20" height="16" rx="2" />
                 <path d="M7 4v16M17 4v16M2 9h5M2 15h5M17 9h5M17 15h5" />
               </svg>
@@ -36,19 +49,27 @@ const h = homeStrings(resolveLang(Astro.url.pathname)).sample;
           </div>
           <div class="sample-meta">
             <span>{s.fileFormat}</span>
-            <span class={`badge ${s.processed ? 'low' : 'none'}`}>{s.processed ? h.processed : h.unprocessed}</span>
+            <span class={`badge ${s.processed ? 'low' : 'none'}`}>
+              {s.processed ? h.processed : h.unprocessed}
+            </span>
             {s.testDate && <span class="muted">{s.testDate}</span>}
           </div>
           {s.source && (
-            <p class="muted sample-source">{h.source}: {s.source}</p>
+            <p class="muted sample-source">
+              {h.source}: {s.source}
+            </p>
           )}
           {s.signals?.length > 0 && (
-            <p class="muted sample-signals">{s.signals.length} {h.signals}: {s.signals.join(', ')}</p>
+            <p class="muted sample-signals">
+              {s.signals.length} {h.signals}: {s.signals.join(', ')}
+            </p>
           )}
           {s.knownLimits?.length > 0 && (
             <ul class="sample-limits muted">
               <li class="sample-limits-title">{h.limits}:</li>
-              {s.knownLimits.map((k: string) => <li>{k}</li>)}
+              {s.knownLimits.map((k: string) => (
+                <li>{k}</li>
+              ))}
             </ul>
           )}
         </article>

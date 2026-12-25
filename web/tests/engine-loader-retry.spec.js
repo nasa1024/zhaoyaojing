@@ -105,7 +105,9 @@ function mockWasmModuleBody() {
   `;
 }
 
-test('homepage recovers from blocked /pkg/aicheck.js via inline Retry without reload', async ({ page }) => {
+test('homepage recovers from blocked /pkg/aicheck.js via inline Retry without reload', async ({
+  page,
+}) => {
   let blockEngine = true;
   let requestCount = 0;
 
@@ -159,7 +161,9 @@ test('homepage recovers from blocked /pkg/aicheck.js via inline Retry without re
   await expect(status).toContainText('Analysis complete.');
 });
 
-test('homepage recovers from blocked /pkg/aicheck_bg.wasm via inline Retry without reload', async ({ page }) => {
+test('homepage recovers from blocked /pkg/aicheck_bg.wasm via inline Retry without reload', async ({
+  page,
+}) => {
   test.setTimeout(90000);
   let blockWasm = true;
   let wasmRequests = 0;
@@ -200,7 +204,9 @@ test('homepage recovers from blocked /pkg/aicheck_bg.wasm via inline Retry witho
 });
 
 for (const routePath of ['/tools/c2pa-validator/', '/tools/exif-xmp-reader/']) {
-  test(`tool page ${routePath} shows error styling and recovers on Retry without reload`, async ({ page }) => {
+  test(`tool page ${routePath} shows error styling and recovers on Retry without reload`, async ({
+    page,
+  }) => {
     let blockEngine = true;
     let requestCount = 0;
 
@@ -247,7 +253,9 @@ for (const routePath of ['/tools/c2pa-validator/', '/tools/exif-xmp-reader/']) {
   });
 }
 
-test('video frame extraction fails over from unpkg.com to cdn.jsdelivr.net and recovers on retry after total outage', async ({ page }) => {
+test('video frame extraction fails over from unpkg.com to cdn.jsdelivr.net and recovers on retry after total outage', async ({
+  page,
+}) => {
   const requestedUrls = [];
   let blockUnpkg = true;
   let blockJsdelivr = true;
@@ -298,12 +306,20 @@ test('video frame extraction fails over from unpkg.com to cdn.jsdelivr.net and r
 
   // Container metadata report must remain visible even when all FFmpeg CDN mirrors fail.
   await expect(page.locator('#report')).toBeVisible();
-  await expect(page.locator('#report')).toContainText('Video frame watermark extraction could not be completed.');
+  await expect(page.locator('#report')).toContainText(
+    'Video frame watermark extraction could not be completed.',
+  );
   await expect(page.locator('#report')).not.toContainText('Failed to fetch');
 
   // Verify primary mirror (unpkg.com) was tried first and backup mirror (cdn.jsdelivr.net) was tried next.
-  expect(requestedUrls.some((url) => url.startsWith('https://unpkg.com/@ffmpeg/core@0.12.10/'))).toBe(true);
-  expect(requestedUrls.some((url) => url.startsWith('https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/'))).toBe(true);
+  expect(
+    requestedUrls.some((url) => url.startsWith('https://unpkg.com/@ffmpeg/core@0.12.10/')),
+  ).toBe(true);
+  expect(
+    requestedUrls.some((url) =>
+      url.startsWith('https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/'),
+    ),
+  ).toBe(true);
 
   const status = page.locator('#status');
   await expect(status).toHaveClass(/error/);

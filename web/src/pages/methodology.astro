@@ -13,28 +13,32 @@ const urlLang = getUrlLang(Astro.url.pathname);
 const pageLang = urlLang ?? DEFAULT_LANG;
 const navPrefix = urlLang && urlLang !== DEFAULT_LANG ? `/${pageLang}` : '';
 
-const COPY: Record<string, {
-  title: string;
-  description: string;
-  h1: string;
-  lead: string;
-  canCheckHeading: string;
-  cannotHeading: string;
-  canCheck: string[];
-  cannot: string[];
-  slogan: string;
-  linksHeading: string;
-  homeLabel: string;
-  detectorLabel: string;
-  detectorDesc: string;
-  platformsLabel: string;
-  platformsDesc: string;
-  privacyLabel: string;
-  privacyDesc: string;
-}> = {
+const COPY: Record<
+  string,
+  {
+    title: string;
+    description: string;
+    h1: string;
+    lead: string;
+    canCheckHeading: string;
+    cannotHeading: string;
+    canCheck: string[];
+    cannot: string[];
+    slogan: string;
+    linksHeading: string;
+    homeLabel: string;
+    detectorLabel: string;
+    detectorDesc: string;
+    platformsLabel: string;
+    platformsDesc: string;
+    privacyLabel: string;
+    privacyDesc: string;
+  }
+> = {
   'zh-CN': {
     title: '检测方法论 | AICheck365',
-    description: 'AICheck365 通过分析文件元数据、数字签名、平台标记和生成参数来检查 AI 来源线索，所有分析在浏览器本地完成，不上传文件。',
+    description:
+      'AICheck365 通过分析文件元数据、数字签名、平台标记和生成参数来检查 AI 来源线索，所有分析在浏览器本地完成，不上传文件。',
     h1: 'AICheck365 方法论',
     lead: 'AICheck365 通过解析原始文件中可观测的来源信号来判断 AI 来源线索，而非依赖黑盒神经网络。以下说明我们能检查什么、不能保证什么。',
     canCheckHeading: 'AICheck365 可以检查',
@@ -71,7 +75,8 @@ const COPY: Record<string, {
   },
   'zh-TW': {
     title: '檢測方法論 | AICheck365',
-    description: 'AICheck365 透過分析檔案 metadata、數位簽章、平台標記和生成參數來檢查 AI 來源線索，所有分析在瀏覽器本機完成，不上傳檔案。',
+    description:
+      'AICheck365 透過分析檔案 metadata、數位簽章、平台標記和生成參數來檢查 AI 來源線索，所有分析在瀏覽器本機完成，不上傳檔案。',
     h1: 'AICheck365 方法論',
     lead: 'AICheck365 透過解析原始檔案中可觀測的來源訊號來判斷 AI 來源線索，而非依賴黑盒神經網路。以下說明我們能檢查什麼、不能保證什麼。',
     canCheckHeading: 'AICheck365 可以檢查',
@@ -108,7 +113,8 @@ const COPY: Record<string, {
   },
   en: {
     title: 'Detection Methodology | AICheck365',
-    description: 'How AICheck365 checks for AI-origin signals: file metadata, digital signatures, platform marks, generation parameters, and container structure — all analyzed locally in your browser.',
+    description:
+      'How AICheck365 checks for AI-origin signals: file metadata, digital signatures, platform marks, generation parameters, and container structure — all analyzed locally in your browser.',
     h1: 'AICheck365 Methodology',
     lead: 'AICheck365 detects AI-origin clues by parsing observable provenance signals in the original file — not by running a black-box neural network. Here is what we can inspect and what we cannot guarantee.',
     canCheckHeading: 'AICheck365 can check',
@@ -145,7 +151,8 @@ const COPY: Record<string, {
   },
   ja: {
     title: '検出方法論 | AICheck365',
-    description: 'AICheck365 はファイルメタデータ、デジタル署名、プラットフォーム固有の印、生成パラメータを解析して AI 由来の手がかりを確認します。すべてブラウザ内でローカルに実行され、ファイルはアップロードされません。',
+    description:
+      'AICheck365 はファイルメタデータ、デジタル署名、プラットフォーム固有の印、生成パラメータを解析して AI 由来の手がかりを確認します。すべてブラウザ内でローカルに実行され、ファイルはアップロードされません。',
     h1: 'AICheck365 の方法論',
     lead: 'AICheck365 は、ブラックボックスのニューラルネットワークで推測するのではなく、元ファイルに残っている観測可能な来歴シグナルを解析して AI 由来の手がかりを確認します。以下では、確認できることと保証できないことを明確にします。',
     canCheckHeading: 'AICheck365 が確認できること',
@@ -182,7 +189,8 @@ const COPY: Record<string, {
   },
   ko: {
     title: '탐지 방법론 | AICheck365',
-    description: 'AICheck365는 파일 메타데이터, 디지털 서명, 플랫폼 표시, 생성 파라미터를 분석해 AI 출처 신호를 확인합니다. 모든 분석은 브라우저에서 로컬로 실행되며 파일은 업로드되지 않습니다.',
+    description:
+      'AICheck365는 파일 메타데이터, 디지털 서명, 플랫폼 표시, 생성 파라미터를 분석해 AI 출처 신호를 확인합니다. 모든 분석은 브라우저에서 로컬로 실행되며 파일은 업로드되지 않습니다.',
     h1: 'AICheck365 방법론',
     lead: 'AICheck365는 블랙박스 신경망으로 추측하지 않고, 원본 파일에 남아 있는 관찰 가능한 출처 신호를 파싱해 AI 출처 단서를 확인합니다. 아래는 확인할 수 있는 것과 보장할 수 없는 것의 경계입니다.',
     canCheckHeading: 'AICheck365가 확인할 수 있는 것',
@@ -219,7 +227,8 @@ const COPY: Record<string, {
   },
   de: {
     title: 'Erkennungsmethodik | AICheck365',
-    description: 'AICheck365 prüft AI-Herkunftssignale über Datei-Metadaten, digitale Signaturen, Plattformmarkierungen und Generierungsparameter. Alles läuft lokal im Browser, ohne Datei-Upload.',
+    description:
+      'AICheck365 prüft AI-Herkunftssignale über Datei-Metadaten, digitale Signaturen, Plattformmarkierungen und Generierungsparameter. Alles läuft lokal im Browser, ohne Datei-Upload.',
     h1: 'AICheck365-Methodik',
     lead: 'AICheck365 bewertet AI-Herkunftshinweise, indem beobachtbare Provenienzsignale in der Originaldatei gelesen werden, nicht durch ein Black-Box-Neuronales-Netz. Hier steht, was wir prüfen können und was nicht garantiert werden kann.',
     canCheckHeading: 'Was AICheck365 prüfen kann',
@@ -256,7 +265,8 @@ const COPY: Record<string, {
   },
   fr: {
     title: 'Méthodologie de détection | AICheck365',
-    description: 'AICheck365 recherche les signaux d’origine IA dans les métadonnées de fichier, signatures numériques, marques de plateforme et paramètres de génération. Toute l’analyse s’effectue localement dans le navigateur, sans téléversement.',
+    description:
+      'AICheck365 recherche les signaux d’origine IA dans les métadonnées de fichier, signatures numériques, marques de plateforme et paramètres de génération. Toute l’analyse s’effectue localement dans le navigateur, sans téléversement.',
     h1: 'Méthodologie AICheck365',
     lead: 'AICheck365 identifie des indices d’origine IA en lisant les signaux de provenance observables dans le fichier original, plutôt qu’en utilisant un réseau neuronal opaque. Voici ce que nous pouvons inspecter et ce que nous ne pouvons pas garantir.',
     canCheckHeading: 'Ce qu’AICheck365 peut vérifier',
@@ -281,7 +291,8 @@ const COPY: Record<string, {
       'Les résultats ne remplacent pas une expertise juridique ou forensique.',
       'Les hachages, empreintes et analyses de caractéristiques de contenu sont hors du périmètre de cet outil.',
     ],
-    slogan: 'Les preuves valent mieux que l’intuition. La transparence vaut mieux que les pourcentages.',
+    slogan:
+      'Les preuves valent mieux que l’intuition. La transparence vaut mieux que les pourcentages.',
     linksHeading: 'Liens associés',
     homeLabel: 'Accueil',
     detectorLabel: 'Détecteur (accueil)',
@@ -289,11 +300,13 @@ const COPY: Record<string, {
     platformsLabel: 'Guides plateformes',
     platformsDesc: 'signaux précis de chaque plateforme IA',
     privacyLabel: 'Politique de confidentialité',
-    privacyDesc: 'comment les fichiers sont traités localement et quelles données ne sont jamais envoyées',
+    privacyDesc:
+      'comment les fichiers sont traités localement et quelles données ne sont jamais envoyées',
   },
   es: {
     title: 'Metodología de detección | AICheck365',
-    description: 'AICheck365 comprueba señales de origen IA mediante metadatos de archivo, firmas digitales, marcas de plataforma y parámetros de generación. Todo se analiza localmente en el navegador, sin subir archivos.',
+    description:
+      'AICheck365 comprueba señales de origen IA mediante metadatos de archivo, firmas digitales, marcas de plataforma y parámetros de generación. Todo se analiza localmente en el navegador, sin subir archivos.',
     h1: 'Metodología de AICheck365',
     lead: 'AICheck365 detecta indicios de origen IA leyendo señales de procedencia observables en el archivo original, no mediante una red neuronal de caja negra. Aquí se explica qué podemos inspeccionar y qué no podemos garantizar.',
     canCheckHeading: 'AICheck365 puede comprobar',
@@ -330,7 +343,8 @@ const COPY: Record<string, {
   },
   'pt-BR': {
     title: 'Metodologia de detecção | AICheck365',
-    description: 'O AICheck365 verifica sinais de origem de IA por metadados de arquivo, assinaturas digitais, marcas de plataforma e parâmetros de geração. Toda a análise acontece localmente no navegador, sem upload de arquivos.',
+    description:
+      'O AICheck365 verifica sinais de origem de IA por metadados de arquivo, assinaturas digitais, marcas de plataforma e parâmetros de geração. Toda a análise acontece localmente no navegador, sem upload de arquivos.',
     h1: 'Metodologia do AICheck365',
     lead: 'O AICheck365 detecta pistas de origem de IA analisando sinais de proveniência observáveis no arquivo original, e não usando uma rede neural de caixa-preta. Veja o que podemos inspecionar e o que não podemos garantir.',
     canCheckHeading: 'O que o AICheck365 pode verificar',
@@ -415,12 +429,7 @@ const jsonLd = [
 ];
 ---
 
-<Base
-  title={baseCopy.title}
-  description={baseCopy.description}
-  canonical={pageUrl}
-  jsonLd={jsonLd}
->
+<Base title={baseCopy.title} description={baseCopy.description} canonical={pageUrl} jsonLd={jsonLd}>
   <main class="page content-page">
     <article class="card content-article">
       <nav class="breadcrumb" aria-label="breadcrumb">
@@ -437,14 +446,18 @@ const jsonLd = [
         <section class="methodology-col methodology-col--can">
           <h2>{baseCopy.canCheckHeading}</h2>
           <ul class="content-list methodology-list">
-            {baseCopy.canCheck.map((item) => <li>{item}</li>)}
+            {baseCopy.canCheck.map((item) => (
+              <li>{item}</li>
+            ))}
           </ul>
         </section>
 
         <section class="methodology-col methodology-col--cannot">
           <h2>{baseCopy.cannotHeading}</h2>
           <ul class="content-list methodology-list">
-            {baseCopy.cannot.map((item) => <li>{item}</li>)}
+            {baseCopy.cannot.map((item) => (
+              <li>{item}</li>
+            ))}
           </ul>
         </section>
       </div>
@@ -457,15 +470,18 @@ const jsonLd = [
       <ul class="content-list">
         <li>
           <a href={navPrefix ? `${navPrefix}/` : '/'}>{baseCopy.detectorLabel}</a>
-          {' — '}{baseCopy.detectorDesc}
+          {' — '}
+          {baseCopy.detectorDesc}
         </li>
         <li>
           <a href={`${navPrefix}/platforms/`}>{baseCopy.platformsLabel}</a>
-          {' — '}{baseCopy.platformsDesc}
+          {' — '}
+          {baseCopy.platformsDesc}
         </li>
         <li>
           <a href={`${navPrefix}/privacy/`}>{baseCopy.privacyLabel}</a>
-          {' — '}{baseCopy.privacyDesc}
+          {' — '}
+          {baseCopy.privacyDesc}
         </li>
       </ul>
     </article>
@@ -473,67 +489,67 @@ const jsonLd = [
 </Base>
 
 <style>
-.breadcrumb {
-  font-size: 13px;
-  color: var(--muted);
-  margin-bottom: 18px;
-}
-.breadcrumb a {
-  color: var(--muted);
-  text-decoration: none;
-}
-.breadcrumb a:hover {
-  color: var(--accent-text);
-  text-decoration: underline;
-}
-
-.methodology-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-  margin: 28px 0;
-}
-
-@media (max-width: 680px) {
-  .methodology-grid {
-    grid-template-columns: 1fr;
+  .breadcrumb {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 18px;
   }
-}
+  .breadcrumb a {
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .breadcrumb a:hover {
+    color: var(--accent-text);
+    text-decoration: underline;
+  }
 
-.methodology-col {
-  padding: 20px 22px;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-}
+  .methodology-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin: 28px 0;
+  }
 
-.methodology-col--can {
-  background: rgba(74, 222, 128, 0.06);
-  border-color: rgba(74, 222, 128, 0.25);
-}
+  @media (max-width: 680px) {
+    .methodology-grid {
+      grid-template-columns: 1fr;
+    }
+  }
 
-.methodology-col--cannot {
-  background: rgba(248, 113, 113, 0.06);
-  border-color: rgba(248, 113, 113, 0.25);
-}
+  .methodology-col {
+    padding: 20px 22px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+  }
 
-.methodology-col h2 {
-  margin-top: 0;
-  font-size: 17px;
-}
+  .methodology-col--can {
+    background: rgba(74, 222, 128, 0.06);
+    border-color: rgba(74, 222, 128, 0.25);
+  }
 
-.methodology-slogan-block {
-  margin: 32px 0 24px;
-  padding: 18px 24px;
-  border-left: 4px solid var(--accent);
-  border-radius: 0 10px 10px 0;
-  background: rgba(110, 168, 255, 0.07);
-}
+  .methodology-col--cannot {
+    background: rgba(248, 113, 113, 0.06);
+    border-color: rgba(248, 113, 113, 0.25);
+  }
 
-.methodology-slogan {
-  font-size: 18px;
-  font-weight: 600;
-  font-style: italic;
-  color: var(--text);
-  margin: 0;
-}
+  .methodology-col h2 {
+    margin-top: 0;
+    font-size: 17px;
+  }
+
+  .methodology-slogan-block {
+    margin: 32px 0 24px;
+    padding: 18px 24px;
+    border-left: 4px solid var(--accent);
+    border-radius: 0 10px 10px 0;
+    background: rgba(110, 168, 255, 0.07);
+  }
+
+  .methodology-slogan {
+    font-size: 18px;
+    font-weight: 600;
+    font-style: italic;
+    color: var(--text);
+    margin: 0;
+  }
 </style>

@@ -113,7 +113,9 @@ function metaContent(html, name) {
 }
 
 function cleanText(value = '') {
-  return decodeHtml(value.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+  return decodeHtml(value.replace(/<[^>]+>/g, ' '))
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function extractMarkdownTables(html = '') {
@@ -122,8 +124,9 @@ export function extractMarkdownTables(html = '') {
   for (const tableMatch of mainBody.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)) {
     const rows = [];
     for (const trMatch of tableMatch[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
-      const cells = [...trMatch[1].matchAll(/<(?:th|td)\b[^>]*>([\s\S]*?)<\/(?:th|td)>/gi)]
-        .map((cell) => cleanText(cell[1]).replace(/\|/g, '\\|'));
+      const cells = [...trMatch[1].matchAll(/<(?:th|td)\b[^>]*>([\s\S]*?)<\/(?:th|td)>/gi)].map(
+        (cell) => cleanText(cell[1]).replace(/\|/g, '\\|'),
+      );
       if (cells.some(Boolean)) rows.push(cells);
     }
     if (rows.length < 2) continue;
@@ -145,7 +148,9 @@ function jsonLdNodes(html) {
     nodes.push(value);
     if (value['@graph']) visit(value['@graph']);
   };
-  for (const match of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+  for (const match of html.matchAll(
+    /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
+  )) {
     try {
       visit(JSON.parse(match[1]));
     } catch {
@@ -168,7 +173,17 @@ export function stripLangPrefix(pathname) {
 export function sectionForPath(pathname) {
   const base = stripLangPrefix(pathname);
   if (base === '/') return 'detector';
-  if (base.startsWith('/tools/') || ['/ai-video-detector/', '/ai-illust-checker/', '/ai-image-checker/', '/detector-de-videos-ia/', '/detector-de-imagenes-ia/'].includes(base)) return 'tools';
+  if (
+    base.startsWith('/tools/') ||
+    [
+      '/ai-video-detector/',
+      '/ai-illust-checker/',
+      '/ai-image-checker/',
+      '/detector-de-videos-ia/',
+      '/detector-de-imagenes-ia/',
+    ].includes(base)
+  )
+    return 'tools';
   if (base.startsWith('/platforms/')) return 'platforms';
   if (base.startsWith('/blog/')) return 'guides';
   if (base.startsWith('/research/')) return 'research';
@@ -260,13 +275,30 @@ export function renderLlmsTxt(pages) {
     .map((lang) => pages.find((page) => page.lang === lang && page.pathname === `/${lang}/`))
     .filter(Boolean);
   const regionalSpecialists = pages.filter((page) =>
-    ['/ja/ai-image-checker/', '/ja/ai-illust-checker/', '/ko/ai-image-checker/', '/zh-TW/ai-image-checker/', '/es/detector-de-videos-ia/', '/es/detector-de-imagenes-ia/'].includes(page.pathname),
+    [
+      '/ja/ai-image-checker/',
+      '/ja/ai-illust-checker/',
+      '/ko/ai-image-checker/',
+      '/zh-TW/ai-image-checker/',
+      '/es/detector-de-videos-ia/',
+      '/es/detector-de-imagenes-ia/',
+    ].includes(page.pathname),
   );
   if (localizedHomes.length || regionalSpecialists.length) {
     lines.push('', '## Optional', '');
-    lines.push(...localizedHomes.map((page) => `- [${LANG_NAMES[page.lang]}: ${page.title}](${page.url}): ${page.description}`));
-    lines.push(...regionalSpecialists.map((page) => `- [${LANG_NAMES[page.lang]}: ${page.title}](${page.url}): ${page.description}`));
-    lines.push(`- [Sitemap](${SITE_URL}/sitemap-index.xml): every indexable URL in all ${SUPPORTED_LANGS.length} languages.`);
+    lines.push(
+      ...localizedHomes.map(
+        (page) => `- [${LANG_NAMES[page.lang]}: ${page.title}](${page.url}): ${page.description}`,
+      ),
+    );
+    lines.push(
+      ...regionalSpecialists.map(
+        (page) => `- [${LANG_NAMES[page.lang]}: ${page.title}](${page.url}): ${page.description}`,
+      ),
+    );
+    lines.push(
+      `- [Sitemap](${SITE_URL}/sitemap-index.xml): every indexable URL in all ${SUPPORTED_LANGS.length} languages.`,
+    );
   }
   return `${lines.join('\n')}\n`;
 }
@@ -332,12 +364,16 @@ function main() {
   const pages = collectPages(distDir);
   const missingTitle = pages.filter((page) => !page.title);
   if (missingTitle.length) {
-    throw new Error(`llms.txt: pages without <title>: ${missingTitle.map((page) => page.pathname).join(', ')}`);
+    throw new Error(
+      `llms.txt: pages without <title>: ${missingTitle.map((page) => page.pathname).join(', ')}`,
+    );
   }
   fs.writeFileSync(path.join(distDir, 'llms.txt'), renderLlmsTxt(pages));
   fs.writeFileSync(path.join(distDir, 'llms-full.txt'), renderLlmsFullTxt(pages));
   const fullCount = pages.filter((page) => FULL_TEXT_LANGS.has(page.lang)).length;
-  console.log(`Wrote llms.txt and llms-full.txt from ${pages.length} indexable pages (${fullCount} in full text).`);
+  console.log(
+    `Wrote llms.txt and llms-full.txt from ${pages.length} indexable pages (${fullCount} in full text).`,
+  );
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

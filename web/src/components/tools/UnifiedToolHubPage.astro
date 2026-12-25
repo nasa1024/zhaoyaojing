@@ -4,21 +4,24 @@ import { TOOL_LANGS, TOOL_LOCALES, TOOL_SLUGS } from '../../data/localized-tools
 
 const SITE_URL = 'https://www.aicheck365.com';
 const segment = Astro.url.pathname.split('/').filter(Boolean)[0];
-const lang = TOOL_LANGS.includes(Astro.params.lang ?? segment) ? (Astro.params.lang ?? segment) : 'zh-CN';
+const lang = TOOL_LANGS.includes(Astro.params.lang ?? segment)
+  ? (Astro.params.lang ?? segment)
+  : 'zh-CN';
 const locale = TOOL_LOCALES[lang] ?? TOOL_LOCALES.en;
 const prefix = lang === 'zh-CN' ? '' : `/${lang}`;
 const homeHref = prefix ? `${prefix}/` : '/';
 const toolsHref = `${prefix}/tools/`;
 const canonical = `${SITE_URL}${toolsHref}`;
-const extraEnTools = lang === 'en'
-  ? [
-      {
-        href: '/en/tools/ai-image-metadata-viewer/',
-        h1: 'AI Image Metadata Viewer: EXIF, XMP, PNG & C2PA',
-        lead: 'Inspect EXIF, XMP, IPTC, C2PA Content Credentials, ComfyUI workflow JSON, and A1111 PNG parameters together in one local browser view.',
-      },
-    ]
-  : [];
+const extraEnTools =
+  lang === 'en'
+    ? [
+        {
+          href: '/en/tools/ai-image-metadata-viewer/',
+          h1: 'AI Image Metadata Viewer: EXIF, XMP, PNG & C2PA',
+          lead: 'Inspect EXIF, XMP, IPTC, C2PA Content Credentials, ComfyUI workflow JSON, and A1111 PNG parameters together in one local browser view.',
+        },
+      ]
+    : [];
 const itemListEntries = [
   ...TOOL_SLUGS.map((slug) => ({
     name: locale.tools[slug].h1,
@@ -65,7 +68,14 @@ const jsonLd = [
 ];
 ---
 
-<ToolBase title={locale.hub.title} description={locale.hub.description} canonical={canonical} lang={lang} jsonLd={jsonLd} toolType="hub">
+<ToolBase
+  title={locale.hub.title}
+  description={locale.hub.description}
+  canonical={canonical}
+  lang={lang}
+  jsonLd={jsonLd}
+  toolType="hub"
+>
   <main class="page content-page">
     <div class="content-hero card">
       <h1>{locale.hub.h1}</h1>
@@ -73,7 +83,13 @@ const jsonLd = [
       <div class="cta-box">
         <h2>{locale.hub.mainName}</h2>
         <p>{locale.hub.mainDesc}</p>
-        <a href={homeHref} class="primary" style="display:inline-block;text-decoration:none;padding:12px 28px;">{locale.hub.mainName} →</a>
+        <a
+          href={homeHref}
+          class="primary"
+          style="display:inline-block;text-decoration:none;padding:12px 28px;"
+        >
+          {locale.hub.mainName} →
+        </a>
       </div>
     </div>
 
@@ -82,7 +98,9 @@ const jsonLd = [
         const tool = locale.tools[slug];
         return (
           <a href={`${toolsHref}${slug}/`} class="platform-card card tool-hub-card">
-            <div class="platform-card-header"><h2>{tool.h1}</h2></div>
+            <div class="platform-card-header">
+              <h2>{tool.h1}</h2>
+            </div>
             <p>{tool.lead}</p>
             <span class="card-link">{locale.nav.tools} →</span>
           </a>
@@ -90,7 +108,9 @@ const jsonLd = [
       })}
       {extraEnTools.map((tool) => (
         <a href={tool.href} class="platform-card card tool-hub-card">
-          <div class="platform-card-header"><h2>{tool.h1}</h2></div>
+          <div class="platform-card-header">
+            <h2>{tool.h1}</h2>
+          </div>
           <p>{tool.lead}</p>
           <span class="card-link">{locale.nav.tools} →</span>
         </a>

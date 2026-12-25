@@ -1,5 +1,8 @@
 ---
-import { GUIDE as DEEPFAKE_GUIDE, SLUG as DEEPFAKE_GUIDE_SLUG } from '../data/deepfake-video-guide.js';
+import {
+  GUIDE as DEEPFAKE_GUIDE,
+  SLUG as DEEPFAKE_GUIDE_SLUG,
+} from '../data/deepfake-video-guide.js';
 import Base from '../layouts/Base.astro';
 import Detector from '../components/Detector.astro';
 import HeroVisual from '../components/HeroVisual.astro';
@@ -17,12 +20,25 @@ const urlLang = Astro.url.pathname.split('/').filter(Boolean)[0];
 const pageLang = SUPPORTED_LANGS.includes(urlLang) ? urlLang : 'zh-CN';
 const prefix = pageLang === 'zh-CN' ? '' : `/${pageLang}`;
 
-const tickerItems = ['C2PA', 'EXIF', 'XMP', 'IPTC', 'PNG tEXt', 'Content Credentials', 'digitalSourceType', 'claim_generator', 'MP4 SEI', 'JUMBF', 'SynthID'];
+const tickerItems = [
+  'C2PA',
+  'EXIF',
+  'XMP',
+  'IPTC',
+  'PNG tEXt',
+  'Content Credentials',
+  'digitalSourceType',
+  'claim_generator',
+  'MP4 SEI',
+  'JUMBF',
+  'SynthID',
+];
 
 const homeCopy = {
   'zh-CN': {
     title: 'AICheck365 · AI 图片/视频检测 | 免费识别 AI 生成内容',
-    description: '在浏览器本地检测图片/视频里的 AI 来源线索。支持 EXIF、XMP、C2PA、PNG 文本块、MP4/MOV 元数据和视频帧水印线索，不上传文件。',
+    description:
+      '在浏览器本地检测图片/视频里的 AI 来源线索。支持 EXIF、XMP、C2PA、PNG 文本块、MP4/MOV 元数据和视频帧水印线索，不上传文件。',
     eyebrow: 'AI 图片/视频来源检测',
     h1: 'AI 图片/视频检测：别问它像不像，看它留下了什么',
     lead: '拖入原始图片或视频。AICheck365 会检查 C2PA、EXIF、XMP、PNG 文本、生成参数和视频容器中的来源线索。',
@@ -37,12 +53,20 @@ const homeCopy = {
     originalDesc: '保留元数据的原始文件命中率更高',
     explain: '结果可解释',
     explainDesc: '列出命中的字段和置信度',
-    notice: '<strong>重要提示：</strong>这不是万能 AI 鉴定器。它只读取当前文件里还保留的 EXIF / XMP / C2PA / PNG 文本块 / MP4/MOV 元数据 / 文件名等线索。视频帧分析会在本地浏览器执行，可能较慢。',
+    notice:
+      '<strong>重要提示：</strong>这不是万能 AI 鉴定器。它只读取当前文件里还保留的 EXIF / XMP / C2PA / PNG 文本块 / MP4/MOV 元数据 / 文件名等线索。视频帧分析会在本地浏览器执行，可能较慢。',
     seoTitle: '这个工具到底在查什么？',
-    seoP1: 'AICheck365 主要查图片/视频文件里保留下来的<strong>来源线索</strong>，比如 EXIF、XMP、C2PA、PNG 文本块、MP4/MOV 元数据、文件名和抽样视频帧水印。这些信息有时会记录生成工具、模型或内容来源类型。',
-    seoP2: '目前可以识别 Gemini、Google Imagen、DALL-E / GPT Image、Midjourney、Stable Diffusion、Adobe Firefly、可灵 Kling、Sora、Runway、Pika 等平台留下的常见痕迹。',
+    seoP1:
+      'AICheck365 主要查图片/视频文件里保留下来的<strong>来源线索</strong>，比如 EXIF、XMP、C2PA、PNG 文本块、MP4/MOV 元数据、文件名和抽样视频帧水印。这些信息有时会记录生成工具、模型或内容来源类型。',
+    seoP2:
+      '目前可以识别 Gemini、Google Imagen、DALL-E / GPT Image、Midjourney、Stable Diffusion、Adobe Firefly、可灵 Kling、Sora、Runway、Pika 等平台留下的常见痕迹。',
     usageTitle: '使用须知',
-    usage: ['检测基于元数据信号，不是看像素猜图，所以不适合判断被清洗过的文件', '经过社交平台压缩或转码的文件，元数据通常被剥离', '截图、录屏和重新导出的文件也会丢失原始元数据', '结果适合做快速判断，不适合作为法律鉴定结论'],
+    usage: [
+      '检测基于元数据信号，不是看像素猜图，所以不适合判断被清洗过的文件',
+      '经过社交平台压缩或转码的文件，元数据通常被剥离',
+      '截图、录屏和重新导出的文件也会丢失原始元数据',
+      '结果适合做快速判断，不适合作为法律鉴定结论',
+    ],
     platformsLink: '平台检测指南',
     videoGuideLink: 'AI 视频检测指南',
     tickerPause: '暂停滚动',
@@ -50,7 +74,8 @@ const homeCopy = {
   },
   en: {
     title: 'Free AI Image & Video Detector — Runs in Your Browser | AICheck365',
-    description: 'Free AI image and video detector that runs in your browser. It reads C2PA Content Credentials, EXIF/XMP, PNG text chunks and MP4/MOV metadata — no uploads, no signup.',
+    description:
+      'Free AI image and video detector that runs in your browser. It reads C2PA Content Credentials, EXIF/XMP, PNG text chunks and MP4/MOV metadata — no uploads, no signup.',
     eyebrow: 'AI Image/Video Origin Detection',
     h1: 'AI Image & Video Detector: see what the file left behind',
     lead: 'Drop in an original image or video. AICheck365 inspects the C2PA, EXIF, XMP, PNG text, generation parameters, and video-container origin clues.',
@@ -65,12 +90,20 @@ const homeCopy = {
     originalDesc: 'Original files retain more detectable signals',
     explain: 'Explainable results',
     explainDesc: 'Matched fields and confidence are listed',
-    notice: '<strong>Important:</strong> This is not a magic AI detector. It only reads EXIF / XMP / C2PA / PNG text chunks / MP4/MOV metadata / file-name signals that still exist in the file. Video-frame analysis runs locally and may be slower.',
+    notice:
+      '<strong>Important:</strong> This is not a magic AI detector. It only reads EXIF / XMP / C2PA / PNG text chunks / MP4/MOV metadata / file-name signals that still exist in the file. Video-frame analysis runs locally and may be slower.',
     seoTitle: 'What does this tool actually check?',
-    seoP1: 'AICheck365 looks for <strong>source signals</strong> preserved in image and video files: EXIF, XMP, C2PA, PNG text chunks, MP4/MOV metadata, file names, and sampled video-frame watermarks.',
-    seoP2: 'It can recognize common traces from Gemini, Google Imagen, DALL-E / GPT Image, Midjourney, Stable Diffusion, Adobe Firefly, Kling, Sora, Runway, Pika, and similar platforms.',
+    seoP1:
+      'AICheck365 looks for <strong>source signals</strong> preserved in image and video files: EXIF, XMP, C2PA, PNG text chunks, MP4/MOV metadata, file names, and sampled video-frame watermarks.',
+    seoP2:
+      'It can recognize common traces from Gemini, Google Imagen, DALL-E / GPT Image, Midjourney, Stable Diffusion, Adobe Firefly, Kling, Sora, Runway, Pika, and similar platforms.',
     usageTitle: 'How to interpret results',
-    usage: ['Detection is based on metadata and container signals, not pixel guessing', 'Social-media compression or transcoding often strips metadata', 'Screenshots, screen recordings, and re-exports lose original signals', 'Results are useful for quick triage, not legal attribution'],
+    usage: [
+      'Detection is based on metadata and container signals, not pixel guessing',
+      'Social-media compression or transcoding often strips metadata',
+      'Screenshots, screen recordings, and re-exports lose original signals',
+      'Results are useful for quick triage, not legal attribution',
+    ],
     platformsLink: 'Platform guides',
     videoGuideLink: 'AI video detection guide',
     tickerPause: 'Pause ticker',
@@ -78,7 +111,8 @@ const homeCopy = {
   },
   ja: {
     title: '無料のAI画像・動画判定ツール｜ブラウザ内で確認 | AICheck365',
-    description: '無料のAI画像・動画判定ツール。C2PA、EXIF/XMP、PNG テキスト、MP4/MOVメタデータをブラウザ内で確認できます。ファイルはアップロードされません。',
+    description:
+      '無料のAI画像・動画判定ツール。C2PA、EXIF/XMP、PNG テキスト、MP4/MOVメタデータをブラウザ内で確認できます。ファイルはアップロードされません。',
     eyebrow: 'AI画像/動画の出所検出',
     h1: '無料のAI画像・動画判定ツール：ブラウザ内でファイルの痕跡を確認',
     lead: 'オリジナルの画像や動画をドロップするだけ。AICheck365 が C2PA、EXIF、XMP、PNG テキスト、生成パラメータ、動画コンテナを調べ、AI 生成の痕跡が残っていないかを確認します。',
@@ -93,12 +127,20 @@ const homeCopy = {
     originalDesc: '加工や転送を経ていない元ファイルほどシグナルが残っています',
     explain: '説明可能な結果',
     explainDesc: '一致したシグナル・信頼度・フィールドの詳細を表示します',
-    notice: '<strong>ご注意：</strong>これは「何でも見抜ける」万能の AI 判定ツールではありません。ファイルに現在も残っている EXIF / XMP / C2PA / PNG テキストチャンク / MP4・MOV メタデータ / ファイル名などの手がかりを読み取り、判断を補助します。SNS での再圧縮やスクリーンショット、再書き出しを経たファイルでは、多くのシグナルがすでに失われています。動画のフレーム分析はブラウザ内で実行されるため、時間がかかる場合があります。',
+    notice:
+      '<strong>ご注意：</strong>これは「何でも見抜ける」万能の AI 判定ツールではありません。ファイルに現在も残っている EXIF / XMP / C2PA / PNG テキストチャンク / MP4・MOV メタデータ / ファイル名などの手がかりを読み取り、判断を補助します。SNS での再圧縮やスクリーンショット、再書き出しを経たファイルでは、多くのシグナルがすでに失われています。動画のフレーム分析はブラウザ内で実行されるため、時間がかかる場合があります。',
     seoTitle: 'このツールは何を確認しますか？',
-    seoP1: 'AICheck365 は、画像・動画ファイルの内部に残る<strong>出所シグナル</strong>を確認します。対象となるのは EXIF、XMP、C2PA、PNG テキストチャンク、MP4/MOV メタデータ、ファイル名、抽出した動画フレームの透かしなどです。これらの領域には、生成に使われたツールやモデル、コンテンツの由来が記録されていることがあります。',
-    seoP2: '現在は Gemini、Google Imagen、DALL-E / GPT Image、Midjourney、Stable Diffusion、Adobe Firefly、Kling、Sora、Runway、Pika など、主要な生成 AI プラットフォームが残す代表的な痕跡を識別できます。',
+    seoP1:
+      'AICheck365 は、画像・動画ファイルの内部に残る<strong>出所シグナル</strong>を確認します。対象となるのは EXIF、XMP、C2PA、PNG テキストチャンク、MP4/MOV メタデータ、ファイル名、抽出した動画フレームの透かしなどです。これらの領域には、生成に使われたツールやモデル、コンテンツの由来が記録されていることがあります。',
+    seoP2:
+      '現在は Gemini、Google Imagen、DALL-E / GPT Image、Midjourney、Stable Diffusion、Adobe Firefly、Kling、Sora、Runway、Pika など、主要な生成 AI プラットフォームが残す代表的な痕跡を識別できます。',
     usageTitle: '利用上の注意',
-    usage: ['検出はメタデータやコンテナ情報などの「シグナル」に基づきます。見た目（ピクセル）だけから AI かどうかを推測するものではありません', 'SNS やメッセージアプリを経由したファイルは、圧縮・再エンコードによってメタデータが失われていることがよくあります', 'スクリーンショットや画面録画、再書き出しを行うと、元ファイルにあったシグナルはほぼ失われます', '検出結果はあくまで一次的な参考情報です。法的な証拠や専門的な鑑定の代わりにはなりません'],
+    usage: [
+      '検出はメタデータやコンテナ情報などの「シグナル」に基づきます。見た目（ピクセル）だけから AI かどうかを推測するものではありません',
+      'SNS やメッセージアプリを経由したファイルは、圧縮・再エンコードによってメタデータが失われていることがよくあります',
+      'スクリーンショットや画面録画、再書き出しを行うと、元ファイルにあったシグナルはほぼ失われます',
+      '検出結果はあくまで一次的な参考情報です。法的な証拠や専門的な鑑定の代わりにはなりません',
+    ],
     platformsLink: 'プラットフォーム別検出ガイド',
     videoGuideLink: 'AI動画検出ガイド',
     tickerPause: 'ティッカーを一時停止',
@@ -154,18 +196,37 @@ const homeCopy = {
     faq: {
       title: 'よくある質問',
       items: [
-        ['本当に無料で使えますか？', 'はい。すべての機能を無料で利用でき、アカウント登録も不要です。ファイルはブラウザ内で解析され、サーバーにアップロードされることはありません。'],
-        ['AI 生成かどうかを 100% 判定できますか？', 'いいえ。100% の判定はどんなツールにも不可能です。AICheck365 は、ファイルに実際に残っている出所シグナルを根拠つきで提示し、確度の高い判断を支援します。シグナルが見つからない場合でも、AI 生成の可能性を完全に否定することはできません。'],
-        ['AI動画判定ツールとして使えますか？', 'はい。元の MP4 や MOV を入れると、C2PA の署名、コンテナ内のツール名、SEI マーカーを確認し、何もなければ数枚のフレームを抽出して既知の透かしを探します。登録不要で、動画はアップロードされません。'],
-        ['SNS からダウンロードした画像やスクリーンショットでも判定できますか？', '解析自体は可能ですが、SNS の再圧縮やスクリーンショットの過程でメタデータの大部分が失われるため、シグナルは検出されにくくなります。できるだけ加工や転送を経ていないオリジナルのファイルで確認することをおすすめします。'],
-        ['ディープフェイク動画も検出できますか？', 'MP4/MOV コンテナのメタデータ、SEI、抽出フレームの透かしなど、動画ファイルに残る出所シグナルを確認できます。ただし、すべてのディープフェイクを検出できるわけではありません。顔の入れ替えのように記録が残りにくい動画は、ディープフェイク動画の見分け方で確認手順を紹介しています。'],
-        ['どの生成 AI プラットフォームに対応していますか？', 'Gemini、Google Imagen、DALL-E / GPT Image、Midjourney、Stable Diffusion、Adobe Firefly、Kling、Sora、Runway、Pika などの代表的な痕跡パターンに対応しています。各プラットフォームの詳細はプラットフォーム別検出ガイドで確認できます。'],
+        [
+          '本当に無料で使えますか？',
+          'はい。すべての機能を無料で利用でき、アカウント登録も不要です。ファイルはブラウザ内で解析され、サーバーにアップロードされることはありません。',
+        ],
+        [
+          'AI 生成かどうかを 100% 判定できますか？',
+          'いいえ。100% の判定はどんなツールにも不可能です。AICheck365 は、ファイルに実際に残っている出所シグナルを根拠つきで提示し、確度の高い判断を支援します。シグナルが見つからない場合でも、AI 生成の可能性を完全に否定することはできません。',
+        ],
+        [
+          'AI動画判定ツールとして使えますか？',
+          'はい。元の MP4 や MOV を入れると、C2PA の署名、コンテナ内のツール名、SEI マーカーを確認し、何もなければ数枚のフレームを抽出して既知の透かしを探します。登録不要で、動画はアップロードされません。',
+        ],
+        [
+          'SNS からダウンロードした画像やスクリーンショットでも判定できますか？',
+          '解析自体は可能ですが、SNS の再圧縮やスクリーンショットの過程でメタデータの大部分が失われるため、シグナルは検出されにくくなります。できるだけ加工や転送を経ていないオリジナルのファイルで確認することをおすすめします。',
+        ],
+        [
+          'ディープフェイク動画も検出できますか？',
+          'MP4/MOV コンテナのメタデータ、SEI、抽出フレームの透かしなど、動画ファイルに残る出所シグナルを確認できます。ただし、すべてのディープフェイクを検出できるわけではありません。顔の入れ替えのように記録が残りにくい動画は、ディープフェイク動画の見分け方で確認手順を紹介しています。',
+        ],
+        [
+          'どの生成 AI プラットフォームに対応していますか？',
+          'Gemini、Google Imagen、DALL-E / GPT Image、Midjourney、Stable Diffusion、Adobe Firefly、Kling、Sora、Runway、Pika などの代表的な痕跡パターンに対応しています。各プラットフォームの詳細はプラットフォーム別検出ガイドで確認できます。',
+        ],
       ],
     },
   },
   ko: {
     title: '무료 AI 사진·이미지·영상 판독기 | 브라우저에서 판별 | AICheck365',
-    description: '무료 AI 사진·이미지 판독기입니다. 브라우저에서 사진과 영상의 EXIF, XMP, C2PA, PNG 텍스트, MP4/MOV 메타데이터를 확인합니다. 파일은 업로드되지 않습니다.',
+    description:
+      '무료 AI 사진·이미지 판독기입니다. 브라우저에서 사진과 영상의 EXIF, XMP, C2PA, PNG 텍스트, MP4/MOV 메타데이터를 확인합니다. 파일은 업로드되지 않습니다.',
     eyebrow: 'AI 이미지/비디오 출처 감지',
     h1: '무료 AI 사진·이미지·영상 판독기: 브라우저에서 파일의 흔적 확인',
     lead: '원본 이미지나 동영상을 드롭해 AI 생성 여부를 판별하세요. AICheck365는 C2PA, EXIF, XMP, PNG 텍스트, 생성 파라미터, 동영상 컨테이너의 출처 단서를 검사합니다.',
@@ -180,12 +241,20 @@ const homeCopy = {
     originalDesc: '원본 파일일수록 감지 가능한 신호가 많습니다',
     explain: '설명 가능한 결과',
     explainDesc: '일치한 필드와 신뢰도를 표시합니다',
-    notice: '<strong>중요:</strong> 만능 AI 판별기가 아닙니다. 파일에 남아 있는 EXIF / XMP / C2PA / PNG 텍스트 / MP4/MOV 메타데이터 / 파일명 단서만 읽습니다. 비디오 프레임 분석은 로컬에서 실행되며 느릴 수 있습니다.',
+    notice:
+      '<strong>중요:</strong> 만능 AI 판별기가 아닙니다. 파일에 남아 있는 EXIF / XMP / C2PA / PNG 텍스트 / MP4/MOV 메타데이터 / 파일명 단서만 읽습니다. 비디오 프레임 분석은 로컬에서 실행되며 느릴 수 있습니다.',
     seoTitle: '이 도구는 무엇을 확인하나요?',
-    seoP1: 'AICheck365는 이미지/비디오 파일에 보존된 <strong>출처 신호</strong>를 확인합니다. EXIF, XMP, C2PA, PNG 텍스트, MP4/MOV 메타데이터, 파일명, 샘플 프레임 워터마크가 포함됩니다.',
-    seoP2: 'Gemini, Google Imagen, DALL-E / GPT Image, Midjourney, Stable Diffusion, Adobe Firefly, Kling, Sora, Runway, Pika 등의 흔적을 식별할 수 있습니다.',
+    seoP1:
+      'AICheck365는 이미지/비디오 파일에 보존된 <strong>출처 신호</strong>를 확인합니다. EXIF, XMP, C2PA, PNG 텍스트, MP4/MOV 메타데이터, 파일명, 샘플 프레임 워터마크가 포함됩니다.',
+    seoP2:
+      'Gemini, Google Imagen, DALL-E / GPT Image, Midjourney, Stable Diffusion, Adobe Firefly, Kling, Sora, Runway, Pika 등의 흔적을 식별할 수 있습니다.',
     usageTitle: '결과 해석',
-    usage: ['감지는 픽셀 추측이 아니라 메타데이터와 컨테이너 신호에 기반합니다', '소셜 플랫폼 압축과 전송은 메타데이터를 제거할 수 있습니다', '스크린샷, 화면 녹화, 재내보내기는 원본 신호를 잃게 합니다', '결과는 빠른 참고용이며 법적 감정이 아닙니다'],
+    usage: [
+      '감지는 픽셀 추측이 아니라 메타데이터와 컨테이너 신호에 기반합니다',
+      '소셜 플랫폼 압축과 전송은 메타데이터를 제거할 수 있습니다',
+      '스크린샷, 화면 녹화, 재내보내기는 원본 신호를 잃게 합니다',
+      '결과는 빠른 참고용이며 법적 감정이 아닙니다',
+    ],
     platformsLink: '플랫폼 가이드',
     tickerPause: '티커 일시정지',
     tickerResume: '티커 재생',
@@ -193,17 +262,33 @@ const homeCopy = {
     faq: {
       title: '자주 묻는 질문',
       items: [
-        ['AI 영상 판독기는 무료인가요?', '네. 회원 가입 없이 무료로 쓸 수 있습니다. 영상은 서버로 보내지 않고 브라우저에서 분석합니다.'],
-        ['AI 영상인지 어떻게 판별하나요?', '원본 MP4나 MOV를 넣으면 C2PA 서명, 컨테이너의 도구 이름, SEI 마커를 먼저 확인합니다. 여기서 아무것도 나오지 않으면 몇 개 프레임을 뽑아 알려진 워터마크가 있는지 봅니다. 찾은 항목은 어느 필드에서 나왔는지 함께 표시합니다.'],
-        ['카카오톡이나 유튜브에서 받은 파일도 판별할 수 있나요?', '업로드하거나 전송할 때 다시 압축되면 메타데이터가 사라지는 경우가 많습니다. 올린 사람에게 원본을 받거나 가장 먼저 올라온 영상을 찾아보세요.'],
-        ['아무 신호도 없으면 진짜 영상인가요?', '아닙니다. 이 파일에 읽을 수 있는 기록이 없다는 뜻입니다. AI로 만든 뒤 기록이 지워진 영상도 같은 결과가 나옵니다.'],
-        ['딥페이크도 찾을 수 있나요?', '파일에 도구 기록이 남아 있을 때만 확인할 수 있습니다. 얼굴 합성 영상은 기록이 없는 경우가 많으니 딥페이크 영상 확인 방법 가이드에 따라 출처부터 살펴보세요.'],
+        [
+          'AI 영상 판독기는 무료인가요?',
+          '네. 회원 가입 없이 무료로 쓸 수 있습니다. 영상은 서버로 보내지 않고 브라우저에서 분석합니다.',
+        ],
+        [
+          'AI 영상인지 어떻게 판별하나요?',
+          '원본 MP4나 MOV를 넣으면 C2PA 서명, 컨테이너의 도구 이름, SEI 마커를 먼저 확인합니다. 여기서 아무것도 나오지 않으면 몇 개 프레임을 뽑아 알려진 워터마크가 있는지 봅니다. 찾은 항목은 어느 필드에서 나왔는지 함께 표시합니다.',
+        ],
+        [
+          '카카오톡이나 유튜브에서 받은 파일도 판별할 수 있나요?',
+          '업로드하거나 전송할 때 다시 압축되면 메타데이터가 사라지는 경우가 많습니다. 올린 사람에게 원본을 받거나 가장 먼저 올라온 영상을 찾아보세요.',
+        ],
+        [
+          '아무 신호도 없으면 진짜 영상인가요?',
+          '아닙니다. 이 파일에 읽을 수 있는 기록이 없다는 뜻입니다. AI로 만든 뒤 기록이 지워진 영상도 같은 결과가 나옵니다.',
+        ],
+        [
+          '딥페이크도 찾을 수 있나요?',
+          '파일에 도구 기록이 남아 있을 때만 확인할 수 있습니다. 얼굴 합성 영상은 기록이 없는 경우가 많으니 딥페이크 영상 확인 방법 가이드에 따라 출처부터 살펴보세요.',
+        ],
       ],
     },
   },
   de: {
     title: 'KI-Bilder & Videos kostenlos prüfen — im Browser | AICheck365',
-    description: 'Kostenlose KI-Bild- und Videoerkennung direkt im Browser: liest C2PA Content Credentials, EXIF/XMP, PNG-Text und MP4/MOV-Metadaten — ohne Upload, ohne Anmeldung.',
+    description:
+      'Kostenlose KI-Bild- und Videoerkennung direkt im Browser: liest C2PA Content Credentials, EXIF/XMP, PNG-Text und MP4/MOV-Metadaten — ohne Upload, ohne Anmeldung.',
     eyebrow: 'AI-Bild- und Videoherkunft',
     h1: 'KI-Bild- und Video-Detektor: sieh, was die Datei hinterlassen hat',
     lead: 'Legen Sie ein Originalbild oder -video ab. AICheck365 prüft C2PA, EXIF, XMP, PNG-Text, Generierungsparameter und Video-Container auf Herkunftshinweise.',
@@ -218,12 +303,20 @@ const homeCopy = {
     originalDesc: 'Originaldateien enthalten mehr prüfbare Signale',
     explain: 'Erklärbare Ergebnisse',
     explainDesc: 'Felder und Konfidenz werden angezeigt',
-    notice: '<strong>Wichtig:</strong> Dies ist kein magischer AI-Detektor. Er liest nur vorhandene EXIF / XMP / C2PA / PNG-Text / MP4/MOV-Metadaten / Dateinamen-Signale. Video-Frame-Analyse läuft lokal und kann langsamer sein.',
+    notice:
+      '<strong>Wichtig:</strong> Dies ist kein magischer AI-Detektor. Er liest nur vorhandene EXIF / XMP / C2PA / PNG-Text / MP4/MOV-Metadaten / Dateinamen-Signale. Video-Frame-Analyse läuft lokal und kann langsamer sein.',
     seoTitle: 'Was prüft dieses Tool?',
-    seoP1: 'AICheck365 sucht nach <strong>Herkunftssignalen</strong> in Bild- und Videodateien: EXIF, XMP, C2PA, PNG-Text, MP4/MOV-Metadaten, Dateinamen und Frame-Wasserzeichen.',
-    seoP2: 'Erkannt werden typische Spuren von Gemini, Google Imagen, DALL-E / GPT Image, Midjourney, Stable Diffusion, Adobe Firefly, Kling, Sora, Runway, Pika und ähnlichen Plattformen.',
+    seoP1:
+      'AICheck365 sucht nach <strong>Herkunftssignalen</strong> in Bild- und Videodateien: EXIF, XMP, C2PA, PNG-Text, MP4/MOV-Metadaten, Dateinamen und Frame-Wasserzeichen.',
+    seoP2:
+      'Erkannt werden typische Spuren von Gemini, Google Imagen, DALL-E / GPT Image, Midjourney, Stable Diffusion, Adobe Firefly, Kling, Sora, Runway, Pika und ähnlichen Plattformen.',
     usageTitle: 'Hinweise',
-    usage: ['Die Prüfung basiert auf Metadaten und Container-Signalen, nicht auf Pixelraten', 'Social-Media-Kompression oder Transcoding entfernt oft Metadaten', 'Screenshots, Bildschirmaufnahmen und Re-Exports verlieren Originalsignale', 'Ergebnisse sind schnelle Hinweise, keine rechtliche Bewertung'],
+    usage: [
+      'Die Prüfung basiert auf Metadaten und Container-Signalen, nicht auf Pixelraten',
+      'Social-Media-Kompression oder Transcoding entfernt oft Metadaten',
+      'Screenshots, Bildschirmaufnahmen und Re-Exports verlieren Originalsignale',
+      'Ergebnisse sind schnelle Hinweise, keine rechtliche Bewertung',
+    ],
     platformsLink: 'Plattform-Guides',
     videoGuideLink: 'KI-Videoerkennungs-Guide',
     tickerPause: 'Ticker pausieren',
@@ -231,35 +324,46 @@ const homeCopy = {
   },
   fr: {
     title: "Détecteur d'images et vidéos IA gratuit — navigateur | AICheck365",
-    description: "Détecteur d'images et vidéos IA gratuit qui tourne dans votre navigateur : lit le C2PA, les métadonnées EXIF/XMP, les textes PNG et MP4/MOV. Sans envoi de fichier.",
-    eyebrow: "Détection d’origine image/vidéo IA",
+    description:
+      "Détecteur d'images et vidéos IA gratuit qui tourne dans votre navigateur : lit le C2PA, les métadonnées EXIF/XMP, les textes PNG et MP4/MOV. Sans envoi de fichier.",
+    eyebrow: 'Détection d’origine image/vidéo IA',
     h1: "Détecteur d'images et vidéos IA : voyez ce que le fichier a laissé",
-    lead: "Déposez une image ou vidéo originale. AICheck365 inspecte C2PA, EXIF, XMP, texte PNG, paramètres de génération et les conteneurs vidéo pour y trouver des indices d’origine.",
-    uploads: "Téléversements serveur",
-    local: "Traitement local",
-    privacy: "Confidentialité d’abord",
-    privacyDesc: "Les fichiers restent dans le navigateur",
-    heroPrivacy: "Les fichiers sont traités dans votre navigateur et ne quittent jamais votre appareil.",
-    ctaPrimary: "Déposer un fichier original",
-    ctaSecondary: "D’abord inspecter un vrai exemple",
-    original: "Idéal avec les originaux",
-    originalDesc: "Les fichiers originaux gardent plus de signaux",
-    explain: "Résultats explicables",
-    explainDesc: "Champs trouvés et confiance sont listés",
-    notice: "<strong>Important :</strong> ce n’est pas un détecteur IA magique. Il lit seulement les signaux EXIF / XMP / C2PA / texte PNG / métadonnées MP4/MOV / noms de fichier encore présents. L’analyse de frames vidéo est locale et peut être lente.",
-    seoTitle: "Que vérifie cet outil ?",
-    seoP1: "AICheck365 cherche les <strong>signaux d’origine</strong> conservés dans les images et vidéos : EXIF, XMP, C2PA, texte PNG, métadonnées MP4/MOV, noms de fichier et filigranes de frames.",
-    seoP2: "Il reconnaît des traces courantes de Gemini, Google Imagen, DALL-E / GPT Image, Midjourney, Stable Diffusion, Adobe Firefly, Kling, Sora, Runway, Pika et plateformes similaires.",
-    usageTitle: "À savoir",
-    usage: ["La détection repose sur métadonnées et conteneurs, pas sur une simple lecture des pixels", "La compression ou le transcodage social supprime souvent les métadonnées", "Captures, enregistrements écran et réexports perdent les signaux originaux", "Les résultats aident au tri rapide, pas à une conclusion juridique"],
-    platformsLink: "Guides plateformes",
-    videoGuideLink: "Guide de détection vidéo IA",
-    tickerPause: "Mettre en pause",
-    tickerResume: "Reprendre",
+    lead: 'Déposez une image ou vidéo originale. AICheck365 inspecte C2PA, EXIF, XMP, texte PNG, paramètres de génération et les conteneurs vidéo pour y trouver des indices d’origine.',
+    uploads: 'Téléversements serveur',
+    local: 'Traitement local',
+    privacy: 'Confidentialité d’abord',
+    privacyDesc: 'Les fichiers restent dans le navigateur',
+    heroPrivacy:
+      'Les fichiers sont traités dans votre navigateur et ne quittent jamais votre appareil.',
+    ctaPrimary: 'Déposer un fichier original',
+    ctaSecondary: 'D’abord inspecter un vrai exemple',
+    original: 'Idéal avec les originaux',
+    originalDesc: 'Les fichiers originaux gardent plus de signaux',
+    explain: 'Résultats explicables',
+    explainDesc: 'Champs trouvés et confiance sont listés',
+    notice:
+      '<strong>Important :</strong> ce n’est pas un détecteur IA magique. Il lit seulement les signaux EXIF / XMP / C2PA / texte PNG / métadonnées MP4/MOV / noms de fichier encore présents. L’analyse de frames vidéo est locale et peut être lente.',
+    seoTitle: 'Que vérifie cet outil ?',
+    seoP1:
+      'AICheck365 cherche les <strong>signaux d’origine</strong> conservés dans les images et vidéos : EXIF, XMP, C2PA, texte PNG, métadonnées MP4/MOV, noms de fichier et filigranes de frames.',
+    seoP2:
+      'Il reconnaît des traces courantes de Gemini, Google Imagen, DALL-E / GPT Image, Midjourney, Stable Diffusion, Adobe Firefly, Kling, Sora, Runway, Pika et plateformes similaires.',
+    usageTitle: 'À savoir',
+    usage: [
+      'La détection repose sur métadonnées et conteneurs, pas sur une simple lecture des pixels',
+      'La compression ou le transcodage social supprime souvent les métadonnées',
+      'Captures, enregistrements écran et réexports perdent les signaux originaux',
+      'Les résultats aident au tri rapide, pas à une conclusion juridique',
+    ],
+    platformsLink: 'Guides plateformes',
+    videoGuideLink: 'Guide de détection vidéo IA',
+    tickerPause: 'Mettre en pause',
+    tickerResume: 'Reprendre',
   },
   es: {
     title: 'AICheck365 · Detector de Imágenes y Videos IA Gratis',
-    description: 'Detector de imágenes y videos IA gratis: comprueba si una imagen es IA revisando EXIF, XMP, C2PA, texto PNG y metadatos MP4/MOV en tu navegador. Sin subidas.',
+    description:
+      'Detector de imágenes y videos IA gratis: comprueba si una imagen es IA revisando EXIF, XMP, C2PA, texto PNG y metadatos MP4/MOV en tu navegador. Sin subidas.',
     eyebrow: 'Detección de origen IA en imagen/video',
     h1: 'Detector de imágenes y videos IA: mira lo que dejó el archivo',
     lead: 'Comprueba gratis si una imagen o video es IA. Suelta el archivo original: AICheck365 inspecciona C2PA, EXIF, XMP, texto PNG, parámetros de generación y contenedores de video.',
@@ -274,58 +378,77 @@ const homeCopy = {
     originalDesc: 'Los archivos originales conservan más señales',
     explain: 'Resultados explicables',
     explainDesc: 'Muestra campos encontrados y confianza',
-    notice: '<strong>Importante:</strong> no es un detector IA mágico. Solo lee señales EXIF / XMP / C2PA / texto PNG / metadatos MP4/MOV / nombres de archivo que aún existan. El análisis de frames de video corre localmente y puede ser lento.',
+    notice:
+      '<strong>Importante:</strong> no es un detector IA mágico. Solo lee señales EXIF / XMP / C2PA / texto PNG / metadatos MP4/MOV / nombres de archivo que aún existan. El análisis de frames de video corre localmente y puede ser lento.',
     seoTitle: '¿Qué revisa esta herramienta?',
-    seoP1: 'AICheck365 busca <strong>señales de origen</strong> conservadas en imágenes y videos: EXIF, XMP, C2PA, texto PNG, metadatos MP4/MOV, nombres de archivo y marcas de agua en frames.',
-    seoP2: 'Puede reconocer rastros comunes de Gemini, Google Imagen, DALL-E / GPT Image, Midjourney, Stable Diffusion, Adobe Firefly, Kling, Sora, Runway, Pika y plataformas similares.',
+    seoP1:
+      'AICheck365 busca <strong>señales de origen</strong> conservadas en imágenes y videos: EXIF, XMP, C2PA, texto PNG, metadatos MP4/MOV, nombres de archivo y marcas de agua en frames.',
+    seoP2:
+      'Puede reconocer rastros comunes de Gemini, Google Imagen, DALL-E / GPT Image, Midjourney, Stable Diffusion, Adobe Firefly, Kling, Sora, Runway, Pika y plataformas similares.',
     usageTitle: 'Cómo interpretar resultados',
-    usage: ['La detección se basa en metadatos y señales de contenedor, no en adivinar por píxeles', 'La compresión o transcodificación social suele eliminar metadatos', 'Capturas, grabaciones de pantalla y reexportaciones pierden señales originales', 'Los resultados sirven para revisión rápida, no atribución legal'],
+    usage: [
+      'La detección se basa en metadatos y señales de contenedor, no en adivinar por píxeles',
+      'La compresión o transcodificación social suele eliminar metadatos',
+      'Capturas, grabaciones de pantalla y reexportaciones pierden señales originales',
+      'Los resultados sirven para revisión rápida, no atribución legal',
+    ],
     platformsLink: 'Guías de plataformas',
     videoGuideLink: 'Guía de detección de video IA',
     tickerPause: 'Pausar banda',
     tickerResume: 'Reanudar banda',
   },
   'pt-BR': {
-    title: "Detector de imagens e vídeos de IA grátis, no navegador | AICheck365",
-    description: "Detector de imagens e vídeos de IA grátis que roda no seu navegador: lê C2PA, metadados EXIF/XMP, textos PNG e MP4/MOV. Sem upload e sem cadastro.",
-    eyebrow: "Detecção de origem IA em imagem/vídeo",
-    h1: "Detector de imagens e vídeos de IA: veja o que o arquivo deixou",
-    lead: "Solte uma imagem ou vídeo original. O AICheck365 inspeciona C2PA, EXIF, XMP, texto PNG, parâmetros de geração e contêineres de vídeo em busca de pistas de origem.",
-    uploads: "Uploads ao servidor",
-    local: "Processamento local",
-    privacy: "Privacidade primeiro",
-    privacyDesc: "Os arquivos são lidos apenas no navegador",
-    heroPrivacy: "Os arquivos são processados no seu navegador e nunca saem do seu dispositivo.",
-    ctaPrimary: "Soltar um arquivo original",
-    ctaSecondary: "Primeiro inspecionar uma amostra real",
-    original: "Melhor com originais",
-    originalDesc: "Arquivos originais preservam mais sinais",
-    explain: "Resultados explicáveis",
-    explainDesc: "Campos encontrados e confiança são listados",
-    notice: "<strong>Importante:</strong> não é um detector mágico de IA. Ele lê apenas sinais EXIF / XMP / C2PA / texto PNG / metadados MP4/MOV / nomes de arquivo que ainda existam. A análise de frames de vídeo roda localmente e pode ser lenta.",
-    seoTitle: "O que esta ferramenta verifica?",
-    seoP1: "O AICheck365 procura <strong>sinais de origem</strong> preservados em imagens e vídeos: EXIF, XMP, C2PA, texto PNG, metadados MP4/MOV, nomes de arquivo e marcas d’água em frames.",
-    seoP2: "Ele reconhece rastros comuns de Gemini, Google Imagen, DALL-E / GPT Image, Midjourney, Stable Diffusion, Adobe Firefly, Kling, Sora, Runway, Pika e plataformas semelhantes.",
-    usageTitle: "Como interpretar resultados",
-    usage: ["A detecção usa metadados e sinais de contêiner, não apenas pixels", "Compressão ou transcodificação em redes sociais costuma remover metadados", "Capturas, gravações de tela e reexportações perdem sinais originais", "Os resultados ajudam na triagem rápida, não em atribuição legal"],
-    platformsLink: "Guias de plataformas",
-    videoGuideLink: "Guia de detecção de vídeo de IA",
-    tickerPause: "Pausar faixa",
-    tickerResume: "Retomar faixa",
+    title: 'Detector de imagens e vídeos de IA grátis, no navegador | AICheck365',
+    description:
+      'Detector de imagens e vídeos de IA grátis que roda no seu navegador: lê C2PA, metadados EXIF/XMP, textos PNG e MP4/MOV. Sem upload e sem cadastro.',
+    eyebrow: 'Detecção de origem IA em imagem/vídeo',
+    h1: 'Detector de imagens e vídeos de IA: veja o que o arquivo deixou',
+    lead: 'Solte uma imagem ou vídeo original. O AICheck365 inspeciona C2PA, EXIF, XMP, texto PNG, parâmetros de geração e contêineres de vídeo em busca de pistas de origem.',
+    uploads: 'Uploads ao servidor',
+    local: 'Processamento local',
+    privacy: 'Privacidade primeiro',
+    privacyDesc: 'Os arquivos são lidos apenas no navegador',
+    heroPrivacy: 'Os arquivos são processados no seu navegador e nunca saem do seu dispositivo.',
+    ctaPrimary: 'Soltar um arquivo original',
+    ctaSecondary: 'Primeiro inspecionar uma amostra real',
+    original: 'Melhor com originais',
+    originalDesc: 'Arquivos originais preservam mais sinais',
+    explain: 'Resultados explicáveis',
+    explainDesc: 'Campos encontrados e confiança são listados',
+    notice:
+      '<strong>Importante:</strong> não é um detector mágico de IA. Ele lê apenas sinais EXIF / XMP / C2PA / texto PNG / metadados MP4/MOV / nomes de arquivo que ainda existam. A análise de frames de vídeo roda localmente e pode ser lenta.',
+    seoTitle: 'O que esta ferramenta verifica?',
+    seoP1:
+      'O AICheck365 procura <strong>sinais de origem</strong> preservados em imagens e vídeos: EXIF, XMP, C2PA, texto PNG, metadados MP4/MOV, nomes de arquivo e marcas d’água em frames.',
+    seoP2:
+      'Ele reconhece rastros comuns de Gemini, Google Imagen, DALL-E / GPT Image, Midjourney, Stable Diffusion, Adobe Firefly, Kling, Sora, Runway, Pika e plataformas semelhantes.',
+    usageTitle: 'Como interpretar resultados',
+    usage: [
+      'A detecção usa metadados e sinais de contêiner, não apenas pixels',
+      'Compressão ou transcodificação em redes sociais costuma remover metadados',
+      'Capturas, gravações de tela e reexportações perdem sinais originais',
+      'Os resultados ajudam na triagem rápida, não em atribuição legal',
+    ],
+    platformsLink: 'Guias de plataformas',
+    videoGuideLink: 'Guia de detecção de vídeo de IA',
+    tickerPause: 'Pausar faixa',
+    tickerResume: 'Retomar faixa',
   },
 };
 
 homeCopy['zh-TW'] = {
   ...homeCopy['zh-CN'],
   title: 'AICheck365 · AI 圖片/影片檢測辨識 | 免費判斷 AI 生成內容',
-  description: '在瀏覽器本機辨識圖片/影片裡的 AI 來源線索，快速判斷內容是否由 AI 生成。支援 EXIF、XMP、C2PA、PNG 文字區塊、MP4/MOV metadata 與影片幀浮水印線索，不上傳檔案。',
+  description:
+    '在瀏覽器本機辨識圖片/影片裡的 AI 來源線索，快速判斷內容是否由 AI 生成。支援 EXIF、XMP、C2PA、PNG 文字區塊、MP4/MOV metadata 與影片幀浮水印線索，不上傳檔案。',
   eyebrow: 'AI 圖片/影片來源檢測',
   h1: 'AI 圖片/影片辨識：不要問它像不像，看它留下了什麼',
   lead: '拖入原始圖片或影片，立即判斷是否為 AI 生成。AICheck365 會檢查 C2PA、EXIF、XMP、PNG 文字、生成參數和影片容器中的來源線索。',
   heroPrivacy: '檔案在你的瀏覽器中處理，不會離開你的裝置。',
   ctaPrimary: '拖入原始檔案',
   ctaSecondary: '先拆一個真實樣本',
-  seoP2: '想判斷圖片或影片是不是 AI 生成？AICheck365 提供免費的 AI 圖片辨識與 AI 影片檢測，可識別 Gemini、Google Imagen、DALL-E / GPT Image、Midjourney、Stable Diffusion、Adobe Firefly、可靈 Kling、Sora、Runway、Pika 等平台留下的常見痕跡。',
+  seoP2:
+    '想判斷圖片或影片是不是 AI 生成？AICheck365 提供免費的 AI 圖片辨識與 AI 影片檢測，可識別 Gemini、Google Imagen、DALL-E / GPT Image、Midjourney、Stable Diffusion、Adobe Firefly、可靈 Kling、Sora、Runway、Pika 等平台留下的常見痕跡。',
   platformsLink: '平台檢測指南',
   videoGuideLink: 'AI 影片檢測指南',
   tickerPause: '暫停捲動',
@@ -336,58 +459,82 @@ homeCopy['zh-TW'] = {
   originalDesc: '保留 metadata 的原始檔案命中率更高',
   explain: '結果可解釋',
   explainDesc: '列出命中的欄位和可信度',
-  notice: '<strong>重要提示：</strong>這不是萬能的 AI 鑑定器。它只讀取目前檔案裡還保留的 EXIF / XMP / C2PA / PNG 文字區塊 / MP4/MOV metadata / 檔名等線索。影片幀分析會在本機瀏覽器執行，可能較慢。',
+  notice:
+    '<strong>重要提示：</strong>這不是萬能的 AI 鑑定器。它只讀取目前檔案裡還保留的 EXIF / XMP / C2PA / PNG 文字區塊 / MP4/MOV metadata / 檔名等線索。影片幀分析會在本機瀏覽器執行，可能較慢。',
   seoTitle: '這個工具到底在查什麼？',
-  seoP1: 'AICheck365 主要查圖片/影片檔案裡保留下來的<strong>來源線索</strong>，例如 EXIF、XMP、C2PA、PNG 文字區塊、MP4/MOV metadata、檔名和抽樣影片幀浮水印。這些資訊有時會記錄生成工具、模型或內容來源類型。',
+  seoP1:
+    'AICheck365 主要查圖片/影片檔案裡保留下來的<strong>來源線索</strong>，例如 EXIF、XMP、C2PA、PNG 文字區塊、MP4/MOV metadata、檔名和抽樣影片幀浮水印。這些資訊有時會記錄生成工具、模型或內容來源類型。',
   usageTitle: '使用須知',
-  usage: ['檢測依據 metadata 訊號，不是看像素猜圖，所以不適合判斷被清洗過的檔案', '經過社群平台壓縮或轉碼的檔案，metadata 通常已被移除', '截圖、螢幕錄影和重新匯出的檔案也會遺失原始 metadata', '結果適合做快速判斷，不適合作為法律鑑定結論'],
+  usage: [
+    '檢測依據 metadata 訊號，不是看像素猜圖，所以不適合判斷被清洗過的檔案',
+    '經過社群平台壓縮或轉碼的檔案，metadata 通常已被移除',
+    '截圖、螢幕錄影和重新匯出的檔案也會遺失原始 metadata',
+    '結果適合做快速判斷，不適合作為法律鑑定結論',
+  ],
   faq: {
     title: '常見問題',
     items: [
-      ['如何判斷影片是不是 AI 生成？', '先拿到原始 MP4 或 MOV，拖進上方的檢測工具。它會依序檢查 C2PA 簽章、容器裡的工具名稱和 SEI marker，都沒有結果時再抽樣影格找已知浮水印。只靠眼睛看手指或嘴型，現在已經不可靠。'],
-      ['AI 影片檢測是免費的嗎？', '免費，也不用註冊。影片在你的瀏覽器裡分析，不會上傳，所以沒有次數限制。'],
-      ['從 LINE、Facebook 或 YouTube 下載的影片能檢測嗎？', '可以拖進來試，但這些平台會重新壓縮影片，來源資訊多半已經不見。請發布者提供原始檔，或找出最早上傳的版本，會準確得多。'],
-      ['顯示「沒有訊號」就代表是真的嗎？', '不是。它只代表這份檔案沒有留下可讀的紀錄。AI 影片經過轉檔後，也會得到同樣的結果。'],
-      ['可以檢查 Deepfake 換臉影片嗎？', '只有在工具把紀錄寫進檔案時才查得到，而換臉影片常常什麼都沒寫。請參考如何查證 Deepfake 影片的指南，從來源開始查。'],
+      [
+        '如何判斷影片是不是 AI 生成？',
+        '先拿到原始 MP4 或 MOV，拖進上方的檢測工具。它會依序檢查 C2PA 簽章、容器裡的工具名稱和 SEI marker，都沒有結果時再抽樣影格找已知浮水印。只靠眼睛看手指或嘴型，現在已經不可靠。',
+      ],
+      [
+        'AI 影片檢測是免費的嗎？',
+        '免費，也不用註冊。影片在你的瀏覽器裡分析，不會上傳，所以沒有次數限制。',
+      ],
+      [
+        '從 LINE、Facebook 或 YouTube 下載的影片能檢測嗎？',
+        '可以拖進來試，但這些平台會重新壓縮影片，來源資訊多半已經不見。請發布者提供原始檔，或找出最早上傳的版本，會準確得多。',
+      ],
+      [
+        '顯示「沒有訊號」就代表是真的嗎？',
+        '不是。它只代表這份檔案沒有留下可讀的紀錄。AI 影片經過轉檔後，也會得到同樣的結果。',
+      ],
+      [
+        '可以檢查 Deepfake 換臉影片嗎？',
+        '只有在工具把紀錄寫進檔案時才查得到，而換臉影片常常什麼都沒寫。請參考如何查證 Deepfake 影片的指南，從來源開始查。',
+      ],
     ],
   },
 };
 
 const copy = homeCopy[pageLang] ?? homeCopy.en;
-const dateModified = { 'zh-TW': '2026-12-26', ja: '2026-12-26', ko: '2026-12-26', es: '2026-12-26' }[pageLang] ?? '2026-07-10';
+const dateModified =
+  { 'zh-TW': '2026-12-26', ja: '2026-12-26', ko: '2026-12-26', es: '2026-12-26' }[pageLang] ??
+  '2026-07-10';
 const deepfakeGuide = DEEPFAKE_GUIDE[pageLang];
 const faqJsonLd = copy.faq
   ? {
-      "@context": "https://schema.org",
-      "@type": "FAQPage",
-      "mainEntity": copy.faq.items.map(([question, answer]) => ({
-        "@type": "Question",
-        "name": question,
-        "acceptedAnswer": { "@type": "Answer", "text": answer },
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: copy.faq.items.map(([question, answer]) => ({
+        '@type': 'Question',
+        name: question,
+        acceptedAnswer: { '@type': 'Answer', text: answer },
       })),
     }
   : null;
 const jsonLd = {
-  "@context": "https://schema.org",
-  "@type": "WebApplication",
-  "name": "AICheck365",
-  "url": `https://www.aicheck365.com${prefix}/`,
-  "description": copy.description,
-  "applicationCategory": "UtilitiesApplication",
-  "operatingSystem": "Web Browser",
-  "browserRequirements": "Requires a modern browser with WebAssembly and JavaScript enabled",
-  "isAccessibleForFree": true,
-  "inLanguage": pageLang,
-  "dateModified": dateModified,
-  "creator": { "@type": "Organization", "name": "AICheck365", "url": "https://www.aicheck365.com" },
-  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-  "featureList": [
-    "AI image/video origin signals",
-    "EXIF, XMP, C2PA, PNG text chunks, MP4/MOV metadata",
-    "Local video frame watermark analysis when metadata is not enough",
-    "Runs in the browser without uploading images or videos",
-    "Signals for Gemini, Imagen, DALL-E, Midjourney, Stable Diffusion, Firefly, Sora, Kling and more"
-  ]
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: 'AICheck365',
+  url: `https://www.aicheck365.com${prefix}/`,
+  description: copy.description,
+  applicationCategory: 'UtilitiesApplication',
+  operatingSystem: 'Web Browser',
+  browserRequirements: 'Requires a modern browser with WebAssembly and JavaScript enabled',
+  isAccessibleForFree: true,
+  inLanguage: pageLang,
+  dateModified: dateModified,
+  creator: { '@type': 'Organization', name: 'AICheck365', url: 'https://www.aicheck365.com' },
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  featureList: [
+    'AI image/video origin signals',
+    'EXIF, XMP, C2PA, PNG text chunks, MP4/MOV metadata',
+    'Local video frame watermark analysis when metadata is not enough',
+    'Runs in the browser without uploading images or videos',
+    'Signals for Gemini, Imagen, DALL-E, Midjourney, Stable Diffusion, Firefly, Sora, Kling and more',
+  ],
 };
 ---
 
@@ -399,16 +546,24 @@ const jsonLd = {
 >
   <main class="page">
     <section class="hero card">
-      <div class="eyebrow" data-i18n="eyebrow">{copy.eyebrow}</div>
+      <div class="eyebrow" data-i18n="eyebrow">
+        {copy.eyebrow}
+      </div>
       <div class="hero-layout">
         <div>
           <h1 data-i18n="hero.h1">{copy.h1}</h1>
           <p class="lead" data-i18n-html="hero.lead" set:html={copy.lead} />
           <div class="hero-actions">
-            <p class="hero-privacy" data-i18n="hero.privacy">{copy.heroPrivacy ?? homeCopy.en.heroPrivacy}</p>
+            <p class="hero-privacy" data-i18n="hero.privacy">
+              {copy.heroPrivacy ?? homeCopy.en.heroPrivacy}
+            </p>
             <div class="hero-cta">
-              <a href="#upload-zone" class="btn-primary" data-i18n="hero.cta.primary">{copy.ctaPrimary ?? homeCopy.en.ctaPrimary}</a>
-              <button id="open-sample" class="btn-secondary" data-i18n="hero.cta.secondary">{copy.ctaSecondary ?? homeCopy.en.ctaSecondary}</button>
+              <a href="#upload-zone" class="btn-primary" data-i18n="hero.cta.primary">
+                {copy.ctaPrimary ?? homeCopy.en.ctaPrimary}
+              </a>
+              <button id="open-sample" class="btn-secondary" data-i18n="hero.cta.secondary">
+                {copy.ctaSecondary ?? homeCopy.en.ctaSecondary}
+              </button>
             </div>
           </div>
         </div>
@@ -447,14 +602,30 @@ const jsonLd = {
         data-label-pause={copy.tickerPause ?? homeCopy.en.tickerPause}
         data-label-resume={copy.tickerResume ?? homeCopy.en.tickerResume}
       >
-        <svg class="signal-ticker__icon signal-ticker__icon--pause" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+        <svg
+          class="signal-ticker__icon signal-ticker__icon--pause"
+          viewBox="0 0 16 16"
+          width="14"
+          height="14"
+          aria-hidden="true"
+          focusable="false"
+        >
           <rect x="3" y="2.5" width="3.5" height="11" rx="0.8" fill="currentColor" />
           <rect x="9.5" y="2.5" width="3.5" height="11" rx="0.8" fill="currentColor" />
         </svg>
-        <svg class="signal-ticker__icon signal-ticker__icon--play" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+        <svg
+          class="signal-ticker__icon signal-ticker__icon--play"
+          viewBox="0 0 16 16"
+          width="14"
+          height="14"
+          aria-hidden="true"
+          focusable="false"
+        >
           <path d="M4 2.5L13.5 8L4 13.5V2.5Z" fill="currentColor" />
         </svg>
-        <span class="signal-ticker__toggle-label">{copy.tickerPause ?? homeCopy.en.tickerPause}</span>
+        <span class="signal-ticker__toggle-label">
+          {copy.tickerPause ?? homeCopy.en.tickerPause}
+        </span>
       </button>
     </div>
     <script is:inline>
@@ -470,8 +641,8 @@ const jsonLd = {
           toggle.setAttribute('aria-pressed', String(paused));
           if (label) {
             label.textContent = paused
-              ? (toggle.dataset.labelResume || 'Resume ticker')
-              : (toggle.dataset.labelPause || 'Pause ticker');
+              ? toggle.dataset.labelResume || 'Resume ticker'
+              : toggle.dataset.labelPause || 'Pause ticker';
           }
         };
 
@@ -507,10 +678,47 @@ const jsonLd = {
       <h2>{copy.seoTitle}</h2>
       <p set:html={copy.seoP1} />
       <p>{copy.seoP2}</p>
-      <p><a href={`${prefix}/platforms/`}>{copy.platformsLink}</a> · <a href={`${prefix}/blog/how-to-detect-ai-videos/`}>{copy.videoGuideLink}</a>{deepfakeGuide && <> · <a href={`${prefix}/blog/${DEEPFAKE_GUIDE_SLUG}/`}>{deepfakeGuide.crumb}</a></>}{pageLang === 'ja' && <> · <a href="/ja/ai-image-checker/">AI画像判定ツール</a> · <a href="/ja/ai-illust-checker/">AIイラスト判定ツール</a></>}{pageLang === 'ko' && <> · <a href="/ko/ai-image-checker/">AI 사진·그림 판독기</a></>}{pageLang === 'zh-TW' && <> · <a href="/zh-TW/ai-image-checker/">AI 圖片辨識網站</a></>}{pageLang === 'es' && <> · <a href="/es/detector-de-videos-ia/">Detector de videos IA gratis</a> · <a href="/es/detector-de-imagenes-ia/">Detector de imágenes IA</a></>}</p>
+      <p>
+        <a href={`${prefix}/platforms/`}>{copy.platformsLink}</a> ·{' '}
+        <a href={`${prefix}/blog/how-to-detect-ai-videos/`}>{copy.videoGuideLink}</a>
+        {deepfakeGuide && (
+          <>
+            {' '}
+            · <a href={`${prefix}/blog/${DEEPFAKE_GUIDE_SLUG}/`}>{deepfakeGuide.crumb}</a>
+          </>
+        )}
+        {pageLang === 'ja' && (
+          <>
+            {' '}
+            · <a href="/ja/ai-image-checker/">AI画像判定ツール</a> ·{' '}
+            <a href="/ja/ai-illust-checker/">AIイラスト判定ツール</a>
+          </>
+        )}
+        {pageLang === 'ko' && (
+          <>
+            {' '}
+            · <a href="/ko/ai-image-checker/">AI 사진·그림 판독기</a>
+          </>
+        )}
+        {pageLang === 'zh-TW' && (
+          <>
+            {' '}
+            · <a href="/zh-TW/ai-image-checker/">AI 圖片辨識網站</a>
+          </>
+        )}
+        {pageLang === 'es' && (
+          <>
+            {' '}
+            · <a href="/es/detector-de-videos-ia/">Detector de videos IA gratis</a> ·{' '}
+            <a href="/es/detector-de-imagenes-ia/">Detector de imágenes IA</a>
+          </>
+        )}
+      </p>
       <h3>{copy.usageTitle}</h3>
       <ul class="content-list">
-        {copy.usage.map((item) => <li>{item}</li>)}
+        {copy.usage.map((item) => (
+          <li>{item}</li>
+        ))}
       </ul>
     </section>
 
@@ -520,23 +728,33 @@ const jsonLd = {
         {copy.article.sections.map((section) => (
           <>
             {section.heading && <h3>{section.heading}</h3>}
-            {(section.paragraphs ?? []).map((paragraph) => <p set:html={paragraph} />)}
+            {(section.paragraphs ?? []).map((paragraph) => (
+              <p set:html={paragraph} />
+            ))}
             {section.list && (
               <ul class="content-list">
-                {section.list.map((item) => <li set:html={item} />)}
+                {section.list.map((item) => (
+                  <li set:html={item} />
+                ))}
               </ul>
             )}
             {section.ordered && (
               <ol class="content-list">
-                {section.ordered.map((item) => <li set:html={item} />)}
+                {section.ordered.map((item) => (
+                  <li set:html={item} />
+                ))}
               </ol>
             )}
-            {(section.closing ?? []).map((paragraph) => <p set:html={paragraph} />)}
+            {(section.closing ?? []).map((paragraph) => (
+              <p set:html={paragraph} />
+            ))}
           </>
         ))}
         {copy.article.cta && (
           <div class="hero-cta">
-            <a href="#upload-zone" class="btn-primary">{copy.article.cta}</a>
+            <a href="#upload-zone" class="btn-primary">
+              {copy.article.cta}
+            </a>
           </div>
         )}
       </section>

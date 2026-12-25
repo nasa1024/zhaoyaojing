@@ -1,11 +1,43 @@
 export const EVIDENCE_STATE = { A: 'A', B: 'B', C: 'C', D: 'D' };
 
-const AI_SOURCE_HINTS = ['trainedalgorithmicmedia','compositewithtrainedalgorithmicmedia',
-  'compositesynthetic','algorithmicmedia','datadrivenmedia','trainedalgorithmicdata'];
-const CAMERA_HINTS = ['make','model','相机','camera','lens','镜头'];
-const AI_TOOL_HINTS = ['openai','dall-e','dall·e','dalle','gpt image','imagen','gemini','google ai',
-  'midjourney','stable diffusion','stability','firefly','flux','ideogram','leonardo','novelai',
-  'sora','kling','runway','pika','veo','comfyui','grok','seedream','recraft','qwen','jimeng'];
+const AI_SOURCE_HINTS = [
+  'trainedalgorithmicmedia',
+  'compositewithtrainedalgorithmicmedia',
+  'compositesynthetic',
+  'algorithmicmedia',
+  'datadrivenmedia',
+  'trainedalgorithmicdata',
+];
+const CAMERA_HINTS = ['make', 'model', '相机', 'camera', 'lens', '镜头'];
+const AI_TOOL_HINTS = [
+  'openai',
+  'dall-e',
+  'dall·e',
+  'dalle',
+  'gpt image',
+  'imagen',
+  'gemini',
+  'google ai',
+  'midjourney',
+  'stable diffusion',
+  'stability',
+  'firefly',
+  'flux',
+  'ideogram',
+  'leonardo',
+  'novelai',
+  'sora',
+  'kling',
+  'runway',
+  'pika',
+  'veo',
+  'comfyui',
+  'grok',
+  'seedream',
+  'recraft',
+  'qwen',
+  'jimeng',
+];
 
 function manifestPointsToAi(m) {
   if (!m) return false;
@@ -24,8 +56,9 @@ function aiSignals(report) {
 
 export function hasFieldConflict(report) {
   const signals = report.signals || [];
-  const cameraLike = signals.some((s) =>
-    CAMERA_HINTS.some((h) => (s.description || '').toLowerCase().includes(h)) && !s.tool);
+  const cameraLike = signals.some(
+    (s) => CAMERA_HINTS.some((h) => (s.description || '').toLowerCase().includes(h)) && !s.tool,
+  );
   const aiTool = signals.some((s) => Boolean(s.tool));
   return cameraLike && aiTool;
 }
@@ -34,7 +67,9 @@ export function deriveEvidenceState(report) {
   const prov = report.provenance || { state: 'unsigned', manifest: null };
   const ai = aiSignals(report);
   const conflicts = [];
-  let state, signature = null, level;
+  let state,
+    signature = null,
+    level;
 
   if (prov.state === 'invalid') {
     state = EVIDENCE_STATE.D;
@@ -44,7 +79,10 @@ export function deriveEvidenceState(report) {
     state = EVIDENCE_STATE.D;
     conflicts.push('field-conflict');
     level = 'fail';
-  } else if ((prov.state === 'trusted' || prov.state === 'valid') && manifestPointsToAi(prov.manifest)) {
+  } else if (
+    (prov.state === 'trusted' || prov.state === 'valid') &&
+    manifestPointsToAi(prov.manifest)
+  ) {
     state = EVIDENCE_STATE.A;
     signature = prov.state; // 'trusted' | 'valid'
     level = 'verified';
@@ -57,7 +95,10 @@ export function deriveEvidenceState(report) {
   }
 
   return {
-    state, level, signature, conflicts,
+    state,
+    level,
+    signature,
+    conflicts,
     aiSignals: ai,
     hasProvenanceAi: manifestPointsToAi(prov.manifest),
   };

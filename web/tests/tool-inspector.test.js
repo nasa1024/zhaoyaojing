@@ -4,8 +4,16 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { renderInspectorRaw, renderProvenanceRaw, safeHttpUrl } from '../src/scripts/tool-inspector.js';
-import { SITE_CHROME_LANGS, SITE_CHROME_LOCALES, getSiteChrome } from '../src/data/site-chrome-i18n.js';
+import {
+  renderInspectorRaw,
+  renderProvenanceRaw,
+  safeHttpUrl,
+} from '../src/scripts/tool-inspector.js';
+import {
+  SITE_CHROME_LANGS,
+  SITE_CHROME_LOCALES,
+  getSiteChrome,
+} from '../src/data/site-chrome-i18n.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -95,24 +103,30 @@ test('renderProvenanceRaw never emits anchor href for non-HTTP(S) validation URL
   assert.match(html, /<code class="tool-raw-ref">JaVaScRiPt:alert\(1\)<\/code>/);
   assert.match(
     html,
-    /<code class="tool-raw-ref">data:text\/html,&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/code>/
+    /<code class="tool-raw-ref">data:text\/html,&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/code>/,
   );
   assert.match(
     html,
-    /<code class="tool-raw-ref">self#jumbf=\/c2pa\/urn:uuid:1234\/c2pa\.assertions\/c2pa\.hash\.data<\/code>/
+    /<code class="tool-raw-ref">self#jumbf=\/c2pa\/urn:uuid:1234\/c2pa\.assertions\/c2pa\.hash\.data<\/code>/,
   );
   assert.equal(html.includes('<script>'), false);
-  assert.match(html, /class="tool-raw-badge tool-raw-badge--invalid" data-state="invalid">State: invalid<\/div>/);
+  assert.match(
+    html,
+    /class="tool-raw-badge tool-raw-badge--invalid" data-state="invalid">State: invalid<\/div>/,
+  );
 });
 
 test('renderProvenanceRaw renders localized state badge with data-state attribute', () => {
   const html = renderProvenanceRaw(
     { state: 'valid', manifest: { title: 'sample.jpg' } },
-    { state: '签名状态', states: { trusted: '受信任', valid: '签名有效', invalid: '无效', unsigned: '未签名' } }
+    {
+      state: '签名状态',
+      states: { trusted: '受信任', valid: '签名有效', invalid: '无效', unsigned: '未签名' },
+    },
   );
   assert.match(
     html,
-    /<div class="tool-raw-badge tool-raw-badge--valid" data-state="valid">签名状态: 签名有效<\/div>/
+    /<div class="tool-raw-badge tool-raw-badge--valid" data-state="valid">签名状态: 签名有效<\/div>/,
   );
 });
 
@@ -128,20 +142,30 @@ test('renderInspectorRaw localizes default fieldsGroup and sensitive pills with 
     rawData: '生データ',
   });
   assert.match(localized, /<h3 class="tool-raw-h">フィールド<\/h3>/);
-  assert.equal((localized.match(/<span class="tool-pill tool-pill--sensitive">機密<\/span>/g) || []).length, 2);
+  assert.equal(
+    (localized.match(/<span class="tool-pill tool-pill--sensitive">機密<\/span>/g) || []).length,
+    2,
+  );
   assert.equal(localized.includes('>Fields<'), false);
   assert.equal(localized.includes('>Sensitive<'), false);
 
   const fallback = renderInspectorRaw(report, {});
   assert.match(fallback, /<h3 class="tool-raw-h">Fields<\/h3>/);
-  assert.equal((fallback.match(/<span class="tool-pill tool-pill--sensitive">Sensitive<\/span>/g) || []).length, 2);
+  assert.equal(
+    (fallback.match(/<span class="tool-pill tool-pill--sensitive">Sensitive<\/span>/g) || [])
+      .length,
+    2,
+  );
 });
 
 test('localized-tools JSON files and site-chrome-i18n maintain full key parity', async () => {
   const toolLangs = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de'];
   const dicts = {};
   for (const lang of toolLangs) {
-    const raw = await fs.readFile(path.join(__dirname, `../src/data/localized-tools/${lang}.json`), 'utf8');
+    const raw = await fs.readFile(
+      path.join(__dirname, `../src/data/localized-tools/${lang}.json`),
+      'utf8',
+    );
     dicts[lang] = JSON.parse(raw);
   }
 
@@ -151,16 +175,34 @@ test('localized-tools JSON files and site-chrome-i18n maintain full key parity',
 
   for (const lang of toolLangs) {
     assert.deepEqual(Object.keys(dicts[lang].ui).sort(), baseUiKeys, `ui key mismatch for ${lang}`);
-    assert.deepEqual(Object.keys(dicts[lang].ui.states).sort(), baseStateKeys, `ui.states key mismatch for ${lang}`);
+    assert.deepEqual(
+      Object.keys(dicts[lang].ui.states).sort(),
+      baseStateKeys,
+      `ui.states key mismatch for ${lang}`,
+    );
     assert.ok(dicts[lang].ui.localParser, `missing ui.localParser for ${lang}`);
     assert.ok(dicts[lang].ui.fieldsGroup, `missing ui.fieldsGroup for ${lang}`);
     assert.ok(dicts[lang].ui.sensitive, `missing ui.sensitive for ${lang}`);
   }
 
   const baseChromeKeys = Object.keys(SITE_CHROME_LOCALES.en).sort();
-  assert.deepEqual(SITE_CHROME_LANGS, ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR']);
+  assert.deepEqual(SITE_CHROME_LANGS, [
+    'zh-CN',
+    'zh-TW',
+    'en',
+    'ja',
+    'ko',
+    'de',
+    'fr',
+    'es',
+    'pt-BR',
+  ]);
   for (const lang of SITE_CHROME_LANGS) {
-    assert.deepEqual(Object.keys(SITE_CHROME_LOCALES[lang]).sort(), baseChromeKeys, `site chrome key mismatch for ${lang}`);
+    assert.deepEqual(
+      Object.keys(SITE_CHROME_LOCALES[lang]).sort(),
+      baseChromeKeys,
+      `site chrome key mismatch for ${lang}`,
+    );
     assert.ok(getSiteChrome(lang).footerNote.includes('AICheck365'));
   }
 });

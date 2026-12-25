@@ -91,7 +91,9 @@ async function runBatchUpload(page, url = '/en/') {
   await expect(page.locator('.batch-item')).toHaveCount(3);
 }
 
-test('batch summary renders filter pills, export buttons, zero duplicate receipt-mount IDs, and mounts receipt bars per item', async ({ page }) => {
+test('batch summary renders filter pills, export buttons, zero duplicate receipt-mount IDs, and mounts receipt bars per item', async ({
+  page,
+}) => {
   await runBatchUpload(page);
 
   // Verify export buttons and filter pills
@@ -116,12 +118,17 @@ test('batch summary renders filter pills, export buttons, zero duplicate receipt
   await expect(page.locator('.batch-item .receipt-actions')).toHaveCount(3);
 });
 
-test('verdict and confidence filter pills filter batch items and show empty-filter notice when zero match', async ({ page }) => {
+test('verdict and confidence filter pills filter batch items and show empty-filter notice when zero match', async ({
+  page,
+}) => {
   await runBatchUpload(page);
 
   // Filter to AI detected (2 files)
   await page.locator('.batch-filter-pill[data-batch-filter="ai"]').click();
-  await expect(page.locator('.batch-filter-pill[data-batch-filter="ai"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.batch-filter-pill[data-batch-filter="ai"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(page.locator('.batch-item:not(.hidden)')).toHaveCount(2);
   await expect(page.locator('[data-batch-visible-count]')).toContainText('Showing 2 of 3 files');
   await expect(page.locator('.batch-empty-filter')).toHaveClass(/hidden/);
@@ -129,13 +136,17 @@ test('verdict and confidence filter pills filter batch items and show empty-filt
   // Filter to No signals (1 file)
   await page.locator('.batch-filter-pill[data-batch-filter="none"]').click();
   await expect(page.locator('.batch-item:not(.hidden)')).toHaveCount(1);
-  await expect(page.locator('.batch-item:not(.hidden) .batch-item-name')).toHaveText('clean-photo.jpg');
+  await expect(page.locator('.batch-item:not(.hidden) .batch-item-name')).toHaveText(
+    'clean-photo.jpg',
+  );
   await expect(page.locator('[data-batch-visible-count]')).toContainText('Showing 1 of 3 files');
 
   // Filter to High confidence (1 file)
   await page.locator('.batch-filter-pill[data-batch-filter="high"]').click();
   await expect(page.locator('.batch-item:not(.hidden)')).toHaveCount(1);
-  await expect(page.locator('.batch-item:not(.hidden) .batch-item-name')).toHaveText('=evil,quote"name.png');
+  await expect(page.locator('.batch-item:not(.hidden) .batch-item-name')).toHaveText(
+    '=evil,quote"name.png',
+  );
 
   // Filter to Low confidence (0 files -> empty-filter notice + disabled exports)
   await page.locator('.batch-filter-pill[data-batch-filter="low"]').click();
@@ -152,7 +163,9 @@ test('verdict and confidence filter pills filter batch items and show empty-filt
   await expect(page.locator('#export-csv-btn')).toBeEnabled();
 });
 
-test('Export CSV and Export JSON download valid payloads matching active filter and safely escape CSV cells', async ({ page }) => {
+test('Export CSV and Export JSON download valid payloads matching active filter and safely escape CSV cells', async ({
+  page,
+}) => {
   await runBatchUpload(page);
 
   // Full CSV download
@@ -167,7 +180,9 @@ test('Export CSV and Export JSON download valid payloads matching active filter 
   expect(fullCsvBuf[1]).toBe(0xbb);
   expect(fullCsvBuf[2]).toBe(0xbf);
   const fullCsvText = fullCsvBuf.toString('utf8').slice(1);
-  expect(fullCsvText).toContain('file_name,mime_type,media_type,ai_verdict,overall_confidence,evidence_state,signal_count,signal_summaries');
+  expect(fullCsvText).toContain(
+    'file_name,mime_type,media_type,ai_verdict,overall_confidence,evidence_state,signal_count,signal_summaries',
+  );
   // Formula prefix (=, -) and quotes/commas/newlines safely escaped
   expect(fullCsvText).toContain('"\'=evil,quote""name.png"');
   expect(fullCsvText).toContain("'-video-mid.mp4");
@@ -221,7 +236,9 @@ test('Export CSV and Export JSON download valid payloads matching active filter 
   });
 });
 
-test('clipboard success and failure states show temporary inline feedback on #share-btn and receipt buttons', async ({ page }) => {
+test('clipboard success and failure states show temporary inline feedback on #share-btn and receipt buttons', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     window.__clipboardBehavior = 'resolve';
     window.__copiedTexts = [];
@@ -262,7 +279,9 @@ test('clipboard success and failure states show temporary inline feedback on #sh
   await expect(firstReceipt.locator('button[data-act="cite"]')).toHaveText('Copied ✓');
 
   // 3. Failure state on #share-btn and receipt buttons when clipboard rejects
-  await page.evaluate(() => { window.__clipboardBehavior = 'reject'; });
+  await page.evaluate(() => {
+    window.__clipboardBehavior = 'reject';
+  });
 
   await page.locator('#share-btn').click();
   await expect(page.locator('#share-btn')).toHaveClass(/copy-failed/);
@@ -285,7 +304,9 @@ test('clipboard success and failure states show temporary inline feedback on #sh
   await expect(firstReceipt.locator('button[data-act="cite"]')).toHaveText('Copy citation');
 });
 
-test('switching language re-renders batch labels and preserves active filter and controls', async ({ page }) => {
+test('switching language re-renders batch labels and preserves active filter and controls', async ({
+  page,
+}) => {
   await runBatchUpload(page, '/');
 
   // Activate AI filter before switching language
@@ -300,10 +321,15 @@ test('switching language re-renders batch labels and preserves active filter and
 
   await expect(page.locator('#export-csv-btn')).toHaveText('Export CSV');
   await expect(page.locator('#export-json-btn')).toHaveText('Export JSON');
-  await expect(page.locator('.batch-filter-pill[data-batch-filter="ai"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.batch-filter-pill[data-batch-filter="ai"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(page.locator('.batch-item:not(.hidden)')).toHaveCount(2);
   await expect(page.locator('[data-batch-visible-count]')).toContainText('Showing 2 of 3 files');
 
   // Receipt controls still mounted and localized
-  await expect(page.locator('.batch-item').first().locator('.receipt-actions button[data-act="text"]')).toHaveText('Copy text summary');
+  await expect(
+    page.locator('.batch-item').first().locator('.receipt-actions button[data-act="text"]'),
+  ).toHaveText('Copy text summary');
 });

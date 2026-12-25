@@ -55,7 +55,8 @@ const {
 
 const SITE_URL = 'https://www.aicheck365.com';
 const SITE_NAME = 'AICheck365';
-const SITE_DESCRIPTION = 'A browser-local AI image and video origin detector for C2PA, EXIF, XMP, PNG text chunks, MP4/MOV metadata, file-name clues, and video frame watermark signals.';
+const SITE_DESCRIPTION =
+  'A browser-local AI image and video origin detector for C2PA, EXIF, XMP, PNG text chunks, MP4/MOV metadata, file-name clues, and video frame watermark signals.';
 const DEFAULT_LANG = 'zh-CN';
 const SUPPORTED_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 const LOCALIZED_TOOL_LANGS = new Set(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de']);
@@ -220,9 +221,7 @@ function pathFromCanonical(url: string) {
 const urlLang = getUrlLang(Astro.url.pathname);
 const pageLang = langProp ?? urlLang ?? DEFAULT_LANG;
 const canonicalPath = pathFromCanonical(canonical);
-const canonicalHref = urlLang
-  ? `${SITE_URL}${localizedPath(canonicalPath, pageLang)}`
-  : canonical;
+const canonicalHref = urlLang ? `${SITE_URL}${localizedPath(canonicalPath, pageLang)}` : canonical;
 const navPrefix = pageLang !== DEFAULT_LANG ? `/${pageLang}` : '';
 const homeHref = navPrefix ? `${navPrefix}/` : '/';
 const platformsHref = `${navPrefix}/platforms/`;
@@ -233,13 +232,23 @@ const aboutHref = `${navPrefix}/about/`;
 const privacyHref = `${navPrefix}/privacy/`;
 const i18nPage = canonicalPath === '/' ? 'home' : 'content';
 const FOOTER_LANGS = [
-  ['zh-CN', '中文（简）'], ['zh-TW', '中文（繁）'], ['en', 'English'], ['ja', '日本語'], ['ko', '한국어'],
-  ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español'], ['pt-BR', 'Português'],
+  ['zh-CN', '中文（简）'],
+  ['zh-TW', '中文（繁）'],
+  ['en', 'English'],
+  ['ja', '日本語'],
+  ['ko', '한국어'],
+  ['de', 'Deutsch'],
+  ['fr', 'Français'],
+  ['es', 'Español'],
+  ['pt-BR', 'Português'],
 ];
 const navLabels = NAV_LABELS[pageLang] ?? NAV_LABELS[DEFAULT_LANG];
 const chrome = getSiteChrome(pageLang);
-const pageAlternateLangs = (alternatePaths ? Object.keys(alternatePaths) : alternateLangs ?? SUPPORTED_LANGS).filter((lang) => SUPPORTED_LANGS.includes(lang));
-const alternatePath = (code: string) => alternatePaths?.[code] ?? localizedPath(canonicalPath, code);
+const pageAlternateLangs = (
+  alternatePaths ? Object.keys(alternatePaths) : (alternateLangs ?? SUPPORTED_LANGS)
+).filter((lang) => SUPPORTED_LANGS.includes(lang));
+const alternatePath = (code: string) =>
+  alternatePaths?.[code] ?? localizedPath(canonicalPath, code);
 const defaultHeaderNavItems: NavItem[] = [
   { href: platformsHref, label: navLabels.platforms, i18n: 'nav.platforms' },
   { href: toolsHref, label: navLabels.tools, i18n: 'nav.tools', noLocalize: toolsNoLocalize },
@@ -264,17 +273,21 @@ const resolvedFooterLinks: NavItem[] = footerLinksProp ?? [
   { href: `${navPrefix}/terms/`, label: navLabels.terms, i18n: 'nav.terms' },
   { href: `${navPrefix}/contact/`, label: navLabels.contact, i18n: 'nav.contact' },
 ];
-const resolvedFooterLangs: LangOption[] = footerLangsProp ?? FOOTER_LANGS.map(([code, label]) => ({
-  code,
-  label,
-  href: code === DEFAULT_LANG ? '/' : `/${code}/`,
-}));
+const resolvedFooterLangs: LangOption[] =
+  footerLangsProp ??
+  FOOTER_LANGS.map(([code, label]) => ({
+    code,
+    label,
+    href: code === DEFAULT_LANG ? '/' : `/${code}/`,
+  }));
 const resolvedFooterNote = footerNoteProp ?? chrome.footerNote;
 const headerLangOptions = FOOTER_LANGS.map(([code, label]) => {
   const hasLocalizedVariant = !singleLang && pageAlternateLangs.includes(code);
   const href = hasLocalizedVariant
     ? alternatePath(code)
-    : (code === DEFAULT_LANG ? '/' : `/${code}/`);
+    : code === DEFAULT_LANG
+      ? '/'
+      : `/${code}/`;
   return { code, label, href };
 });
 const BRAND_DESCRIPTOR = {
@@ -293,23 +306,68 @@ function normalizeMetaTitle(value: string, lang: string) {
   let normalized = value;
   if (value.length > 70) {
     normalized = value
-      .replace('How to Detect AI-Generated Videos: MP4 Metadata, C2PA, and Frame Watermarks', 'AI Video Detection: MP4 Metadata and C2PA')
-      .replace('What Is C2PA and What Does It Record in AI Images and Videos?', 'What C2PA Records in AI Media')
-      .replace('AI Media Metadata Guide: EXIF, XMP, C2PA, PNG tEXt, and MP4', 'AI Media Metadata: EXIF, XMP, C2PA and MP4')
-      .replace('AI-generierte Videos erkennen: MP4-Metadaten, C2PA und Frame-Wasserzeichen', 'AI-Videos erkennen: MP4, C2PA und Frame-Wasserzeichen')
-      .replace('Was ist C2PA und was speichert es in AI-Bildern und -Videos?', 'C2PA in AI-Bildern und -Videos')
-      .replace('Cómo detectar videos generados por IA: metadatos MP4, C2PA y marcas de agua', 'Detectar videos IA: MP4, C2PA y marcas de agua')
-      .replace('Détecter les vidéos générées par IA : métadonnées MP4, C2PA et filigranes', 'Détecter les vidéos IA : MP4, C2PA et filigranes')
-      .replace('Détecter les images et vidéos Gemini avec les métadonnées C2PA', 'Détecter les images Gemini avec C2PA')
-      .replace('Guide des métadonnées média IA : EXIF, XMP, C2PA, PNG tEXt et MP4', 'Métadonnées IA : EXIF, XMP, C2PA et MP4')
-      .replace('Qu’est-ce que C2PA et que contient-il dans les images et vidéos IA ?', 'C2PA dans les images et vidéos IA')
-      .replace('Guía de metadatos de medios IA: EXIF, XMP, C2PA, PNG tEXt y MP4', 'Metadatos IA: EXIF, XMP, C2PA y MP4')
-      .replace('Como detectar vídeos gerados por IA: metadados MP4, C2PA e marcas d’água', 'Detectar vídeos IA: MP4, C2PA e marcas d agua')
-      .replace('Guia de metadados de mídia de IA: EXIF, XMP, C2PA, PNG tEXt e MP4', 'Metadados de IA: EXIF, XMP, C2PA e MP4')
-      .replace('O que é C2PA e o que ele registra em imagens e vídeos de IA?', 'C2PA em imagens e vídeos de IA')
+      .replace(
+        'How to Detect AI-Generated Videos: MP4 Metadata, C2PA, and Frame Watermarks',
+        'AI Video Detection: MP4 Metadata and C2PA',
+      )
+      .replace(
+        'What Is C2PA and What Does It Record in AI Images and Videos?',
+        'What C2PA Records in AI Media',
+      )
+      .replace(
+        'AI Media Metadata Guide: EXIF, XMP, C2PA, PNG tEXt, and MP4',
+        'AI Media Metadata: EXIF, XMP, C2PA and MP4',
+      )
+      .replace(
+        'AI-generierte Videos erkennen: MP4-Metadaten, C2PA und Frame-Wasserzeichen',
+        'AI-Videos erkennen: MP4, C2PA und Frame-Wasserzeichen',
+      )
+      .replace(
+        'Was ist C2PA und was speichert es in AI-Bildern und -Videos?',
+        'C2PA in AI-Bildern und -Videos',
+      )
+      .replace(
+        'Cómo detectar videos generados por IA: metadatos MP4, C2PA y marcas de agua',
+        'Detectar videos IA: MP4, C2PA y marcas de agua',
+      )
+      .replace(
+        'Détecter les vidéos générées par IA : métadonnées MP4, C2PA et filigranes',
+        'Détecter les vidéos IA : MP4, C2PA et filigranes',
+      )
+      .replace(
+        'Détecter les images et vidéos Gemini avec les métadonnées C2PA',
+        'Détecter les images Gemini avec C2PA',
+      )
+      .replace(
+        'Guide des métadonnées média IA : EXIF, XMP, C2PA, PNG tEXt et MP4',
+        'Métadonnées IA : EXIF, XMP, C2PA et MP4',
+      )
+      .replace(
+        'Qu’est-ce que C2PA et que contient-il dans les images et vidéos IA ?',
+        'C2PA dans les images et vidéos IA',
+      )
+      .replace(
+        'Guía de metadatos de medios IA: EXIF, XMP, C2PA, PNG tEXt y MP4',
+        'Metadatos IA: EXIF, XMP, C2PA y MP4',
+      )
+      .replace(
+        'Como detectar vídeos gerados por IA: metadados MP4, C2PA e marcas d’água',
+        'Detectar vídeos IA: MP4, C2PA e marcas d agua',
+      )
+      .replace(
+        'Guia de metadados de mídia de IA: EXIF, XMP, C2PA, PNG tEXt e MP4',
+        'Metadados de IA: EXIF, XMP, C2PA e MP4',
+      )
+      .replace(
+        'O que é C2PA e o que ele registra em imagens e vídeos de IA?',
+        'C2PA em imagens e vídeos de IA',
+      )
       .replace(' | AICheck365 Blog', ' | AICheck365')
       .replace(' | AICheck365', '')
-      .replace('AICheck365 · AI Image/Video Detector | Free AI-Generated Media Detection', 'AICheck365 AI Media Detector | Local AI Image and Video Checks');
+      .replace(
+        'AICheck365 · AI Image/Video Detector | Free AI-Generated Media Detection',
+        'AICheck365 AI Media Detector | Local AI Image and Video Checks',
+      );
   }
   if (normalized.length > 70) {
     normalized = `${normalized.slice(0, 67).replace(/\s+\S*$/, '')}...`;
@@ -350,7 +408,10 @@ function normalizeMetaDescription(value: string) {
 
   const wordEnd = candidate.lastIndexOf(' ', META_DESCRIPTION_MAX_LENGTH - 1);
   if (wordEnd >= META_DESCRIPTION_MIN_BOUNDARY) {
-    return `${candidate.slice(0, wordEnd).replace(/[,;:，；：-]+$/u, '').trimEnd()}…`;
+    return `${candidate
+      .slice(0, wordEnd)
+      .replace(/[,;:，；：-]+$/u, '')
+      .trimEnd()}…`;
   }
 
   let clauseEnd = -1;
@@ -358,7 +419,10 @@ function normalizeMetaDescription(value: string) {
     clauseEnd = (match.index ?? -1) + 1;
   }
   if (clauseEnd >= META_DESCRIPTION_MIN_BOUNDARY) {
-    return `${candidate.slice(0, clauseEnd).replace(/[,;:，、；：]+$/u, '').trimEnd()}…`;
+    return `${candidate
+      .slice(0, clauseEnd)
+      .replace(/[,;:，、；：]+$/u, '')
+      .trimEnd()}…`;
   }
 
   // If there is no safe sentence, clause, or word boundary, keep the authored
@@ -406,7 +470,9 @@ function enrichArticle(node: any) {
     ...(node.dateModified || !modified ? {} : { dateModified: modified }),
   };
 }
-const normalizedJsonLd = (jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : []).map(enrichArticle);
+const normalizedJsonLd = (jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : []).map(
+  enrichArticle,
+);
 const siteJsonLd = [
   {
     '@context': 'https://schema.org',
@@ -488,51 +554,70 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
     <link rel="privacy-policy" href={`${SITE_URL}${privacyHref}`} />
 
     <!-- Open Graph -->
-    <meta property="og:type"        content="website" />
-    <meta property="og:url"         content={canonicalHref} />
-    <meta property="og:title"       content={seoTitle} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonicalHref} />
+    <meta property="og:title" content={seoTitle} />
     <meta property="og:description" content={seoDescription} />
-    <meta property="og:image"       content={ogImage} />
+    <meta property="og:image" content={ogImage} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content={ogImageAlt} />
-    <meta property="og:site_name"   content="AICheck365" />
-    <meta property="og:locale"      content={OG_LOCALE[pageLang] ?? 'zh_CN'} />
-    {pageAlternateLangs.filter((lang) => lang !== pageLang).map((lang) => (
-      <meta property="og:locale:alternate" content={OG_LOCALE[lang] ?? 'en_US'} />
-    ))}
+    <meta property="og:site_name" content="AICheck365" />
+    <meta property="og:locale" content={OG_LOCALE[pageLang] ?? 'zh_CN'} />
+    {pageAlternateLangs
+      .filter((lang) => lang !== pageLang)
+      .map((lang) => (
+        <meta property="og:locale:alternate" content={OG_LOCALE[lang] ?? 'en_US'} />
+      ))}
 
     <!-- Twitter Card -->
-    <meta name="twitter:card"        content="summary_large_image" />
-    <meta name="twitter:title"       content={seoTitle} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={seoTitle} />
     <meta name="twitter:description" content={seoDescription} />
-    <meta name="twitter:image"       content={ogImage} />
-    <meta name="twitter:image:alt"   content={ogImageAlt} />
+    <meta name="twitter:image" content={ogImage} />
+    <meta name="twitter:image:alt" content={ogImageAlt} />
 
     <!-- JSON-LD -->
     <script type="application/ld+json" set:html={JSON.stringify(allJsonLd)} />
-
     <!-- Google AdSense placeholder -->
     <!-- <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX" crossorigin="anonymous"></script> -->
 
     <!-- Google Analytics 4 + Consent Mode v2. Defaults must be set before gtag.js loads. -->
     <script is:inline>
       window.dataLayer = window.dataLayer || [];
-      window.gtag = window.gtag || function gtag(){dataLayer.push(arguments);};
+      window.gtag =
+        window.gtag ||
+        function gtag() {
+          // GA4 expects an Arguments object in dataLayer, not a plain array.
+          // eslint-disable-next-line prefer-rest-params
+          dataLayer.push(arguments);
+        };
       (function initConsentDefault() {
-        var key = 'aicheck_consent_v1';
-        var stored = null;
-        try { stored = JSON.parse(localStorage.getItem(key) || 'null'); } catch {}
-        var lang = document.documentElement.lang || '';
-        var tz = '';
-        try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch {}
-        var europeTz = /^Europe\//.test(tz) || ['Atlantic/Canary', 'Atlantic/Madeira', 'Atlantic/Azores'].includes(tz);
-        var consentRequired = ['de', 'fr', 'es'].includes(lang) || europeTz;
-        var state = stored && stored.state ? stored.state : (consentRequired ? 'unset_required' : 'granted_all');
-        var granted = state === 'granted_all';
+        const key = 'aicheck_consent_v1';
+        let stored = null;
+        try {
+          stored = JSON.parse(localStorage.getItem(key) || 'null');
+        } catch {}
+        const lang = document.documentElement.lang || '';
+        let tz = '';
+        try {
+          tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+        } catch {}
+        const europeTz =
+          /^Europe\//.test(tz) ||
+          ['Atlantic/Canary', 'Atlantic/Madeira', 'Atlantic/Azores'].includes(tz);
+        const consentRequired = ['de', 'fr', 'es'].includes(lang) || europeTz;
+        const state =
+          stored && stored.state
+            ? stored.state
+            : consentRequired
+              ? 'unset_required'
+              : 'granted_all';
+        const granted = state === 'granted_all';
         window.__AICHECK_CONSENT_REQUIRED__ = consentRequired;
         window.__AICHECK_CONSENT_STATE__ = state;
-        window.__AICHECK_IMPACT_STAT_SRC__ = 'https://utt.impactcdn.com/P-A8151808-6473-4831-b4b6-3341eeb5b97c1.js';
+        window.__AICHECK_IMPACT_STAT_SRC__ =
+          'https://utt.impactcdn.com/P-A8151808-6473-4831-b4b6-3341eeb5b97c1.js';
         window.gtag('consent', 'default', {
           ad_storage: granted ? 'granted' : 'denied',
           analytics_storage: granted ? 'granted' : 'denied',
@@ -548,8 +633,10 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
     <script is:inline>
       // Set the theme before first paint so light-mode visitors never see a dark flash.
       (function () {
-        var t = null;
-        try { t = localStorage.getItem('theme') || localStorage.getItem('aicheck_theme'); } catch (e) {}
+        let t = null;
+        try {
+          t = localStorage.getItem('theme') || localStorage.getItem('aicheck_theme');
+        } catch {}
         if (!t) t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', t);
       })();
@@ -566,8 +653,18 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
     <!-- Fonts: Space Grotesk (display), Inter (body), JetBrains Mono (code) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" media="print" onload="this.media='all'" />
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" /></noscript>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap"
+      />
+    </noscript>
 
     <link rel="stylesheet" href="/tokens.css" />
     <link rel="stylesheet" href="/style.css" />
@@ -580,7 +677,13 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
     data-tool-type={bodyToolType}
     data-page-locale={bodyPageLocale}
   >
-    <SiteHeader homeHref={homeHref} currentLang={pageLang} navItems={headerNavItems} mobileItems={headerMobileItems} langOptions={headerLangOptions} />
+    <SiteHeader
+      homeHref={homeHref}
+      currentLang={pageLang}
+      navItems={headerNavItems}
+      mobileItems={headerMobileItems}
+      langOptions={headerLangOptions}
+    />
 
     <div id="main-content" class="skip-target" tabindex="-1"></div>
     <slot />
@@ -589,19 +692,39 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
       <div class="footer-inner">
         <div class="footer-links">
           {resolvedFooterLinks.map((item) => (
-            <a href={item.href} data-i18n={item.i18n} data-no-localize={item.noLocalize ? true : undefined}>{item.label}</a>
+            <a
+              href={item.href}
+              data-i18n={item.i18n}
+              data-no-localize={item.noLocalize ? true : undefined}
+            >
+              {item.label}
+            </a>
           ))}
         </div>
         <nav class="footer-links footer-langs" aria-label={chrome.footerLanguages}>
           {resolvedFooterLangs.map((item) => (
-            <a href={item.href} lang={item.code} hreflang={item.code} data-no-localize aria-current={item.code === pageLang ? 'true' : undefined}>{item.label}</a>
+            <a
+              href={item.href}
+              lang={item.code}
+              hreflang={item.code}
+              data-no-localize
+              aria-current={item.code === pageLang ? 'true' : undefined}
+            >
+              {item.label}
+            </a>
           ))}
         </nav>
         <div class="footer-links footer-featured" aria-label={chrome.footerFeatured}>
-          <a href="/en/ai-video-detector/" lang="en" data-no-localize>AI Video Detector</a>
-          <a href="/research/ai-media-provenance-report-2026-q3/" lang="en" data-no-localize>AI Media Provenance Report 2026 Q3</a>
+          <a href="/en/ai-video-detector/" lang="en" data-no-localize>
+            AI Video Detector
+          </a>
+          <a href="/research/ai-media-provenance-report-2026-q3/" lang="en" data-no-localize>
+            AI Media Provenance Report 2026 Q3
+          </a>
         </div>
-        <p class="footer-note" data-i18n={loadLangInit ? 'footer.note' : undefined}>{resolvedFooterNote}</p>
+        <p class="footer-note" data-i18n={loadLangInit ? 'footer.note' : undefined}>
+          {resolvedFooterNote}
+        </p>
       </div>
     </footer>
 

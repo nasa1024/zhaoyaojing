@@ -11,7 +11,8 @@ const SITE_URL = 'https://www.aicheck365.com';
 const data = {
   en: {
     title: 'AI Detection and Provenance Blog | AICheck365',
-    description: 'Practical articles about AI content provenance, Claude watermarking, C2PA, image and video metadata, platform signals, and evidence limits.',
+    description:
+      'Practical articles about AI content provenance, Claude watermarking, C2PA, image and video metadata, platform signals, and evidence limits.',
     canonical: `${SITE_URL}/en/blog/`,
     h1: 'AICheck365 Blog: AI Detection and Provenance',
     lead: 'Evidence-first articles about AI content marking, C2PA, metadata, platform signals, and the limits of automated detection.',
@@ -24,56 +25,65 @@ const data = {
       {
         href: '/en/blog/claude-watermark-explained/',
         title: 'Claude Watermark Explained: How It Works, EU Exceptions and Detection Limits',
-        description: 'Updated after Anthropic’s revised explanation: learn why the mark is a statistical word-choice pattern—not hidden Unicode—what the planned detector API could prove, and how standard editing, code, short text, SynthID, and C2PA differ.',
+        description:
+          'Updated after Anthropic’s revised explanation: learn why the mark is a statistical word-choice pattern—not hidden Unicode—what the planned detector API could prove, and how standard editing, code, short text, SynthID, and C2PA differ.',
         updatedAt: '2026-08-16',
         tags: ['Claude watermark detector', '2026 update', 'AI provenance'],
       },
       {
         href: '/en/blog/synthid-detector/',
-        title: 'SynthID Detector Explained: What Google’s Watermark Checker Can and Cannot Tell You',
-        description: 'Google opened synthid.com to everyone on October 7, 2026. Supported formats, the companies it covers, how to read a result, and how it complements local metadata checks.',
+        title:
+          'SynthID Detector Explained: What Google’s Watermark Checker Can and Cannot Tell You',
+        description:
+          'Google opened synthid.com to everyone on October 7, 2026. Supported formats, the companies it covers, how to read a result, and how it complements local metadata checks.',
         updatedAt: '2026-10-08',
         tags: ['SynthID Detector', 'Google', 'AI watermark'],
       },
       {
         href: '/en/blog/how-to-verify-deepfake-video/',
         title: 'How to Verify a Suspected Deepfake Video',
-        description: 'Five checks in order: first upload, keyframe search, file metadata, SynthID, then the face. With the limits of each method.',
+        description:
+          'Five checks in order: first upload, keyframe search, file metadata, SynthID, then the face. With the limits of each method.',
         updatedAt: '2026-12-26',
         tags: ['Deepfake', 'Video', 'Verification'],
       },
       {
         href: '/en/blog/how-to-detect-ai-images/',
         title: 'How to Tell If an Image Is AI-Generated',
-        description: 'Read C2PA Content Credentials, EXIF/XMP, and PNG generation parameters from the original file instead of relying on visual guesses.',
+        description:
+          'Read C2PA Content Credentials, EXIF/XMP, and PNG generation parameters from the original file instead of relying on visual guesses.',
         updatedAt: '2026-07-23',
         tags: ['AI image', 'C2PA', 'Metadata'],
       },
       {
         href: '/en/blog/how-to-detect-ai-videos/',
         title: 'How to Check If a Video Is AI-Generated',
-        description: 'Check an original MP4/MOV for C2PA, container metadata, SEI markers, file-name clues, and sampled frame watermarks.',
+        description:
+          'Check an original MP4/MOV for C2PA, container metadata, SEI markers, file-name clues, and sampled frame watermarks.',
         updatedAt: '2026-07-23',
         tags: ['AI video', 'MP4', 'Watermark'],
       },
       {
         href: '/en/blog/how-to-detect-gemini-generated-images/',
         title: 'How to Check If a Gemini Image Is AI-Generated',
-        description: 'Inspect Gemini and Google AI files for C2PA, digitalSourceType, claim generator strings, XMP fields, and the limits of SynthID attribution.',
+        description:
+          'Inspect Gemini and Google AI files for C2PA, digitalSourceType, claim generator strings, XMP fields, and the limits of SynthID attribution.',
         updatedAt: '2026-10-08',
         tags: ['Gemini', 'SynthID', 'C2PA'],
       },
       {
         href: '/en/blog/ai-image-metadata-guide/',
         title: 'AI Image Metadata Explained: EXIF, XMP, C2PA and PNG',
-        description: 'Where AI platforms write provenance data, how each field should be interpreted, and what disappears after sharing or re-exporting.',
+        description:
+          'Where AI platforms write provenance data, how each field should be interpreted, and what disappears after sharing or re-exporting.',
         updatedAt: '2026-07-23',
         tags: ['EXIF', 'XMP', 'PNG'],
       },
       {
         href: '/en/blog/what-is-c2pa/',
         title: 'What Is C2PA? Content Credentials Explained',
-        description: 'How signed provenance manifests work, what validity and trust mean, and why missing credentials do not prove human origin.',
+        description:
+          'How signed provenance manifests work, what validity and trust mean, and why missing credentials do not prove human origin.',
         updatedAt: '2026-07-23',
         tags: ['C2PA', 'Content Credentials', 'Provenance'],
       },
@@ -81,7 +91,8 @@ const data = {
   },
   'zh-TW': {
     title: 'AI 內容檢測與來源驗證部落格 | AICheck365',
-    description: '實用文章：Claude 浮水印、C2PA、AI 圖片與影片 metadata、平台來源線索、證據強度與自動偵測限制。',
+    description:
+      '實用文章：Claude 浮水印、C2PA、AI 圖片與影片 metadata、平台來源線索、證據強度與自動偵測限制。',
     canonical: `${SITE_URL}/zh-TW/blog/`,
     h1: 'AICheck365 部落格：AI 內容檢測與來源驗證',
     lead: '以可驗證證據為核心，整理 AI 內容標記、C2PA、metadata、平台來源線索與自動偵測的限制。',
@@ -94,14 +105,16 @@ const data = {
       {
         href: '/zh-TW/blog/claude-watermark-explained/',
         title: 'Claude 浮水印 2026 更新：運作方式、歐盟例外與偵測限制',
-        description: '依 Anthropic 新版說明更新：解析它為何是統計式選詞圖樣而非隱藏 Unicode、未來偵測 API 能證明什麼，以及標準編輯、程式碼、短文字、SynthID 與 C2PA 的差異。',
+        description:
+          '依 Anthropic 新版說明更新：解析它為何是統計式選詞圖樣而非隱藏 Unicode、未來偵測 API 能證明什麼，以及標準編輯、程式碼、短文字、SynthID 與 C2PA 的差異。',
         updatedAt: '2026-08-16',
         tags: ['Claude 浮水印偵測', '2026 更新', 'AI 來源驗證'],
       },
       {
         href: '/zh-TW/blog/how-to-verify-deepfake-video/',
         title: '如何查證疑似 Deepfake（深偽）的影片？',
-        description: '依序查來源、關鍵影格、檔案 metadata、SynthID，最後才看臉，並說明每種方法的限制。',
+        description:
+          '依序查來源、關鍵影格、檔案 metadata、SynthID，最後才看臉，並說明每種方法的限制。',
         updatedAt: '2026-12-26',
         tags: ['Deepfake', 'AI 影片', '查證'],
       },
@@ -122,21 +135,24 @@ const data = {
       {
         href: '/zh-TW/blog/how-to-detect-gemini-generated-images/',
         title: '如何判斷圖片是不是 Gemini 生成？C2PA 實測',
-        description: '檢查 Gemini 與 Google AI 檔案中的 C2PA、digitalSourceType、claim generator、XMP，以及 SynthID 歸因的限制。',
+        description:
+          '檢查 Gemini 與 Google AI 檔案中的 C2PA、digitalSourceType、claim generator、XMP，以及 SynthID 歸因的限制。',
         updatedAt: '2026-07-23',
         tags: ['Gemini', 'SynthID', 'C2PA'],
       },
       {
         href: '/zh-TW/blog/ai-image-metadata-guide/',
         title: 'AI 圖片 Metadata 怎麼看？EXIF、XMP、C2PA 拆解',
-        description: '了解 AI 平台把來源資訊寫在哪裡、每個欄位應如何解讀，以及分享或重新匯出後會消失哪些證據。',
+        description:
+          '了解 AI 平台把來源資訊寫在哪裡、每個欄位應如何解讀，以及分享或重新匯出後會消失哪些證據。',
         updatedAt: '2026-07-23',
         tags: ['EXIF', 'XMP', 'PNG'],
       },
       {
         href: '/zh-TW/blog/what-is-c2pa/',
         title: 'C2PA 是什麼？AI 內容憑證與來源驗證完整解析',
-        description: '說明簽章式來源 manifest、有效與可信的差別，以及為什麼沒有 Content Credentials 不能反推為人類作品。',
+        description:
+          '說明簽章式來源 manifest、有效與可信的差別，以及為什麼沒有 Content Credentials 不能反推為人類作品。',
         updatedAt: '2026-07-23',
         tags: ['C2PA', '內容憑證', '來源驗證'],
       },
@@ -156,7 +172,10 @@ const jsonLd = [
     inLanguage: lang,
     isAccessibleForFree: true,
     // Newest listed article date, so each locale's index tracks its own list.
-    dateModified: c.articles.map((article) => article.updatedAt).sort().at(-1),
+    dateModified: c.articles
+      .map((article) => article.updatedAt)
+      .sort()
+      .at(-1),
     mainEntity: {
       '@type': 'ItemList',
       itemListElement: c.articles.map((article, index) => ({
@@ -170,7 +189,13 @@ const jsonLd = [
 ];
 ---
 
-<Base title={c.title} description={c.description} canonical={c.canonical} lang={lang} jsonLd={jsonLd}>
+<Base
+  title={c.title}
+  description={c.description}
+  canonical={c.canonical}
+  lang={lang}
+  jsonLd={jsonLd}
+>
   <main class="page content-page blog-index-page">
     <div class="content-hero card">
       <h1>{c.h1}</h1>
@@ -178,7 +203,9 @@ const jsonLd = [
     </div>
 
     <section class="featured-article-section" aria-labelledby="featured-article-label">
-      <p class="featured-article-label" id="featured-article-label">{c.featured}</p>
+      <p class="featured-article-label" id="featured-article-label">
+        {c.featured}
+      </p>
       <a
         href={featuredArticle.href}
         class="featured-article-card card"
@@ -187,12 +214,16 @@ const jsonLd = [
       >
         <div class="featured-article-copy">
           <div class="tag-row">
-            {featuredArticle.tags.map((tag) => <span class="tag-inline">{tag}</span>)}
+            {featuredArticle.tags.map((tag) => (
+              <span class="tag-inline">{tag}</span>
+            ))}
           </div>
           <h2>{featuredArticle.title}</h2>
           <p>{featuredArticle.description}</p>
           <div class="featured-article-meta">
-            <span>{c.updated} {featuredArticle.updatedAt}</span>
+            <span>
+              {c.updated} {featuredArticle.updatedAt}
+            </span>
             <strong>{c.featuredRead} →</strong>
           </div>
         </div>
@@ -205,16 +236,22 @@ const jsonLd = [
     </section>
 
     <section aria-labelledby="more-articles-heading">
-      <h2 class="blog-section-heading" id="more-articles-heading">{c.more}</h2>
+      <h2 class="blog-section-heading" id="more-articles-heading">
+        {c.more}
+      </h2>
       <div class="blog-grid">
         {otherArticles.map((article) => (
           <a href={article.href} class="blog-card card">
             <div class="tag-row">
-              {article.tags.map((tag) => <span class="tag-inline">{tag}</span>)}
+              {article.tags.map((tag) => (
+                <span class="tag-inline">{tag}</span>
+              ))}
             </div>
             <h3>{article.title}</h3>
             <p class="muted">{article.description}</p>
-            <span class="blog-meta">{c.updated} {article.updatedAt}</span>
+            <span class="blog-meta">
+              {c.updated} {article.updatedAt}
+            </span>
             <span class="card-link">{c.read} →</span>
           </a>
         ))}
@@ -234,9 +271,9 @@ const jsonLd = [
   }
 
   .featured-article-label {
-    font-size: .82rem;
+    font-size: 0.82rem;
     font-weight: 700;
-    letter-spacing: .08em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--text-muted);
   }
@@ -294,12 +331,12 @@ const jsonLd = [
   .featured-article-mark span,
   .featured-article-mark small {
     color: var(--text-muted);
-    letter-spacing: .08em;
+    letter-spacing: 0.08em;
   }
 
   .featured-article-mark strong {
     font-size: 4.4rem;
-    line-height: .95;
+    line-height: 0.95;
   }
 
   .blog-section-heading {

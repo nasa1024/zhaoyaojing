@@ -55,7 +55,8 @@ export function serializeBatchRecord(entry, deriveEvidenceState) {
   const mimeType = report.mime_type || file?.type || 'unknown';
   const mediaType = report.media_type || (mimeType.startsWith('video/') ? 'video' : 'image');
   const signals = Array.isArray(report.signals) ? report.signals : [];
-  const derived = typeof deriveEvidenceState === 'function' ? deriveEvidenceState(report) : { state: 'C' };
+  const derived =
+    typeof deriveEvidenceState === 'function' ? deriveEvidenceState(report) : { state: 'C' };
 
   return {
     file_name: report.file_name || file?.name || '—',
@@ -94,7 +95,9 @@ export function buildBatchCsv(results, deriveEvidenceState) {
       rec.evidence_state,
       rec.signal_count,
       rec.signal_summaries.join('; '),
-    ].map(escapeCsvCell).join(',');
+    ]
+      .map(escapeCsvCell)
+      .join(',');
   });
   return `\uFEFF${[header, ...rows].join('\r\n')}`;
 }

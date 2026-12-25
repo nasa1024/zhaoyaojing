@@ -104,7 +104,10 @@ const jsonLd = [
   <main class="page content-page blog-root-page">
     <div class="content-hero card">
       <h1>AI 内容检测与来源验证博客</h1>
-      <p class="lead-text">这里记录实际可复核的检测方法、平台标记更新与技术评论：看文件元数据、看 C2PA、看统计水印，也说明每种方法能够证明什么、不能证明什么。</p>
+      <p class="lead-text">
+        这里记录实际可复核的检测方法、平台标记更新与技术评论：看文件元数据、看
+        C2PA、看统计水印，也说明每种方法能够证明什么、不能证明什么。
+      </p>
     </div>
 
     <section class="root-feature-section" aria-labelledby="claude-feature-heading">
@@ -112,14 +115,20 @@ const jsonLd = [
       <div class="root-feature card" data-claude-feature>
         <div class="root-feature-copy">
           <div class="tag-row">
-            {claudeFeature.tags.map((tag) => <span class="tag-inline">{tag}</span>)}
+            {claudeFeature.tags.map((tag) => (
+              <span class="tag-inline">{tag}</span>
+            ))}
           </div>
           <h2 id="claude-feature-heading">{claudeFeature.title}</h2>
           <p>{claudeFeature.desc}</p>
           <span class="blog-meta">更新于 {claudeFeature.date} · AICheck365</span>
           <div class="root-feature-actions">
-            <a href={claudeFeature.traditionalHref} class="btn-primary">阅读繁体中文版</a>
-            <a href={claudeFeature.englishHref} class="btn-secondary">Read in English</a>
+            <a href={claudeFeature.traditionalHref} class="btn-primary">
+              阅读繁体中文版
+            </a>
+            <a href={claudeFeature.englishHref} class="btn-secondary">
+              Read in English
+            </a>
           </div>
         </div>
         <div class="root-feature-mark" aria-hidden="true">
@@ -131,12 +140,16 @@ const jsonLd = [
     </section>
 
     <section aria-labelledby="more-blog-articles">
-      <h2 class="blog-section-heading" id="more-blog-articles">更多检测文章</h2>
+      <h2 class="blog-section-heading" id="more-blog-articles">
+        更多检测文章
+      </h2>
       <div class="blog-grid">
         {articles.map((article) => (
           <a href={`/blog/${article.slug}/`} class="blog-card card">
             <div class="tag-row">
-              {article.tags.map((tag) => <span class="tag-inline">{tag}</span>)}
+              {article.tags.map((tag) => (
+                <span class="tag-inline">{tag}</span>
+              ))}
             </div>
             <h3>{article.title}</h3>
             <p class="muted">{article.desc}</p>
@@ -149,13 +162,15 @@ const jsonLd = [
 </Base>
 
 <style>
-  .root-feature-section { margin: 28px 0 38px; }
+  .root-feature-section {
+    margin: 28px 0 38px;
+  }
   .root-feature-label {
     margin: 0 0 12px;
     color: var(--text-muted);
-    font-size: .82rem;
+    font-size: 0.82rem;
     font-weight: 700;
-    letter-spacing: .08em;
+    letter-spacing: 0.08em;
   }
   .root-feature {
     display: grid;
@@ -194,13 +209,15 @@ const jsonLd = [
   .root-feature-mark span,
   .root-feature-mark small {
     color: var(--text-muted);
-    letter-spacing: .08em;
+    letter-spacing: 0.08em;
   }
   .root-feature-mark strong {
     font-size: 4.4rem;
-    line-height: .95;
+    line-height: 0.95;
   }
-  .blog-section-heading { margin: 0 0 14px; }
+  .blog-section-heading {
+    margin: 0 0 14px;
+  }
   .blog-card h3 {
     margin: 14px 0 10px;
     font-size: 1.2rem;
@@ -210,6 +227,8 @@ const jsonLd = [
       grid-template-columns: 1fr;
       padding: 22px;
     }
-    .root-feature-mark { min-height: 120px; }
+    .root-feature-mark {
+      min-height: 120px;
+    }
   }
 </style>

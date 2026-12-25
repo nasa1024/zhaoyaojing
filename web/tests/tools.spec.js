@@ -37,7 +37,7 @@ async function expectAnyVisibleText(locator, terms) {
   const text = await locator.innerText();
   expect(
     terms.some((term) => text.includes(term)),
-    `Expected one of ${terms.join(' | ')} in output:\n${text.slice(0, 2000)}`
+    `Expected one of ${terms.join(' | ')} in output:\n${text.slice(0, 2000)}`,
   ).toBeTruthy();
 }
 
@@ -55,7 +55,9 @@ test('Tools nav link points to the localized English tools hub', async ({ page }
   await expect(link).toHaveText('Tools');
 });
 
-test('Tools nav uses localized hubs where available and falls back to English elsewhere', async ({ page }) => {
+test('Tools nav uses localized hubs where available and falls back to English elsewhere', async ({
+  page,
+}) => {
   for (const locale of ['zh-TW', 'ja', 'ko', 'de']) {
     await page.goto(`/${locale}/`);
     const link = page.locator('.site-nav a[data-i18n="nav.tools"]');
@@ -93,7 +95,9 @@ test('English C2PA tool body copy is server-rendered at the localized URL', asyn
   await ctx.close();
 });
 
-test('C2PA viewer body copy is server-rendered at default and English URLs', async ({ browser }) => {
+test('C2PA viewer body copy is server-rendered at default and English URLs', async ({
+  browser,
+}) => {
   const ctx = await browser.newContext({ javaScriptEnabled: false });
   const page = await ctx.newPage();
   await page.goto('/tools/c2pa-viewer/');
@@ -138,7 +142,9 @@ test('tools hub links every live PRD tool', async ({ page }) => {
 
 test('C2PA tool does not load the wasm engine until a file is analyzed', async ({ page }) => {
   const wasmRequests = [];
-  page.on('request', (r) => { if (r.url().includes('/pkg/aicheck')) wasmRequests.push(r.url()); });
+  page.on('request', (r) => {
+    if (r.url().includes('/pkg/aicheck')) wasmRequests.push(r.url());
+  });
   await page.goto('/tools/c2pa-validator/');
   await page.waitForTimeout(500);
   expect(wasmRequests).toHaveLength(0);
@@ -166,7 +172,9 @@ test('C2PA viewer renders searchable raw JSON and supports copy/export', async (
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: {
-        writeText: async (text) => { window.__COPIED_TEXT__ = text; },
+        writeText: async (text) => {
+          window.__COPIED_TEXT__ = text;
+        },
       },
     });
   });
@@ -200,31 +208,63 @@ test('C2PA viewer renders searchable raw JSON and supports copy/export', async (
   expect(exported).toBe(rawText);
 });
 
-test('C2PA tool separates signature validity, trust, tamper, expiry, and no-manifest states', async ({ page }) => {
+test('C2PA tool separates signature validity, trust, tamper, expiry, and no-manifest states', async ({
+  page,
+}) => {
   test.setTimeout(180000);
   const cases = [
     {
       sample: SAMPLE,
       expectedStates: ['valid', 'trusted'],
-      expectedText: ['Status summary', 'Manifest', 'Found', 'Signature validity', 'Cryptographically valid', 'Trust status'],
+      expectedText: [
+        'Status summary',
+        'Manifest',
+        'Found',
+        'Signature validity',
+        'Cryptographically valid',
+        'Trust status',
+      ],
       anyText: ['Signature valid, signer not trusted here', 'Signer trusted by this engine'],
     },
     {
       sample: EXPIRED_SAMPLE,
       expectedStates: ['invalid'],
-      expectedText: ['Status summary', 'Signature validity', 'Invalid or unverifiable', 'Problem summary'],
-      anyText: ['Certificate expired', 'Signer is not in the trust list', 'Signature validation issue'],
+      expectedText: [
+        'Status summary',
+        'Signature validity',
+        'Invalid or unverifiable',
+        'Problem summary',
+      ],
+      anyText: [
+        'Certificate expired',
+        'Signer is not in the trust list',
+        'Signature validation issue',
+      ],
     },
     {
       sample: TAMPERED_SAMPLE,
       expectedStates: ['invalid'],
-      expectedText: ['Status summary', 'Signature validity', 'Invalid or unverifiable', 'Problem summary'],
+      expectedText: [
+        'Status summary',
+        'Signature validity',
+        'Invalid or unverifiable',
+        'Problem summary',
+      ],
       anyText: ['Content hash mismatch', 'Signature validation issue'],
     },
     {
       sample: NO_MANIFEST_SAMPLE,
       expectedStates: ['unsigned'],
-      expectedText: ['Status summary', 'Manifest', 'Not found', 'Signature validity', 'No C2PA signature found', 'Problem summary', 'No readable C2PA manifest', 'No C2PA manifest found in this file.'],
+      expectedText: [
+        'Status summary',
+        'Manifest',
+        'Not found',
+        'Signature validity',
+        'No C2PA signature found',
+        'Problem summary',
+        'No readable C2PA manifest',
+        'No C2PA manifest found in this file.',
+      ],
     },
   ];
 
@@ -261,7 +301,9 @@ test('new PRD metadata tools analyze real local samples', async ({ page }) => {
   }
 });
 
-test('C2PA tool is distinct from the homepage verdict UI (no A/B/C/D verdict)', async ({ page }) => {
+test('C2PA tool is distinct from the homepage verdict UI (no A/B/C/D verdict)', async ({
+  page,
+}) => {
   await page.goto('/tools/c2pa-validator/');
   await page.locator('#tool-file-input').setInputFiles(SAMPLE);
   await expect(page.locator('#tool-output')).toBeVisible({ timeout: 80000 });
@@ -288,39 +330,49 @@ test('tool pages emit hreflang alternates for every localized tool language', as
   for (const route of TOOL_ROUTES) {
     await page.goto(route);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-      'href', `https://www.aicheck365.com${route}`
+      'href',
+      `https://www.aicheck365.com${route}`,
     );
     await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(7);
     await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveAttribute(
-      'href', `https://www.aicheck365.com/en${route}`
+      'href',
+      `https://www.aicheck365.com/en${route}`,
     );
     await expect(page.locator('link[rel="alternate"][hreflang="zh-CN"]')).toHaveAttribute(
-      'href', `https://www.aicheck365.com${route}`
+      'href',
+      `https://www.aicheck365.com${route}`,
     );
     await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute(
-      'href', `https://www.aicheck365.com/en${route}`
+      'href',
+      `https://www.aicheck365.com/en${route}`,
     );
     await expect(page.locator('link[rel="alternate"][hreflang="es"]')).toHaveCount(0);
 
     await page.goto(`/en${route}`);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-      'href', `https://www.aicheck365.com/en${route}`
+      'href',
+      `https://www.aicheck365.com/en${route}`,
     );
     await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(7);
     await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveAttribute(
-      'href', `https://www.aicheck365.com/en${route}`
+      'href',
+      `https://www.aicheck365.com/en${route}`,
     );
     await expect(page.locator('link[rel="alternate"][hreflang="zh-CN"]')).toHaveAttribute(
-      'href', `https://www.aicheck365.com${route}`
+      'href',
+      `https://www.aicheck365.com${route}`,
     );
     await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute(
-      'href', `https://www.aicheck365.com/en${route}`
+      'href',
+      `https://www.aicheck365.com/en${route}`,
     );
     await expect(page.locator('link[rel="alternate"][hreflang="es"]')).toHaveCount(0);
   }
 });
 
-test('language switch keeps supported tool paths and avoids unsupported tool locales', async ({ page }) => {
+test('language switch keeps supported tool paths and avoids unsupported tool locales', async ({
+  page,
+}) => {
   await page.goto('/tools/exif-xmp-reader/');
   await page.locator('#lang-switch').click();
   await page.locator('#lang-menu a[lang="en"]').click();
@@ -335,7 +387,9 @@ test('language switch keeps supported tool paths and avoids unsupported tool loc
   await expect(toolsLink).toHaveAttribute('data-no-localize', 'true');
 });
 
-test('C2PA validator renders non-HTTP(S) validation_status URLs as escaped text instead of clickable links', async ({ page }) => {
+test('C2PA validator renders non-HTTP(S) validation_status URLs as escaped text instead of clickable links', async ({
+  page,
+}) => {
   await page.route('**/pkg/aicheck.js', async (route) => {
     await route.fulfill({
       status: 200,
@@ -392,7 +446,9 @@ test('C2PA validator renders non-HTTP(S) validation_status URLs as escaped text 
   expect(outHtml.match(/<a\s+[^>]*href="data:[^"]*"[^>]*>/i)).toBeNull();
   expect(outHtml.match(/<a\s+[^>]*href="self#[^"]*"[^>]*>/i)).toBeNull();
 
-  const hrefs = await out.locator('a[href]').evaluateAll((els) => els.map((el) => el.getAttribute('href')));
+  const hrefs = await out
+    .locator('a[href]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute('href')));
   expect(hrefs).toEqual(['https://c2pa.org/specifications/']);
 
   const codeRefs = await out.locator('code.tool-raw-ref').allTextContents();
@@ -418,14 +474,18 @@ test('all six localized-tools JSON dictionaries share identical ui and state key
 
   for (const lang of langs) {
     expect(Object.keys(dicts[lang].ui).sort(), `${lang} ui keys`).toEqual(expectedUiKeys);
-    expect(Object.keys(dicts[lang].ui.states).sort(), `${lang} ui.states keys`).toEqual(expectedStateKeys);
+    expect(Object.keys(dicts[lang].ui.states).sort(), `${lang} ui.states keys`).toEqual(
+      expectedStateKeys,
+    );
     expect(dicts[lang].ui.localParser, `${lang} localParser`).toBeTruthy();
     expect(dicts[lang].ui.fieldsGroup, `${lang} fieldsGroup`).toBeTruthy();
     expect(dicts[lang].ui.sensitive, `${lang} sensitive`).toBeTruthy();
   }
 });
 
-test('non-English tool and hub pages render localized chrome without hardcoded English strings or raw slugs', async ({ request }) => {
+test('non-English tool and hub pages render localized chrome without hardcoded English strings or raw slugs', async ({
+  request,
+}) => {
   test.setTimeout(120000);
   const nonEnglishLocales = ['zh-CN', 'zh-TW', 'ja', 'ko', 'de'];
   const slugs = [
@@ -464,4 +524,3 @@ test('non-English tool and hub pages render localized chrome without hardcoded E
     }
   }
 });
-

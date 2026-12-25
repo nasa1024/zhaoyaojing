@@ -15,15 +15,42 @@ interface Props {
   alternateLangs?: string[];
 }
 
-const { title, description, canonical, lang, jsonLd, toolType = 'hub', robots, singleLang = false, alternateLangs } = Astro.props;
+const {
+  title,
+  description,
+  canonical,
+  lang,
+  jsonLd,
+  toolType = 'hub',
+  robots,
+  singleLang = false,
+  alternateLangs,
+} = Astro.props;
 
 const DEFAULT_LANG = 'zh-CN';
 const FOOTER_LANGS: [string, string][] = [
-  ['zh-CN', '中文（简）'], ['zh-TW', '中文（繁）'], ['en', 'English'], ['ja', '日本語'], ['ko', '한국어'],
-  ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español'], ['pt-BR', 'Português'],
+  ['zh-CN', '中文（简）'],
+  ['zh-TW', '中文（繁）'],
+  ['en', 'English'],
+  ['ja', '日本語'],
+  ['ko', '한국어'],
+  ['de', 'Deutsch'],
+  ['fr', 'Français'],
+  ['es', 'Español'],
+  ['pt-BR', 'Português'],
 ];
-const BLOG_LABELS: Record<string, string> = { 'zh-CN': '博客', 'zh-TW': '部落格', en: 'Blog', ja: 'ブログ', ko: '블로그', de: 'Blog' };
-const LEGAL_LABELS: Record<string, { about: string; privacy: string; terms: string; contact: string }> = {
+const BLOG_LABELS: Record<string, string> = {
+  'zh-CN': '博客',
+  'zh-TW': '部落格',
+  en: 'Blog',
+  ja: 'ブログ',
+  ko: '블로그',
+  de: 'Blog',
+};
+const LEGAL_LABELS: Record<
+  string,
+  { about: string; privacy: string; terms: string; contact: string }
+> = {
   'zh-CN': { about: '关于', privacy: '隐私政策', terms: '服务条款', contact: '联系' },
   'zh-TW': { about: '關於', privacy: '隱私權政策', terms: '服務條款', contact: '聯絡' },
   en: { about: 'About', privacy: 'Privacy', terms: 'Terms', contact: 'Contact' },
@@ -38,8 +65,13 @@ const legal = LEGAL_LABELS[lang] ?? LEGAL_LABELS.en;
 const prefix = lang === DEFAULT_LANG ? '' : `/${lang}`;
 const homeHref = prefix ? `${prefix}/` : '/';
 const canonicalPath = new URL(canonical).pathname;
-const toolPath = prefix && canonicalPath.startsWith(`${prefix}/`) ? canonicalPath.slice(prefix.length) : canonicalPath;
-const pageAlternateLangs = (alternateLangs ?? TOOL_LANGS).filter((targetLang) => TOOL_LANGS.includes(targetLang));
+const toolPath =
+  prefix && canonicalPath.startsWith(`${prefix}/`)
+    ? canonicalPath.slice(prefix.length)
+    : canonicalPath;
+const pageAlternateLangs = (alternateLangs ?? TOOL_LANGS).filter((targetLang) =>
+  TOOL_LANGS.includes(targetLang),
+);
 
 const navItems = [
   { href: `${prefix}/platforms/`, label: locale.nav.platforms },
@@ -67,17 +99,33 @@ const footerLinks = [
 const footerLangs = FOOTER_LANGS.map(([code, label]) => ({
   code,
   label,
-  href: TOOL_LANGS.includes(code) ? (code === DEFAULT_LANG ? toolPath : `/${code}${toolPath}`) : `/${code}/`,
+  href: TOOL_LANGS.includes(code)
+    ? code === DEFAULT_LANG
+      ? toolPath
+      : `/${code}${toolPath}`
+    : `/${code}/`,
 }));
 ---
 
 <Base
-  title={title} description={description} canonical={canonical} lang={lang} jsonLd={jsonLd} robots={robots}
-  singleLang={singleLang} alternateLangs={pageAlternateLangs}
+  title={title}
+  description={description}
+  canonical={canonical}
+  lang={lang}
+  jsonLd={jsonLd}
+  robots={robots}
+  singleLang={singleLang}
+  alternateLangs={pageAlternateLangs}
   ogImageAlt="AICheck365 local AI media metadata tools"
-  bodyPageType={toolType === 'hub' ? 'tool_hub' : 'tool'} bodyToolType={toolType} bodyPageLocale={lang}
+  bodyPageType={toolType === 'hub' ? 'tool_hub' : 'tool'}
+  bodyToolType={toolType}
+  bodyPageLocale={lang}
   loadLangInit={false}
-  navItems={navItems} mobileItems={mobileItems} footerLinks={footerLinks} footerLangs={footerLangs} footerNote={chrome.footerNote}
+  navItems={navItems}
+  mobileItems={mobileItems}
+  footerLinks={footerLinks}
+  footerLangs={footerLangs}
+  footerNote={chrome.footerNote}
 >
   <slot />
 </Base>

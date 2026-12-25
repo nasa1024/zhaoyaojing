@@ -3,40 +3,66 @@ import Base from '../../layouts/Base.astro';
 import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
-  { q: "Ideogram 生成的图片能被检测到吗？", a: "Ideogram 生成的图片通常在 XMP 或 EXIF 元数据中包含来源信号。具体字段因版本和下载方式而异，直接从 Ideogram 网站下载的原始文件检测率较高。" },
-  { q: "Ideogram 最大的特点是什么，为什么值得关注？", a: "Ideogram 在 AI 图片文字渲染方面表现卓越，是目前能够准确生成图片内嵌文字的少数几个 AI 工具之一。这使其在海报、广告、商业设计等场景中被大量使用。" },
-  { q: "Ideogram v2 和 v1 的元数据有区别吗？", a: "Ideogram v2（2024 年发布）改进了文字渲染和整体质量，元数据写入策略可能随版本迭代有所变化。建议在 AICheck365 中测试你的具体图片。" },
-  { q: "如何区分 Ideogram 和其他文生图工具的输出？", a: "除元数据信号外，Ideogram 图片的一个视觉特征是其独特的文字渲染风格和特定的图片比例。结合元数据分析和视觉判断可以提高识别准确率。" },
-  { q: "Ideogram 视频或动效文件能检测吗？", a: "如果你有原始视频文件，可以直接上传。AICheck365 会检查容器元数据、文件名和抽样帧水印；但 Ideogram 页面主要覆盖其图片生成内容的 XMP、EXIF 和文件名线索。" },
+  {
+    q: 'Ideogram 生成的图片能被检测到吗？',
+    a: 'Ideogram 生成的图片通常在 XMP 或 EXIF 元数据中包含来源信号。具体字段因版本和下载方式而异，直接从 Ideogram 网站下载的原始文件检测率较高。',
+  },
+  {
+    q: 'Ideogram 最大的特点是什么，为什么值得关注？',
+    a: 'Ideogram 在 AI 图片文字渲染方面表现卓越，是目前能够准确生成图片内嵌文字的少数几个 AI 工具之一。这使其在海报、广告、商业设计等场景中被大量使用。',
+  },
+  {
+    q: 'Ideogram v2 和 v1 的元数据有区别吗？',
+    a: 'Ideogram v2（2024 年发布）改进了文字渲染和整体质量，元数据写入策略可能随版本迭代有所变化。建议在 AICheck365 中测试你的具体图片。',
+  },
+  {
+    q: '如何区分 Ideogram 和其他文生图工具的输出？',
+    a: '除元数据信号外，Ideogram 图片的一个视觉特征是其独特的文字渲染风格和特定的图片比例。结合元数据分析和视觉判断可以提高识别准确率。',
+  },
+  {
+    q: 'Ideogram 视频或动效文件能检测吗？',
+    a: '如果你有原始视频文件，可以直接上传。AICheck365 会检查容器元数据、文件名和抽样帧水印；但 Ideogram 页面主要覆盖其图片生成内容的 XMP、EXIF 和文件名线索。',
+  },
 ];
 
 const jsonLd = [
   {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    "itemListElement": [
-      { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.aicheck365.com/" },
-      { "@type": "ListItem", "position": 2, "name": "Platform Guides", "item": "https://www.aicheck365.com/platforms/" },
-      { "@type": "ListItem", "position": 3, "name": "Ideogram", "item": "https://www.aicheck365.com/platforms/ideogram/" },
-    ]
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.aicheck365.com/' },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: 'Platform Guides',
+        item: 'https://www.aicheck365.com/platforms/',
+      },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: 'Ideogram',
+        item: 'https://www.aicheck365.com/platforms/ideogram/',
+      },
+    ],
   },
   {
-    "@context": "https://schema.org",
-    "@type": "Article",
-    "headline": "如何检测 Ideogram AI 生成图片？元数据识别指南",
-    "description": "了解 Ideogram AI 图片的元数据特征及检测方法。Ideogram 以卓越的文字渲染能力著称，了解其可识别的来源信号。",
-    "url": "https://www.aicheck365.com/platforms/ideogram/",
-    "publisher": { "@type": "Organization", "name": "AICheck365", "url": "https://www.aicheck365.com" }
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: '如何检测 Ideogram AI 生成图片？元数据识别指南',
+    description:
+      '了解 Ideogram AI 图片的元数据特征及检测方法。Ideogram 以卓越的文字渲染能力著称，了解其可识别的来源信号。',
+    url: 'https://www.aicheck365.com/platforms/ideogram/',
+    publisher: { '@type': 'Organization', name: 'AICheck365', url: 'https://www.aicheck365.com' },
   },
   {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    "mainEntity": faq.map(item => ({
-      "@type": "Question",
-      "name": item.q,
-      "acceptedAnswer": { "@type": "Answer", "text": item.a }
-    }))
-  }
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faq.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: { '@type': 'Answer', text: item.a },
+    })),
+  },
 ];
 ---
 
@@ -56,7 +82,12 @@ const jsonLd = [
       <h1>Ideogram 图片/视频检测：元数据识别完整指南</h1>
       <p class="article-meta">信号类型：XMP · EXIF · 文件名 · 视频帧水印</p>
 
-      <p class="lead-text">Ideogram 是一款以<strong>文字渲染</strong>能力著称的 AI 图像生成工具，能够在图片中精确生成可读的文字内容。这一独特能力使其在海报、商标、广告设计等场景中被大量使用，识别 Ideogram 生成的图片也因此具有重要意义。原始视频或动效文件也可用同一工具检查容器和抽样帧线索。</p>
+      <p class="lead-text">
+        Ideogram 是一款以<strong>文字渲染</strong>能力著称的 AI
+        图像生成工具，能够在图片中精确生成可读的文字内容。这一独特能力使其在海报、商标、广告设计等场景中被大量使用，识别
+        Ideogram
+        生成的图片也因此具有重要意义。原始视频或动效文件也可用同一工具检查容器和抽样帧线索。
+      </p>
 
       <h2>Ideogram 的核心特征</h2>
       <p>在技术层面，Ideogram 是少数几个能够可靠生成图片内嵌文字的 AI 工具：</p>
@@ -71,11 +102,16 @@ const jsonLd = [
       <div class="signal-detail-grid">
         <div class="signal-detail-card">
           <h3>XMP 元数据</h3>
-          <p>Ideogram 生成的图片可能在 <code>xmp:CreatorTool</code> 或相关 XMP 字段中写入来源标识，指向 Ideogram 平台。</p>
+          <p>
+            Ideogram 生成的图片可能在 <code>xmp:CreatorTool</code> 或相关 XMP
+            字段中写入来源标识，指向 Ideogram 平台。
+          </p>
         </div>
         <div class="signal-detail-card">
           <h3>EXIF Software</h3>
-          <p>EXIF <code>Software</code> 标签可能包含 Ideogram 相关字符串，用于辅助识别生成工具。</p>
+          <p>
+            EXIF <code>Software</code> 标签可能包含 Ideogram 相关字符串，用于辅助识别生成工具。
+          </p>
         </div>
         <div class="signal-detail-card">
           <h3>文件名规律</h3>
@@ -93,12 +129,18 @@ const jsonLd = [
 
       <div class="cta-box">
         <p>立即上传 Ideogram 原始图片或视频进行检测</p>
-        <a href="/" class="primary" style="display:inline-block;text-decoration:none;padding:12px 28px;">开始检测 →</a>
+        <a
+          href="/"
+          class="primary"
+          style="display:inline-block;text-decoration:none;padding:12px 28px;"
+        >
+          开始检测 →
+        </a>
       </div>
 
       <h2>常见问题</h2>
       <div class="faq-list">
-        {faq.map(item => (
+        {faq.map((item) => (
           <details class="faq-item">
             <summary>{item.q}</summary>
             <p>{item.a}</p>
@@ -108,7 +150,10 @@ const jsonLd = [
     </article>
 
     <div class="platform-disclaimer card" role="note">
-      <p><strong>重要：</strong>未发现该平台的来源信号，并不能排除文件由该平台生成。来源信息可能从未被写入，或已在导出、压缩、转码、截图等过程中被移除。</p>
+      <p>
+        <strong>重要：</strong>
+        未发现该平台的来源信号，并不能排除文件由该平台生成。来源信息可能从未被写入，或已在导出、压缩、转码、截图等过程中被移除。
+      </p>
     </div>
 
     <div class="related-platforms card">

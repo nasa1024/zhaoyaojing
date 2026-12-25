@@ -19,7 +19,8 @@ const AFFILIATE_GO_PATH = /^\/go\/([a-z0-9-]+)\/?$/i;
 // unaffected.
 const HSTS = 'max-age=31536000';
 const STATIC_ASSET_CACHE = 'public, max-age=86400, stale-while-revalidate=604800';
-const PUBLIC_CACHEABLE_ASSET = /^\/(?:tokens\.css|style\.css|polish\.css|scripts\/[^/]+\.js|pkg\/[^/]+\.(?:js|wasm))$/;
+const PUBLIC_CACHEABLE_ASSET =
+  /^\/(?:tokens\.css|style\.css|polish\.css|scripts\/[^/]+\.js|pkg\/[^/]+\.(?:js|wasm))$/;
 const NOINDEX_NOFOLLOW = 'noindex, nofollow';
 const NO_STORE_PRIVATE = 'no-store, private';
 
@@ -38,10 +39,9 @@ export function canonicalRedirect(request) {
   const needsCanonicalHost = url.hostname === APEX_HOST;
   const needsHttps = isProductionHost && url.protocol !== 'https:';
   const movedPath = isProductionHost
-    ? (url.pathname.match(LOCALIZED_RESEARCH_PATH)
-      ?? url.pathname.match(LOCALIZED_DATA_PATH)
-      ?? url.pathname.match(SLASHED_DATA_PATH))?.[1]
-      ?? resolveMovedPath(url.pathname)
+    ? ((url.pathname.match(LOCALIZED_RESEARCH_PATH) ??
+        url.pathname.match(LOCALIZED_DATA_PATH) ??
+        url.pathname.match(SLASHED_DATA_PATH))?.[1] ?? resolveMovedPath(url.pathname))
     : undefined;
 
   if (!needsCanonicalHost && !needsHttps && !movedPath) return null;
@@ -121,9 +121,10 @@ export default {
     const isDataFile = url.pathname.startsWith('/data/') || url.pathname.startsWith('/samples/');
     if (!isProductionHost && !isDataFile) return response;
 
-    const tagged = isProductionHost && isTrailingSlashRedirect(response, url)
-      ? new Response(null, { status: 301, headers: response.headers })
-      : new Response(response.body, response);
+    const tagged =
+      isProductionHost && isTrailingSlashRedirect(response, url)
+        ? new Response(null, { status: 301, headers: response.headers })
+        : new Response(response.body, response);
     if (isProductionHost) {
       tagged.headers.set('Strict-Transport-Security', HSTS);
       tagged.headers.set('X-Content-Type-Options', 'nosniff');

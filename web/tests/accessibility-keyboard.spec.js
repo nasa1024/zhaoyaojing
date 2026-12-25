@@ -19,14 +19,16 @@ test.describe('Keyboard and focus accessibility across Base and ToolBase layouts
       // Next Tab moves into page content after the site header
       await page.keyboard.press('Tab');
       const insideHeader = await page.evaluate(() =>
-        Boolean(document.activeElement?.closest('header.site-header'))
+        Boolean(document.activeElement?.closest('header.site-header')),
       );
       expect(insideHeader).toBe(false);
     });
   }
 
   for (const route of ['/en/', '/en/tools/exif-xmp-reader/']) {
-    test(`language disclosure menu navigates only on activation and closes on Escape on ${route}`, async ({ page }) => {
+    test(`language disclosure menu navigates only on activation and closes on Escape on ${route}`, async ({
+      page,
+    }) => {
       await page.goto(route);
 
       const toggle = page.locator('#lang-switch');
@@ -61,11 +63,15 @@ test.describe('Keyboard and focus accessibility across Base and ToolBase layouts
       await expect(jaLink).toHaveAttribute('hreflang', 'ja');
       await jaLink.focus();
       await page.keyboard.press('Enter');
-      await expect(page).toHaveURL(route.startsWith('/en/tools/') ? '/ja/tools/exif-xmp-reader/' : '/ja/');
+      await expect(page).toHaveURL(
+        route.startsWith('/en/tools/') ? '/ja/tools/exif-xmp-reader/' : '/ja/',
+      );
     });
   }
 
-  test('history items are native buttons operable with click, Enter, and Space', async ({ page }) => {
+  test('history items are native buttons operable with click, Enter, and Space', async ({
+    page,
+  }) => {
     await page.addInitScript(() => {
       const sampleHistory = [
         {
@@ -123,7 +129,9 @@ test.describe('Keyboard and focus accessibility across Base and ToolBase layouts
   });
 
   for (const route of ['/en/', '/en/tools/']) {
-    test(`mobile menu supports Escape and outside-click dismissal with focus return on ${route}`, async ({ page }) => {
+    test(`mobile menu supports Escape and outside-click dismissal with focus return on ${route}`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(route);
 
@@ -157,7 +165,9 @@ test.describe('Keyboard and focus accessibility across Base and ToolBase layouts
   }
 
   for (const route of ['/de/', '/de/tools/']) {
-    test(`consent dialog manages focus, dismisses on Escape, and keeps footer links unobscured on ${route}`, async ({ browser }) => {
+    test(`consent dialog manages focus, dismisses on Escape, and keeps footer links unobscured on ${route}`, async ({
+      browser,
+    }) => {
       const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
       const page = await context.newPage();
 
@@ -167,7 +177,7 @@ test.describe('Keyboard and focus accessibility across Base and ToolBase layouts
 
       // Focus moved inside #consent-banner on mount
       const focusInsideBanner = await page.evaluate(() =>
-        Boolean(document.activeElement?.closest('#consent-banner'))
+        Boolean(document.activeElement?.closest('#consent-banner')),
       );
       expect(focusInsideBanner).toBe(true);
 
@@ -203,8 +213,9 @@ test.describe('Keyboard and focus accessibility across Base and ToolBase layouts
       await page.keyboard.press('Escape');
       await expect(banner).toHaveCount(0);
 
-      const clearedPadding = await page.evaluate(() =>
-        Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0
+      const clearedPadding = await page.evaluate(
+        () =>
+          Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0,
       );
       expect(clearedPadding).toBe(0);
 
@@ -212,12 +223,16 @@ test.describe('Keyboard and focus accessibility across Base and ToolBase layouts
     });
   }
 
-  test('consent dialog restores focus to prior focused element when dismissed', async ({ browser }) => {
+  test('consent dialog restores focus to prior focused element when dismissed', async ({
+    browser,
+  }) => {
     const context = await browser.newContext();
     const page = await context.newPage();
 
     let releaseConsentScript;
-    const consentReady = new Promise((resolve) => { releaseConsentScript = resolve; });
+    const consentReady = new Promise((resolve) => {
+      releaseConsentScript = resolve;
+    });
     await page.route('**/scripts/consent.js', async (route) => {
       await consentReady;
       await route.continue();
@@ -233,9 +248,9 @@ test.describe('Keyboard and focus accessibility across Base and ToolBase layouts
     const banner = page.locator('#consent-banner');
     await expect(banner).toBeVisible();
 
-    await expect.poll(() =>
-      page.evaluate(() => Boolean(document.activeElement?.closest('#consent-banner')))
-    ).toBe(true);
+    await expect
+      .poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('#consent-banner'))))
+      .toBe(true);
 
     await page.keyboard.press('Escape');
     await expect(banner).toHaveCount(0);

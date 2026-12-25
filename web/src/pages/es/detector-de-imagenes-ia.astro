@@ -12,25 +12,54 @@ const canonical = `${SITE_URL}/es/detector-de-imagenes-ia/`;
 const updatedAt = '2026-12-26';
 
 const title = 'Detector de imágenes IA gratis: comprueba una foto | AICheck365';
-const description = 'Comprueba gratis si una imagen es IA: el detector lee C2PA, EXIF, XMP y parámetros PNG de ChatGPT, Gemini, Firefly o Stable Diffusion. Sin subir la foto.';
+const description =
+  'Comprueba gratis si una imagen es IA: el detector lee C2PA, EXIF, XMP y parámetros PNG de ChatGPT, Gemini, Firefly o Stable Diffusion. Sin subir la foto.';
 
 const signals = [
-  ['Credenciales C2PA', 'Registro firmado que añaden ChatGPT, Adobe Firefly o Google Gemini. Si la firma es válida y el origen figura como trainedAlgorithmicMedia, es la prueba más sólida.'],
-  ['Texto PNG', 'Stable Diffusion, ComfyUI y NovelAI guardan en el PNG el prompt, la semilla, el modelo o el flujo de trabajo completo.'],
-  ['EXIF, XMP e IPTC', 'Campos como Software, CreatorTool o DigitalSourceType. Ayudan, pero cualquiera puede editarlos.'],
-  ['Marcas de agua y nombre del archivo', 'Un patrón invisible que usan algunas herramientas de código abierto y nombres como Gemini_Generated_Image. Son pistas débiles.'],
+  [
+    'Credenciales C2PA',
+    'Registro firmado que añaden ChatGPT, Adobe Firefly o Google Gemini. Si la firma es válida y el origen figura como trainedAlgorithmicMedia, es la prueba más sólida.',
+  ],
+  [
+    'Texto PNG',
+    'Stable Diffusion, ComfyUI y NovelAI guardan en el PNG el prompt, la semilla, el modelo o el flujo de trabajo completo.',
+  ],
+  [
+    'EXIF, XMP e IPTC',
+    'Campos como Software, CreatorTool o DigitalSourceType. Ayudan, pero cualquiera puede editarlos.',
+  ],
+  [
+    'Marcas de agua y nombre del archivo',
+    'Un patrón invisible que usan algunas herramientas de código abierto y nombres como Gemini_Generated_Image. Son pistas débiles.',
+  ],
 ];
 
 const samples = [
-  ['JPEG de Adobe Firefly', 'C2PA válido, digitalSourceType = trainedAlgorithmicMedia', 'Origen firmado: generado con IA'],
-  ['PNG de ComfyUI (SDXL)', 'Bloque prompt con el modelo sd_xl_base_1.0 y los nodos', 'Metadatos de IA sin firma'],
+  [
+    'JPEG de Adobe Firefly',
+    'C2PA válido, digitalSourceType = trainedAlgorithmicMedia',
+    'Origen firmado: generado con IA',
+  ],
+  [
+    'PNG de ComfyUI (SDXL)',
+    'Bloque prompt con el modelo sd_xl_base_1.0 y los nodos',
+    'Metadatos de IA sin firma',
+  ],
   ['Foto normal sin credenciales', 'Ninguna señal', 'Sin señales: no se puede concluir nada'],
-  ['Captura de pantalla de una imagen', 'Ninguna señal, el rastro se perdió al capturar', 'Sin señales: busca el original'],
+  [
+    'Captura de pantalla de una imagen',
+    'Ninguna señal, el rastro se perdió al capturar',
+    'Sin señales: busca el original',
+  ],
 ];
 
 const generators = [
   ['', 'ChatGPT / DALL-E', 'C2PA firmado por OpenAI en las descargas originales.'],
-  ['', 'Google Gemini', 'C2PA y nombre del archivo. La marca invisible SynthID se consulta en la herramienta de Google.'],
+  [
+    '',
+    'Google Gemini',
+    'C2PA y nombre del archivo. La marca invisible SynthID se consulta en la herramienta de Google.',
+  ],
   ['', 'Adobe Firefly', 'C2PA, también cuando se usa Relleno generativo en Photoshop.'],
   ['', 'Midjourney', 'Campos XMP e IPTC y nombre del archivo.'],
   ['', 'Stable Diffusion', 'Bloque parameters del PNG: prompt, semilla, sampler y modelo.'],
@@ -38,19 +67,49 @@ const generators = [
 ];
 
 const steps = [
-  ['Consigue el archivo original', 'Usa la imagen descargada de la herramienta o pídesela a quien la creó. Si te llegó por WhatsApp, pide que te la envíen como documento.'],
-  ['Suéltala en el detector', 'El análisis se hace en tu navegador, también desde el móvil. La foto no se envía a ningún servidor.'],
-  ['Mira qué campo coincide', 'Cada hallazgo indica de dónde sale. Una firma C2PA pesa más que un bloque PNG, y un bloque PNG pesa más que un nombre de archivo.'],
-  ['Si no aparece nada, sigue investigando', 'Haz una búsqueda inversa para encontrar la primera publicación y comprueba quién la subió.'],
+  [
+    'Consigue el archivo original',
+    'Usa la imagen descargada de la herramienta o pídesela a quien la creó. Si te llegó por WhatsApp, pide que te la envíen como documento.',
+  ],
+  [
+    'Suéltala en el detector',
+    'El análisis se hace en tu navegador, también desde el móvil. La foto no se envía a ningún servidor.',
+  ],
+  [
+    'Mira qué campo coincide',
+    'Cada hallazgo indica de dónde sale. Una firma C2PA pesa más que un bloque PNG, y un bloque PNG pesa más que un nombre de archivo.',
+  ],
+  [
+    'Si no aparece nada, sigue investigando',
+    'Haz una búsqueda inversa para encontrar la primera publicación y comprueba quién la subió.',
+  ],
 ];
 
 const faq = [
-  ['¿Cómo comprobar si una imagen es IA gratis?', 'Suelta el archivo original en el detector de esta página. Lee las credenciales C2PA, los metadatos y los parámetros PNG en tu navegador y te muestra el campo exacto que indica el origen. No hace falta registrarse.'],
-  ['¿Qué fiabilidad tiene un detector de imágenes IA?', 'Depende de lo que mire. Este no da un porcentaje: enseña la prueba que encuentra o te dice que no hay ninguna. Los detectores que analizan los píxeles sí dan una probabilidad, y pueden equivocarse con fotos retocadas o ilustraciones hechas a mano.'],
-  ['¿Funciona con fotos de WhatsApp, Instagram o Facebook?', 'Casi nunca. Al enviarse o publicarse, la imagen se comprime y suele perder los metadatos. Pide el original o, en WhatsApp, que te la manden como documento.'],
-  ['¿Puede detectar fotos editadas con IA?', 'En parte. Photoshop puede registrar el uso de Relleno generativo en C2PA. Un retoque hecho con una aplicación que no deja registro no se puede detectar así.'],
-  ['¿Reconoce imágenes de ChatGPT y Gemini?', 'Sí, si el archivo conserva el C2PA. Las imágenes de Google y de OpenAI también pueden llevar la marca invisible SynthID, que solo lee el detector oficial de Google.'],
-  ['¿Se guarda o se sube mi imagen?', 'No. El análisis usa WebAssembly dentro del navegador y la imagen no sale de tu dispositivo.'],
+  [
+    '¿Cómo comprobar si una imagen es IA gratis?',
+    'Suelta el archivo original en el detector de esta página. Lee las credenciales C2PA, los metadatos y los parámetros PNG en tu navegador y te muestra el campo exacto que indica el origen. No hace falta registrarse.',
+  ],
+  [
+    '¿Qué fiabilidad tiene un detector de imágenes IA?',
+    'Depende de lo que mire. Este no da un porcentaje: enseña la prueba que encuentra o te dice que no hay ninguna. Los detectores que analizan los píxeles sí dan una probabilidad, y pueden equivocarse con fotos retocadas o ilustraciones hechas a mano.',
+  ],
+  [
+    '¿Funciona con fotos de WhatsApp, Instagram o Facebook?',
+    'Casi nunca. Al enviarse o publicarse, la imagen se comprime y suele perder los metadatos. Pide el original o, en WhatsApp, que te la manden como documento.',
+  ],
+  [
+    '¿Puede detectar fotos editadas con IA?',
+    'En parte. Photoshop puede registrar el uso de Relleno generativo en C2PA. Un retoque hecho con una aplicación que no deja registro no se puede detectar así.',
+  ],
+  [
+    '¿Reconoce imágenes de ChatGPT y Gemini?',
+    'Sí, si el archivo conserva el C2PA. Las imágenes de Google y de OpenAI también pueden llevar la marca invisible SynthID, que solo lee el detector oficial de Google.',
+  ],
+  [
+    '¿Se guarda o se sube mi imagen?',
+    'No. El análisis usa WebAssembly dentro del navegador y la imagen no sale de tu dispositivo.',
+  ],
 ];
 
 const jsonLd = {
@@ -78,7 +137,12 @@ const jsonLd = {
       dateModified: updatedAt,
       publisher: { '@id': `${SITE_URL}/#organization` },
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-      featureList: ['Credenciales de contenido C2PA', 'Metadatos EXIF, XMP e IPTC', 'Parámetros PNG de Stable Diffusion y ComfyUI', 'Procesamiento local en el navegador'],
+      featureList: [
+        'Credenciales de contenido C2PA',
+        'Metadatos EXIF, XMP e IPTC',
+        'Parámetros PNG de Stable Diffusion y ComfyUI',
+        'Procesamiento local en el navegador',
+      ],
     },
     {
       '@type': 'FAQPage',
@@ -93,7 +157,14 @@ const jsonLd = {
 };
 ---
 
-<Base title={title} description={description} canonical={canonical} lang="es" jsonLd={jsonLd} singleLang={true}>
+<Base
+  title={title}
+  description={description}
+  canonical={canonical}
+  lang="es"
+  jsonLd={jsonLd}
+  singleLang={true}
+>
   <main class="page">
     <nav class="breadcrumb" aria-label="breadcrumb">
       <a href="/es/">Inicio</a>
@@ -101,16 +172,30 @@ const jsonLd = {
       <span>Detector de imágenes IA</span>
     </nav>
 
-    <section class="hero card priority-seo-page tool-hero" data-seo-intent="transactional-tool" data-tool-owner="detector-de-imagenes-ia">
+    <section
+      class="hero card priority-seo-page tool-hero"
+      data-seo-intent="transactional-tool"
+      data-tool-owner="detector-de-imagenes-ia"
+    >
       <div class="eyebrow">Gratis · Sin registro · Sin subir la foto</div>
       <h1>Detector de imágenes IA: comprueba si una foto es IA</h1>
       <p class="lead">
-        Suelta una imagen y mira si guarda pruebas de haberse generado con IA: firma C2PA, metadatos o parámetros de
-        Stable Diffusion. Verás el campo exacto, no un porcentaje. La foto no sale de tu navegador.
+        Suelta una imagen y mira si guarda pruebas de haberse generado con IA: firma C2PA, metadatos
+        o parámetros de Stable Diffusion. Verás el campo exacto, no un porcentaje. La foto no sale
+        de tu navegador.
       </p>
       <div class="hero-cta">
-        <a href="#upload-zone" class="btn-primary">Elegir una imagen</a>
-        <button type="button" class="btn-secondary" data-file-ref="/samples/verified-ai-credentials.jpg" data-sample-id="adobe-firefly-sample">Probar con una imagen de Firefly</button>
+        <a href="#upload-zone" class="btn-primary">
+          Elegir una imagen
+        </a>
+        <button
+          type="button"
+          class="btn-secondary"
+          data-file-ref="/samples/verified-ai-credentials.jpg"
+          data-sample-id="adobe-firefly-sample"
+        >
+          Probar con una imagen de Firefly
+        </button>
       </div>
     </section>
 
@@ -120,17 +205,23 @@ const jsonLd = {
       <section class="priority-direct-answer" id="direct-answer">
         <h2>¿Cómo se comprueba si una imagen es IA?</h2>
         <p>
-          La forma más fiable es leer lo que el generador escribió en el archivo. Una firma C2PA válida que declara el uso de
-          IA es una prueba sólida; los parámetros PNG y los campos EXIF o XMP son pistas que se pueden borrar o editar. Si la
-          imagen es una captura o viene de una red social, lo normal es que ese rastro ya no exista, y ningún resultado vacío
-          demuestra que la foto sea real.
+          La forma más fiable es leer lo que el generador escribió en el archivo. Una firma C2PA
+          válida que declara el uso de IA es una prueba sólida; los parámetros PNG y los campos EXIF
+          o XMP son pistas que se pueden borrar o editar. Si la imagen es una captura o viene de una
+          red social, lo normal es que ese rastro ya no exista, y ningún resultado vacío demuestra
+          que la foto sea real.
         </p>
       </section>
 
       <h2>Qué revisa este verificador de imágenes</h2>
       <table class="tool-glossary">
         <tbody>
-          {signals.map(([label, value]) => <tr><th>{label}</th><td>{value}</td></tr>)}
+          {signals.map(([label, value]) => (
+            <tr>
+              <th>{label}</th>
+              <td>{value}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
 
@@ -141,37 +232,64 @@ const jsonLd = {
       </p>
       <div class="table-scroll">
         <table class="tool-glossary">
-          <thead><tr><th>Archivo</th><th>Qué encontró</th><th>Cómo se interpreta</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Archivo</th>
+              <th>Qué encontró</th>
+              <th>Cómo se interpreta</th>
+            </tr>
+          </thead>
           <tbody>
-            {samples.map(([label, found, reading]) => <tr><th>{label}</th><td>{found}</td><td>{reading}</td></tr>)}
+            {samples.map(([label, found, reading]) => (
+              <tr>
+                <th>{label}</th>
+                <td>{found}</td>
+                <td>{reading}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
 
       <h2>Cómo verificar una imagen paso a paso</h2>
       <ol class="content-list">
-        {steps.map(([label, value]) => <li><strong>{label}:</strong> {value}</li>)}
+        {steps.map(([label, value]) => (
+          <li>
+            <strong>{label}:</strong> {value}
+          </li>
+        ))}
       </ol>
 
       <h2>Qué rastro deja cada generador</h2>
       <table class="tool-glossary">
         <tbody>
-          {generators.map(([href, label, value]) => <tr><th>{href ? <a href={href}>{label}</a> : label}</th><td>{value}</td></tr>)}
+          {generators.map(([href, label, value]) => (
+            <tr>
+              <th>{href ? <a href={href}>{label}</a> : label}</th>
+              <td>{value}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
 
       <h2>¿Y los detectores que analizan los píxeles?</h2>
       <p>
-        Buscan texturas y patrones de frecuencia típicos de los modelos de difusión y devuelven una probabilidad. Sirven como
-        segunda opinión cuando el archivo ya no tiene metadatos. El problema es que no explican el resultado, y una foto muy
-        comprimida o un dibujo muy limpio puede acabar marcado como IA. Si vas a acusar a alguien o a publicar algo, no te
-        quedes solo con ese número.
+        Buscan texturas y patrones de frecuencia típicos de los modelos de difusión y devuelven una
+        probabilidad. Sirven como segunda opinión cuando el archivo ya no tiene metadatos. El
+        problema es que no explican el resultado, y una foto muy comprimida o un dibujo muy limpio
+        puede acabar marcado como IA. Si vas a acusar a alguien o a publicar algo, no te quedes solo
+        con ese número.
       </p>
 
       <h2>Preguntas frecuentes</h2>
       <dl class="faq-list">
         {faq.map(([question, answer]) => (
-          <div class="faq-item"><dt>{question}</dt><dd><p>{answer}</p></dd></div>
+          <div class="faq-item">
+            <dt>{question}</dt>
+            <dd>
+              <p>{answer}</p>
+            </dd>
+          </div>
         ))}
       </dl>
 

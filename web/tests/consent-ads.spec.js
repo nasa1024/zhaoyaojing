@@ -2,9 +2,11 @@ import { test, expect } from '@playwright/test';
 
 async function installGtagCapture(page) {
   await page.addInitScript(() => {
-    try { localStorage.removeItem('aicheck_consent_v1'); } catch {}
+    try {
+      localStorage.removeItem('aicheck_consent_v1');
+    } catch {}
     window.__ga_calls__ = [];
-    window.gtag = function(type, name, params) {
+    window.gtag = function (type, name, params) {
       window.__ga_calls__.push({ type, name, params: params || {} });
     };
   });
@@ -58,7 +60,9 @@ test('non-EEA default route grants consent defaults without showing a banner', a
   expect(defaults.params.ad_storage).toBe('granted');
 });
 
-test('ad slots stay hidden when empty, reserve space when active, and stay away from dedicated tool controls', async ({ page }) => {
+test('ad slots stay hidden when empty, reserve space when active, and stay away from dedicated tool controls', async ({
+  page,
+}) => {
   await page.goto('/');
   const slotLocator = page.locator('.ad-slot');
   const count = await slotLocator.count();
@@ -81,7 +85,7 @@ test('ad slots stay hidden when empty, reserve space when active, and stay away 
     els.map((el) => ({
       placement: el.getAttribute('data-ad-placement'),
       minHeight: Number.parseFloat(getComputedStyle(el).minHeight),
-    }))
+    })),
   );
   for (const slot of slots) {
     expect(slot.minHeight).toBeGreaterThanOrEqual(90);

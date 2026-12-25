@@ -11,7 +11,8 @@ const canonical = `${SITE_URL}/en/tools/${slug}/`;
 
 const copy = {
   title: 'PNG Info Online: Parameter Extractor for ComfyUI & A1111 | AICheck365',
-  description: 'Extract PNG parameters from ComfyUI, AUTOMATIC1111, Stable Diffusion and NovelAI. Read workflow JSON, prompts, seed, sampler, CFG and model data locally—no upload.',
+  description:
+    'Extract PNG parameters from ComfyUI, AUTOMATIC1111, Stable Diffusion and NovelAI. Read workflow JSON, prompts, seed, sampler, CFG and model data locally—no upload.',
   h1: 'PNG Parameter Extractor for ComfyUI, A1111 and NovelAI',
   lead: 'Upload an original PNG to extract its tEXt, iTXt, and zTXt chunks. The tool separates ComfyUI prompt/workflow JSON, AUTOMATIC1111 parameters, Stable Diffusion settings, NovelAI clues, model names, seed, sampler, scheduler, steps, CFG, dimensions, and raw text values.',
   uploadTitle: 'Upload a PNG to extract workflow and generation parameters',
@@ -23,9 +24,18 @@ const copy = {
     'Search, copy a safe summary, or export the complete JSON only after reviewing prompts, paths, and workflow data for sensitive content.',
   ],
   fields: [
-    ['ComfyUI workflow', 'prompt, workflow, node graph, class_type values, checkpoint/model references, seed, sampler, scheduler, steps, CFG, width, and height.'],
-    ['AUTOMATIC1111 / A1111', 'Positive and negative prompts, steps, sampler, CFG, seed, size, model, model hash, and related settings from the parameters string.'],
-    ['NovelAI and raw PNG text', 'Recognized NovelAI values plus every readable tEXt, iTXt, and zTXt chunk preserved for inspection and JSON export.'],
+    [
+      'ComfyUI workflow',
+      'prompt, workflow, node graph, class_type values, checkpoint/model references, seed, sampler, scheduler, steps, CFG, width, and height.',
+    ],
+    [
+      'AUTOMATIC1111 / A1111',
+      'Positive and negative prompts, steps, sampler, CFG, seed, size, model, model hash, and related settings from the parameters string.',
+    ],
+    [
+      'NovelAI and raw PNG text',
+      'Recognized NovelAI values plus every readable tEXt, iTXt, and zTXt chunk preserved for inspection and JSON export.',
+    ],
   ],
   limits: [
     'PNG parameters are unsigned and can be edited, removed, or copied to an unrelated image.',
@@ -33,9 +43,18 @@ const copy = {
     'No parameters found means only that this copy has no readable generation chunks; it does not prove human creation.',
   ],
   faq: [
-    ['Is this the ComfyUI metadata viewer?', 'It is the upload-and-extract tool for ComfyUI workflow metadata as well as A1111, Stable Diffusion, and NovelAI PNG parameters. The separate ComfyUI guide explains where the data is stored and how to interpret it.'],
-    ['Is ComfyUI metadata stored in EXIF?', 'Usually not. ComfyUI commonly writes prompt and workflow JSON into PNG text chunks rather than camera EXIF tags.'],
-    ['Does it support compressed zTXt chunks?', 'Yes. The parser reads tEXt, iTXt, and readable zTXt chunks and reports their original source.'],
+    [
+      'Is this the ComfyUI metadata viewer?',
+      'It is the upload-and-extract tool for ComfyUI workflow metadata as well as A1111, Stable Diffusion, and NovelAI PNG parameters. The separate ComfyUI guide explains where the data is stored and how to interpret it.',
+    ],
+    [
+      'Is ComfyUI metadata stored in EXIF?',
+      'Usually not. ComfyUI commonly writes prompt and workflow JSON into PNG text chunks rather than camera EXIF tags.',
+    ],
+    [
+      'Does it support compressed zTXt chunks?',
+      'Yes. The parser reads tEXt, iTXt, and readable zTXt chunks and reports their original source.',
+    ],
     ['Is my PNG uploaded?', 'No. Parsing runs locally in your browser.'],
   ],
 };
@@ -82,7 +101,14 @@ const jsonLd = [
 ];
 ---
 
-<ToolBase title={copy.title} description={copy.description} canonical={canonical} lang={lang} jsonLd={jsonLd} toolType={slug}>
+<ToolBase
+  title={copy.title}
+  description={copy.description}
+  canonical={canonical}
+  lang={lang}
+  jsonLd={jsonLd}
+  toolType={slug}
+>
   <main class="page content-page">
     <nav class="breadcrumb" aria-label="breadcrumb">
       <a href="/en/">Home</a>
@@ -92,9 +118,15 @@ const jsonLd = [
       <span>{copy.h1}</span>
     </nav>
 
-    <article class="card content-article priority-seo-page" data-seo-intent="transactional-tool" data-tool-owner="png-parameter-extractor">
+    <article
+      class="card content-article priority-seo-page"
+      data-seo-intent="transactional-tool"
+      data-tool-owner="png-parameter-extractor"
+    >
       <h1>{copy.h1}</h1>
-      <p class="article-meta">Tool intent: upload, extract, search, copy, and export · Updated 2026-08-27</p>
+      <p class="article-meta">
+        Tool intent: upload, extract, search, copy, and export · Updated 2026-08-27
+      </p>
       <p class="lead-text">{copy.lead}</p>
 
       <section id="tool-inspector" data-tool={slug} class="card tool-card">
@@ -102,7 +134,9 @@ const jsonLd = [
         <div class="tool-upload">
           <label class="tool-drop-zone" id="tool-drop-zone" for="tool-file-input">
             <input id="tool-file-input" type="file" accept={tech.accept} />
-            <span class="upload-icon" aria-hidden="true">↥</span>
+            <span class="upload-icon" aria-hidden="true">
+              ↥
+            </span>
             <span>{copy.uploadZone}</span>
             <small class="muted">{copy.formats}</small>
           </label>
@@ -122,19 +156,33 @@ const jsonLd = [
           )}
           <p id="tool-status" class="status muted" role="status" aria-live="polite"></p>
           <div class="tool-toolbar">
-            <input id="tool-filter" type="text" placeholder={locale.ui.filterPlaceholder} aria-label={locale.ui.filterPlaceholder} disabled />
-            <button id="tool-copy" class="ghost" type="button" disabled>{locale.ui.copy}</button>
-            <button id="tool-export" class="ghost" type="button" disabled>{locale.ui.exportJson}</button>
+            <input
+              id="tool-filter"
+              type="text"
+              placeholder={locale.ui.filterPlaceholder}
+              aria-label={locale.ui.filterPlaceholder}
+              disabled
+            />
+            <button id="tool-copy" class="ghost" type="button" disabled>
+              {locale.ui.copy}
+            </button>
+            <button id="tool-export" class="ghost" type="button" disabled>
+              {locale.ui.exportJson}
+            </button>
           </div>
           <div id="tool-output" class="tool-output hidden"></div>
         </div>
-        <noscript><p class="notice warning">{locale.section.noScript}</p></noscript>
+        <noscript>
+          <p class="notice warning">{locale.section.noScript}</p>
+        </noscript>
       </section>
       <script type="application/json" id="tool-i18n" set:html={JSON.stringify(locale.ui)} />
-
       <section class="cta-box">
         <h2>This is the extraction page</h2>
-        <p>Use this page when you have a PNG and need the actual fields. For an explanation of storage, evidence strength, and why metadata disappears, open the matching platform guide.</p>
+        <p>
+          Use this page when you have a PNG and need the actual fields. For an explanation of
+          storage, evidence strength, and why metadata disappears, open the matching platform guide.
+        </p>
         <div class="related-links">
           <a href="/en/platforms/comfyui/">Where ComfyUI stores prompt and workflow metadata →</a>
           <a href="/en/platforms/stable-diffusion/">A1111 parameters vs ComfyUI workflow →</a>
@@ -143,26 +191,46 @@ const jsonLd = [
 
       <section>
         <h2>{locale.section.howTo}</h2>
-        <ol class="content-list">{copy.usage.map((item) => <li>{item}</li>)}</ol>
+        <ol class="content-list">
+          {copy.usage.map((item) => (
+            <li>{item}</li>
+          ))}
+        </ol>
       </section>
 
       <section>
         <h2>What the extractor returns</h2>
         <table class="tool-glossary">
-          <tbody>{copy.fields.map(([label, value]) => <tr><th>{label}</th><td>{value}</td></tr>)}</tbody>
+          <tbody>
+            {copy.fields.map(([label, value]) => (
+              <tr>
+                <th>{label}</th>
+                <td>{value}</td>
+              </tr>
+            ))}
+          </tbody>
         </table>
       </section>
 
       <section>
         <h2>{locale.section.limits}</h2>
-        <ul class="content-list">{copy.limits.map((item) => <li>{item}</li>)}</ul>
+        <ul class="content-list">
+          {copy.limits.map((item) => (
+            <li>{item}</li>
+          ))}
+        </ul>
       </section>
 
       <section>
         <h2>{locale.section.faq}</h2>
         <dl class="faq-list">
           {copy.faq.map(([question, answer]) => (
-            <div class="faq-item"><dt>{question}</dt><dd><p>{answer}</p></dd></div>
+            <div class="faq-item">
+              <dt>{question}</dt>
+              <dd>
+                <p>{answer}</p>
+              </dd>
+            </div>
           ))}
         </dl>
       </section>
@@ -180,4 +248,6 @@ const jsonLd = [
   </main>
 </ToolBase>
 
-<script>import '../../scripts/tool-inspector.js';</script>
+<script>
+  import '../../scripts/tool-inspector.js';
+</script>

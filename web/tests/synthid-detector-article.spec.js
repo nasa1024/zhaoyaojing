@@ -13,10 +13,19 @@ for (const [path, lang, h1] of [
     await expect(page.locator('h1')).toContainText(h1);
     await expect(page.locator('#key-facts')).toContainText('synthid.com');
     await expect(page.locator('a[href="https://synthid.com/"]').first()).toBeVisible();
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://www.aicheck365.com${path}`);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      `https://www.aicheck365.com${path}`,
+    );
     await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(3);
-    await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute('href', `https://www.aicheck365.com/en/blog/${SLUG}/`);
-    await expect(page.locator('link[rel="alternate"][hreflang="zh-CN"]')).toHaveAttribute('href', `https://www.aicheck365.com/blog/${SLUG}/`);
+    await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute(
+      'href',
+      `https://www.aicheck365.com/en/blog/${SLUG}/`,
+    );
+    await expect(page.locator('link[rel="alternate"][hreflang="zh-CN"]')).toHaveAttribute(
+      'href',
+      `https://www.aicheck365.com/blog/${SLUG}/`,
+    );
   });
 }
 

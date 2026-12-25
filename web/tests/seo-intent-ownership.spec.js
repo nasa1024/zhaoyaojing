@@ -27,12 +27,17 @@ const guideCases = [
   },
 ];
 
-test('English opportunity pages are static guides with a single explicit tool owner', async ({ page }) => {
+test('English opportunity pages are static guides with a single explicit tool owner', async ({
+  page,
+}) => {
   for (const item of guideCases) {
     await page.goto(item.path);
 
     await expect(page).toHaveTitle(new RegExp(item.title));
-    await expect(page.locator('.priority-seo-page')).toHaveAttribute('data-seo-intent', item.intent);
+    await expect(page.locator('.priority-seo-page')).toHaveAttribute(
+      'data-seo-intent',
+      item.intent,
+    );
     await expect(page.locator('h1')).toContainText(item.h1);
     await expect(page.getByText(item.marker, { exact: false }).first()).toBeVisible();
     await expect(page.locator(`a[href="${item.toolHref}"]`).first()).toBeVisible();
@@ -41,16 +46,22 @@ test('English opportunity pages are static guides with a single explicit tool ow
   }
 });
 
-test('ComfyUI guide answers the storage question instead of acting like the upload tool', async ({ page }) => {
+test('ComfyUI guide answers the storage question instead of acting like the upload tool', async ({
+  page,
+}) => {
   await page.goto('/en/platforms/comfyui/');
 
   await expect(page.locator('.lead-text')).toContainText('not camera EXIF');
   await expect(page.getByRole('heading', { name: 'Guide page or extraction tool?' })).toBeVisible();
   await expect(page.getByText('prompt and workflow PNG chunks', { exact: false })).toBeVisible();
-  await expect(page.locator('a[href="/en/tools/png-parameter-extractor/"]').first()).toContainText('Extract');
+  await expect(page.locator('a[href="/en/tools/png-parameter-extractor/"]').first()).toContainText(
+    'Extract',
+  );
 });
 
-test('Stable Diffusion guide separates A1111 parameters from ComfyUI workflow JSON', async ({ page }) => {
+test('Stable Diffusion guide separates A1111 parameters from ComfyUI workflow JSON', async ({
+  page,
+}) => {
   await page.goto('/en/platforms/stable-diffusion/');
 
   await expect(page.getByText('parameters key', { exact: false }).first()).toBeVisible();
@@ -58,10 +69,14 @@ test('Stable Diffusion guide separates A1111 parameters from ComfyUI workflow JS
   await expect(page.getByText('NovelAI', { exact: false }).first()).toBeVisible();
 });
 
-test('Firefly page exposes the verification promise and real-sample status above the fold', async ({ page }) => {
+test('Firefly page exposes the verification promise and real-sample status above the fold', async ({
+  page,
+}) => {
   await page.goto('/en/platforms/firefly/');
 
-  await expect(page.locator('.article-meta')).toContainText('Free · No sign-up · Local browser verification');
+  await expect(page.locator('.article-meta')).toContainText(
+    'Free · No sign-up · Local browser verification',
+  );
   await expect(page.getByText('valid rather than trusted', { exact: false }).first()).toBeVisible();
   await expect(page.locator('a[href="/en/tools/c2pa-validator/"]').first()).toContainText('Check');
 });
@@ -69,10 +84,20 @@ test('Firefly page exposes the verification promise and real-sample status above
 test('PNG Parameter Extractor owns the transactional upload intent', async ({ page }) => {
   await page.goto('/en/tools/png-parameter-extractor/');
 
-  await expect(page).toHaveTitle('PNG Info Online: Parameter Extractor for ComfyUI & A1111 | AICheck365');
-  await expect(page.locator('.priority-seo-page')).toHaveAttribute('data-seo-intent', 'transactional-tool');
-  await expect(page.locator('.priority-seo-page')).toHaveAttribute('data-tool-owner', 'png-parameter-extractor');
-  await expect(page.locator('h1')).toHaveText('PNG Parameter Extractor for ComfyUI, A1111 and NovelAI');
+  await expect(page).toHaveTitle(
+    'PNG Info Online: Parameter Extractor for ComfyUI & A1111 | AICheck365',
+  );
+  await expect(page.locator('.priority-seo-page')).toHaveAttribute(
+    'data-seo-intent',
+    'transactional-tool',
+  );
+  await expect(page.locator('.priority-seo-page')).toHaveAttribute(
+    'data-tool-owner',
+    'png-parameter-extractor',
+  );
+  await expect(page.locator('h1')).toHaveText(
+    'PNG Parameter Extractor for ComfyUI, A1111 and NovelAI',
+  );
   await expect(page.locator('#tool-file-input')).toHaveAttribute('accept', /png/);
   await expect(page.locator('#tool-filter')).toBeVisible();
   await expect(page.locator('#tool-copy')).toBeVisible();
@@ -84,9 +109,21 @@ test('PNG Parameter Extractor owns the transactional upload intent', async ({ pa
 test('intent pages are present in the initial server-rendered HTML', async ({ request }) => {
   const expected = [
     ['/en/platforms/comfyui/', 'data-seo-intent="informational-guide"', 'ComfyUI EXIF Explained'],
-    ['/en/platforms/stable-diffusion/', 'data-seo-intent="informational-guide"', 'Stable Diffusion PNG Info Explained'],
-    ['/en/platforms/firefly/', 'data-seo-intent="verification-guide"', 'Adobe Firefly C2PA Checker'],
-    ['/en/tools/png-parameter-extractor/', 'data-seo-intent="transactional-tool"', 'PNG Parameter Extractor for ComfyUI'],
+    [
+      '/en/platforms/stable-diffusion/',
+      'data-seo-intent="informational-guide"',
+      'Stable Diffusion PNG Info Explained',
+    ],
+    [
+      '/en/platforms/firefly/',
+      'data-seo-intent="verification-guide"',
+      'Adobe Firefly C2PA Checker',
+    ],
+    [
+      '/en/tools/png-parameter-extractor/',
+      'data-seo-intent="transactional-tool"',
+      'PNG Parameter Extractor for ComfyUI',
+    ],
   ];
 
   for (const [pathname, intentMarkup, h1] of expected) {
@@ -98,15 +135,26 @@ test('intent pages are present in the initial server-rendered HTML', async ({ re
   }
 });
 
-test('English AI video detector owns the transactional video intent with the real detector', async ({ page, request }) => {
+test('English AI video detector owns the transactional video intent with the real detector', async ({
+  page,
+  request,
+}) => {
   await page.goto('/en/ai-video-detector/');
 
-  await expect(page).toHaveTitle('Free AI Video Detector: Check MP4 & MOV Files Online | AICheck365');
+  await expect(page).toHaveTitle(
+    'Free AI Video Detector: Check MP4 & MOV Files Online | AICheck365',
+  );
   await expect(page.locator('h1')).toHaveCount(1);
   await expect(page.locator('h1')).toContainText('Free AI Video Detector');
-  await expect(page.locator('.priority-seo-page')).toHaveAttribute('data-tool-owner', 'ai-video-detector');
+  await expect(page.locator('.priority-seo-page')).toHaveAttribute(
+    'data-tool-owner',
+    'ai-video-detector',
+  );
   await expect(page.locator('#file-input')).toHaveAttribute('accept', /video\/mp4/);
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://www.aicheck365.com/en/ai-video-detector/');
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    'href',
+    'https://www.aicheck365.com/en/ai-video-detector/',
+  );
 
   for (const pathname of ['/en/', '/en/blog/how-to-detect-ai-videos/']) {
     const html = await (await request.get(pathname)).text();
@@ -116,12 +164,18 @@ test('English AI video detector owns the transactional video intent with the rea
   expect(sitemap).toContain('https://www.aicheck365.com/en/ai-video-detector/');
 });
 
-test('Japanese AI illustration checker embeds the detector and stays single-language', async ({ page, request }) => {
+test('Japanese AI illustration checker embeds the detector and stays single-language', async ({
+  page,
+  request,
+}) => {
   await page.goto('/ja/ai-illust-checker/');
 
   await expect(page.locator('h1')).toHaveCount(1);
   await expect(page.locator('h1')).toContainText('AIイラスト判定ツール');
-  await expect(page.locator('.priority-seo-page')).toHaveAttribute('data-tool-owner', 'ai-illust-checker');
+  await expect(page.locator('.priority-seo-page')).toHaveAttribute(
+    'data-tool-owner',
+    'ai-illust-checker',
+  );
   await expect(page.locator('#file-input')).toHaveAttribute('accept', /image\/png/);
   await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
 
@@ -131,7 +185,10 @@ test('Japanese AI illustration checker embeds the detector and stays single-lang
   expect(sitemap).toContain('https://www.aicheck365.com/ja/ai-illust-checker/');
 });
 
-test('Korean and Traditional Chinese AI image checkers embed the detector and stay single-language', async ({ page, request }) => {
+test('Korean and Traditional Chinese AI image checkers embed the detector and stay single-language', async ({
+  page,
+  request,
+}) => {
   const cases = [
     ['ko', 'AI 사진·그림 판독기'],
     ['zh-TW', 'AI 圖片辨識網站'],
@@ -144,38 +201,58 @@ test('Korean and Traditional Chinese AI image checkers embed the detector and st
 
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('h1')).toContainText(h1);
-    await expect(page.locator('.priority-seo-page')).toHaveAttribute('data-tool-owner', 'ai-image-checker');
+    await expect(page.locator('.priority-seo-page')).toHaveAttribute(
+      'data-tool-owner',
+      'ai-image-checker',
+    );
     await expect(page.locator('#file-input')).toHaveAttribute('accept', /image\/png/);
     await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
 
     for (const linkingPage of [`/${lang}/`, `/${lang}/blog/how-to-detect-ai-images/`]) {
-      expect(await (await request.get(linkingPage)).text(), linkingPage).toContain(`href="${pathname}"`);
+      expect(await (await request.get(linkingPage)).text(), linkingPage).toContain(
+        `href="${pathname}"`,
+      );
     }
     expect(sitemap).toContain(`https://www.aicheck365.com${pathname}`);
   }
 });
 
-test('Spanish AI video detector embeds the detector, pairs with English and is linked from Spanish video pages', async ({ page, request }) => {
+test('Spanish AI video detector embeds the detector, pairs with English and is linked from Spanish video pages', async ({
+  page,
+  request,
+}) => {
   const pathname = '/es/detector-de-videos-ia/';
   await page.goto(pathname);
 
   await expect(page.locator('h1')).toHaveCount(1);
   await expect(page.locator('h1')).toContainText('Detector de videos IA gratis');
-  await expect(page.locator('.priority-seo-page')).toHaveAttribute('data-tool-owner', 'detector-de-videos-ia');
+  await expect(page.locator('.priority-seo-page')).toHaveAttribute(
+    'data-tool-owner',
+    'detector-de-videos-ia',
+  );
   await expect(page.locator('#file-input')).toHaveAttribute('accept', /video\/mp4/);
 
   for (const linkingPage of ['/es/', '/es/blog/how-to-detect-ai-videos/', '/es/platforms/sora/']) {
-    expect(await (await request.get(linkingPage)).text(), linkingPage).toContain(`href="${pathname}"`);
+    expect(await (await request.get(linkingPage)).text(), linkingPage).toContain(
+      `href="${pathname}"`,
+    );
   }
   const sitemap = await (await request.get('/sitemap-0.xml')).text();
   expect(sitemap).toContain(`https://www.aicheck365.com${pathname}`);
 });
 
-test('English and Spanish video detectors declare each other as hreflang alternates', async ({ page }) => {
+test('English and Spanish video detectors declare each other as hreflang alternates', async ({
+  page,
+}) => {
   for (const pathname of ['/en/ai-video-detector/', '/es/detector-de-videos-ia/']) {
     await page.goto(pathname);
-    const alternates = await page.locator('link[rel="alternate"][hreflang]').evaluateAll((links) =>
-      Object.fromEntries(links.map((link) => [link.getAttribute('hreflang'), new URL(link.href).pathname])));
+    const alternates = await page
+      .locator('link[rel="alternate"][hreflang]')
+      .evaluateAll((links) =>
+        Object.fromEntries(
+          links.map((link) => [link.getAttribute('hreflang'), new URL(link.href).pathname]),
+        ),
+      );
     expect(alternates, pathname).toEqual({
       'x-default': '/en/ai-video-detector/',
       en: '/en/ai-video-detector/',
@@ -190,12 +267,20 @@ test('Spanish AI image detector owns the image tool intent', async ({ page, requ
   await expect(page.locator('h1')).toContainText('Detector de imágenes IA');
   await expect(page.locator('#file-input')).toHaveAttribute('accept', /image\/png/);
   await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
-  for (const linkingPage of ['/es/', '/es/blog/how-to-detect-ai-images/', '/es/detector-de-videos-ia/']) {
-    expect(await (await request.get(linkingPage)).text(), linkingPage).toContain(`href="${pathname}"`);
+  for (const linkingPage of [
+    '/es/',
+    '/es/blog/how-to-detect-ai-images/',
+    '/es/detector-de-videos-ia/',
+  ]) {
+    expect(await (await request.get(linkingPage)).text(), linkingPage).toContain(
+      `href="${pathname}"`,
+    );
   }
 });
 
-test('the Veo sample button reports only signals stored in the file, in the page language', async ({ page }) => {
+test('the Veo sample button reports only signals stored in the file, in the page language', async ({
+  page,
+}) => {
   await page.goto('/en/ai-video-detector/');
   await page.locator('button[data-file-ref]').click();
   const report = page.locator('#report');

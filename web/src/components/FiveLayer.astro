@@ -57,9 +57,13 @@ const layerFields = [
     {layerFields.map((fields, i) => (
       <details class="evidence-layer card">
         <summary class="evidence-layer-summary">
-          <span class="evidence-layer-num" aria-hidden="true">{i + 1}</span>
+          <span class="evidence-layer-num" aria-hidden="true">
+            {i + 1}
+          </span>
           <span class="evidence-layer-title">{h.fiveLayer.layerTitles[i]}</span>
-          <span class="evidence-layer-chevron" aria-hidden="true">›</span>
+          <span class="evidence-layer-chevron" aria-hidden="true">
+            ›
+          </span>
         </summary>
         <pre class="mono evidence-layer-fields">{fields.join('\n')}</pre>
       </details>

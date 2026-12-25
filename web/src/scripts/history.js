@@ -34,11 +34,17 @@ export function saveHistory(results) {
     report,
   }));
   const merged = [...newItems, ...existing].slice(0, HISTORY_MAX);
-  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(merged)); } catch {}
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(merged));
+  } catch {}
 }
 
 export function loadHistoryRaw() {
-  try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); } catch { return []; }
+  try {
+    return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+  } catch {
+    return [];
+  }
 }
 
 export function deleteHistoryItem(index) {
@@ -55,7 +61,9 @@ export function deleteHistoryItem(index) {
 }
 
 export function clearHistory() {
-  try { localStorage.removeItem(HISTORY_KEY); } catch {}
+  try {
+    localStorage.removeItem(HISTORY_KEY);
+  } catch {}
 }
 
 // renderHistory needs t, emptyStateEl, reportEl, renderSingleReport from the
@@ -79,7 +87,9 @@ export function renderHistory({
 
   if (!items.length) {
     if (!enabled) {
-      const pausedText = t?.('history.paused') || 'Local history recording is paused. New detections will not be saved in this browser.';
+      const pausedText =
+        t?.('history.paused') ||
+        'Local history recording is paused. New detections will not be saved in this browser.';
       historyListEl.innerHTML = `<p class="history-empty history-paused">${escapeHtml(pausedText)}</p>`;
     } else {
       const emptyText = t?.('history.empty') || 'No recent detections.';
@@ -91,11 +101,12 @@ export function renderHistory({
   const deleteTitle = t?.('history.delete') || 'Delete';
   const deleteTemplate = t?.('history.delete_item') || 'Delete {name}';
 
-  historyListEl.innerHTML = items.map((item, idx) => {
-    const deleteLabel = deleteTemplate.includes('{name}')
-      ? deleteTemplate.replace('{name}', item.name || '')
-      : `${deleteTitle} ${item.name || ''}`.trim();
-    return `
+  historyListEl.innerHTML = items
+    .map((item, idx) => {
+      const deleteLabel = deleteTemplate.includes('{name}')
+        ? deleteTemplate.replace('{name}', item.name || '')
+        : `${deleteTitle} ${item.name || ''}`.trim();
+      return `
       <div class="history-row">
         <button type="button" class="history-item" data-idx="${idx}">
           <span class="badge ${escapeHtml(item.confidence)}">${escapeHtml(labelForConfidence(item.confidence, t))}</span>
@@ -111,7 +122,8 @@ export function renderHistory({
         >×</button>
       </div>
     `;
-  }).join('');
+    })
+    .join('');
 
   historyListEl.querySelectorAll('.history-item').forEach((el) => {
     const openHistoryItem = () => {
@@ -137,7 +149,15 @@ export function renderHistory({
       const idx = Number(btn.dataset.idx);
       const wasFocused = document.activeElement === btn;
       deleteHistoryItem(idx);
-      renderHistory({ historyListEl, emptyStateEl, reportEl, t, locale, renderSingleReport, clearBtnEl });
+      renderHistory({
+        historyListEl,
+        emptyStateEl,
+        reportEl,
+        t,
+        locale,
+        renderSingleReport,
+        clearBtnEl,
+      });
       if (wasFocused) {
         const remainingDeletes = historyListEl.querySelectorAll('.history-delete');
         if (remainingDeletes.length) {

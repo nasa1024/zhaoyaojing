@@ -12,26 +12,32 @@ for (const item of languageClusterPages) {
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
     await expect(page.locator('h1')).toHaveText(item.zhHeading);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-      'href', `https://www.aicheck365.com/${item.path}/`
+      'href',
+      `https://www.aicheck365.com/${item.path}/`,
     );
     await expect(page.locator('link[rel="alternate"][hreflang="zh-CN"]')).toHaveAttribute(
-      'href', `https://www.aicheck365.com/${item.path}/`
+      'href',
+      `https://www.aicheck365.com/${item.path}/`,
     );
     await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveAttribute(
-      'href', `https://www.aicheck365.com/en/${item.path}/`
+      'href',
+      `https://www.aicheck365.com/en/${item.path}/`,
     );
 
     await page.goto(`/en/${item.path}/`);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('h1')).toHaveText(item.enHeading);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-      'href', `https://www.aicheck365.com/en/${item.path}/`
+      'href',
+      `https://www.aicheck365.com/en/${item.path}/`,
     );
     await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute(
-      'href', `https://www.aicheck365.com/en/${item.path}/`
+      'href',
+      `https://www.aicheck365.com/en/${item.path}/`,
     );
     await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveAttribute(
-      'href', `https://www.aicheck365.com/en/${item.path}/`
+      'href',
+      `https://www.aicheck365.com/en/${item.path}/`,
     );
   });
 }
@@ -42,12 +48,20 @@ test('404 is noindex and does not advertise nonexistent language variants', asyn
   await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
 });
 
-test('single-language English research pages keep their declared language after hydration', async ({ page }) => {
+test('single-language English research pages keep their declared language after hydration', async ({
+  page,
+}) => {
   await page.goto('/research/');
   await expect(page.locator('body')).toHaveAttribute('data-single-lang', 'true');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.locator('#lang-switch')).toHaveAttribute('data-current-lang', 'en');
   await expect(page.locator('#lang-menu a[lang="en"]')).toHaveAttribute('aria-current', 'true');
-  await expect(page.locator('.site-nav a[data-i18n="nav.tools"]')).toHaveAttribute('href', '/en/tools/');
-  await expect(page.locator('.site-nav a[data-i18n="nav.platforms"]')).toHaveAttribute('href', '/en/platforms/');
+  await expect(page.locator('.site-nav a[data-i18n="nav.tools"]')).toHaveAttribute(
+    'href',
+    '/en/tools/',
+  );
+  await expect(page.locator('.site-nav a[data-i18n="nav.platforms"]')).toHaveAttribute(
+    'href',
+    '/en/platforms/',
+  );
 });

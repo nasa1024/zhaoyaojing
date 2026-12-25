@@ -2,56 +2,75 @@ import { test, expect } from '@playwright/test';
 
 const SLUG = 'claude-watermark-explained';
 
-test('English Claude watermark article reflects the revised mechanism and scope', async ({ page }) => {
+test('English Claude watermark article reflects the revised mechanism and scope', async ({
+  page,
+}) => {
   await page.goto(`/en/blog/${SLUG}/`);
 
   await expect(page.locator('h1')).toContainText('how it works');
   await expect(page.locator('.article-meta')).toContainText('Updated August 16, 2026');
   await expect(page.locator('.article-update')).toContainText('not hidden Unicode');
-  await expect(page.locator('.priority-direct-answer')).toContainText('Not reliably from an independent website yet');
+  await expect(page.locator('.priority-direct-answer')).toContainText(
+    'Not reliably from an independent website yet',
+  );
   await expect(page.getByText('How Claude’s statistical text watermark works')).toBeVisible();
-  await expect(page.getByText('Why a zero-width-character checker is not a Claude watermark detector')).toBeVisible();
+  await expect(
+    page.getByText('Why a zero-width-character checker is not a Claude watermark detector'),
+  ).toBeVisible();
   await expect(page.getByText('What the EU rules actually require—and exclude')).toBeVisible();
   await expect(page.getByText('Standard editing assistance', { exact: true })).toBeVisible();
   await expect(page.getByText('Source code', { exact: true })).toBeVisible();
-  await expect(page.getByText('Hidden Unicode and formatting scanners', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Hidden Unicode and formatting scanners', { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText('Does no watermark mean the text is human-written?')).toBeVisible();
   await expect(page.locator('.site-nav a[href="/en/blog/"]')).toHaveText('Blog');
 
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-    'href', `https://www.aicheck365.com/en/blog/${SLUG}/`,
+    'href',
+    `https://www.aicheck365.com/en/blog/${SLUG}/`,
   );
   await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(3);
   await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute(
-    'href', `https://www.aicheck365.com/en/blog/${SLUG}/`,
+    'href',
+    `https://www.aicheck365.com/en/blog/${SLUG}/`,
   );
   await expect(page.locator('link[rel="alternate"][hreflang="zh-TW"]')).toHaveAttribute(
-    'href', `https://www.aicheck365.com/zh-TW/blog/${SLUG}/`,
+    'href',
+    `https://www.aicheck365.com/zh-TW/blog/${SLUG}/`,
   );
   await expect(page.locator('link[rel="alternate"][hreflang="ja"]')).toHaveCount(0);
 
   await expect(page.locator('a[href*="support.claude.com/en/articles/16266773"]')).toHaveCount(1);
-  await expect(page.locator('a[href*="businessinsider.com/anthropic-reveals-more"]')).toHaveCount(1);
-  await expect(page.locator('a[href="https://news.ycombinator.com/item?id=49319556"]')).toHaveCount(1);
+  await expect(page.locator('a[href*="businessinsider.com/anthropic-reveals-more"]')).toHaveCount(
+    1,
+  );
+  await expect(page.locator('a[href="https://news.ycombinator.com/item?id=49319556"]')).toHaveCount(
+    1,
+  );
   await expect(page.locator('a[href="/en/tools/c2pa-validator/"]')).toBeVisible();
 
-  const articleSchema = await page.locator('script[type="application/ld+json"]').evaluateAll((scripts) =>
-    scripts
-      .flatMap((script) => {
-        try {
-          const parsed = JSON.parse(script.textContent || 'null');
-          return Array.isArray(parsed) ? parsed : [parsed];
-        } catch {
-          return [];
-        }
-      })
-      .find((entry) => entry?.['@type'] === 'Article'),
-  );
+  const articleSchema = await page
+    .locator('script[type="application/ld+json"]')
+    .evaluateAll((scripts) =>
+      scripts
+        .flatMap((script) => {
+          try {
+            const parsed = JSON.parse(script.textContent || 'null');
+            return Array.isArray(parsed) ? parsed : [parsed];
+          } catch {
+            return [];
+          }
+        })
+        .find((entry) => entry?.['@type'] === 'Article'),
+    );
   expect(articleSchema?.datePublished).toBe('2026-08-11');
   expect(articleSchema?.dateModified).toBe('2026-08-16');
 });
 
-test('Traditional Chinese Claude watermark article is fully localized and updated', async ({ page }) => {
+test('Traditional Chinese Claude watermark article is fully localized and updated', async ({
+  page,
+}) => {
   await page.goto(`/zh-TW/blog/${SLUG}/`);
 
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW');
@@ -69,11 +88,14 @@ test('Traditional Chinese Claude watermark article is fully localized and update
   await expect(page.locator('.site-nav a[href="/zh-TW/blog/"]')).toHaveText('部落格');
 
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-    'href', `https://www.aicheck365.com/zh-TW/blog/${SLUG}/`,
+    'href',
+    `https://www.aicheck365.com/zh-TW/blog/${SLUG}/`,
   );
 });
 
-test('English and Traditional Chinese blog indexes feature the revised Claude article', async ({ page }) => {
+test('English and Traditional Chinese blog indexes feature the revised Claude article', async ({
+  page,
+}) => {
   await page.goto('/en/blog/');
   const englishFeatured = page.locator(`[data-featured-article][href="/en/blog/${SLUG}/"]`);
   await expect(page.locator('h1')).toContainText('Blog');
@@ -120,7 +142,9 @@ test('Blog is a visible top-level header item on detector and tool layouts', asy
   await expect(page.locator('.site-nav a[href="/zh-TW/blog/"]')).toHaveText('部落格');
 });
 
-test('unsupported language selection leaves the bilingual article path safely', async ({ page }) => {
+test('unsupported language selection leaves the bilingual article path safely', async ({
+  page,
+}) => {
   await page.goto(`/en/blog/${SLUG}/`);
   await page.locator('#lang-switch').click();
   await page.locator('#lang-menu a[lang="ja"]').click();

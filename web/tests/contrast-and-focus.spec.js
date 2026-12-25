@@ -6,7 +6,9 @@ function parseRgb(colorStr) {
     const n = Number.parseInt(hex[1], 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 1];
   }
-  const rgba = colorStr.trim().match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?\s*\)$/i);
+  const rgba = colorStr
+    .trim()
+    .match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?\s*\)$/i);
   if (!rgba) throw new Error(`Unsupported color format: ${colorStr}`);
   return [
     Number.parseFloat(rgba[1]),
@@ -18,12 +20,7 @@ function parseRgb(colorStr) {
 
 function compositeOver(fg, bg) {
   const a = fg[3];
-  return [
-    fg[0] * a + bg[0] * (1 - a),
-    fg[1] * a + bg[1] * (1 - a),
-    fg[2] * a + bg[2] * (1 - a),
-    1,
-  ];
+  return [fg[0] * a + bg[0] * (1 - a), fg[1] * a + bg[1] * (1 - a), fg[2] * a + bg[2] * (1 - a), 1];
 }
 
 function relativeLuminance([r, g, b]) {
@@ -43,7 +40,9 @@ function contrastRatio(c1, c2) {
 }
 
 test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
-  test('light-mode and dark-mode semantic tokens meet WCAG 2.2 AA contrast ratios', async ({ page }) => {
+  test('light-mode and dark-mode semantic tokens meet WCAG 2.2 AA contrast ratios', async ({
+    page,
+  }) => {
     await page.goto('/en/');
 
     const readThemeTokens = async (theme) => {
@@ -115,16 +114,25 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
     // Badge and tool-pill composited checks over both --surface (#FFFFFF) and --bg (#F4F0E8)
     for (const baseSurface of [parseRgb(light.surface), parseRgb(light.bg)]) {
       const badgeNoneBg = compositeOver(parseRgb(light.badgeNone.backgroundColor), baseSurface);
-      expect(contrastRatio(parseRgb(light.badgeNone.color), badgeNoneBg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(parseRgb(light.badgeNone.color), badgeNoneBg)).toBeGreaterThanOrEqual(
+        4.5,
+      );
 
       const badgeMediumBg = compositeOver(parseRgb(light.badgeMedium.backgroundColor), baseSurface);
-      expect(contrastRatio(parseRgb(light.badgeMedium.color), badgeMediumBg)).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(parseRgb(light.badgeMedium.color), badgeMediumBg),
+      ).toBeGreaterThanOrEqual(4.5);
 
       const pillAiBg = compositeOver(parseRgb(light.pillAi.backgroundColor), baseSurface);
       expect(contrastRatio(parseRgb(light.pillAi.color), pillAiBg)).toBeGreaterThanOrEqual(4.5);
 
-      const pillSensitiveBg = compositeOver(parseRgb(light.pillSensitive.backgroundColor), baseSurface);
-      expect(contrastRatio(parseRgb(light.pillSensitive.color), pillSensitiveBg)).toBeGreaterThanOrEqual(4.5);
+      const pillSensitiveBg = compositeOver(
+        parseRgb(light.pillSensitive.backgroundColor),
+        baseSurface,
+      );
+      expect(
+        contrastRatio(parseRgb(light.pillSensitive.color), pillSensitiveBg),
+      ).toBeGreaterThanOrEqual(4.5);
     }
 
     // Dark mode checks
@@ -149,7 +157,9 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
   });
 
   for (const theme of ['light', 'dark']) {
-    test(`.tool-toolbar input[type="text"] shows visible high-contrast focus outline and ring in ${theme} mode`, async ({ page }) => {
+    test(`.tool-toolbar input[type="text"] shows visible high-contrast focus outline and ring in ${theme} mode`, async ({
+      page,
+    }) => {
       test.setTimeout(90000);
       await page.goto('/en/tools/ai-image-metadata-viewer/');
       await page.evaluate((t) => {
@@ -202,7 +212,9 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
     });
   }
 
-  test('.tool-toolbar input[type="text"] preserves native focus outline in forced-colors mode', async ({ browser }) => {
+  test('.tool-toolbar input[type="text"] preserves native focus outline in forced-colors mode', async ({
+    browser,
+  }) => {
     test.setTimeout(90000);
     const context = await browser.newContext({ forcedColors: 'active' });
     const page = await context.newPage();
@@ -234,7 +246,9 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
   });
 
   for (const theme of ['light', 'dark']) {
-    test(`scoped research .eyebrow and methodology .breadcrumb a:hover meet WCAG 2.2 AA in ${theme} mode`, async ({ page }) => {
+    test(`scoped research .eyebrow and methodology .breadcrumb a:hover meet WCAG 2.2 AA in ${theme} mode`, async ({
+      page,
+    }) => {
       const expectedRgb = theme === 'light' ? [58, 95, 10] : [200, 255, 61];
 
       for (const route of [
@@ -305,7 +319,9 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
       expect(contrastRatio(hoverFg, parseRgb(hoverColors.card))).toBeGreaterThanOrEqual(4.5);
     });
 
-    test(`.comparison-scroll:focus-visible shows high-contrast outline and focus ring in ${theme} mode`, async ({ page }) => {
+    test(`.comparison-scroll:focus-visible shows high-contrast outline and focus ring in ${theme} mode`, async ({
+      page,
+    }) => {
       const expectedRgb = theme === 'light' ? [58, 95, 10] : [200, 255, 61];
 
       for (const route of ['/research/', '/research/ai-media-provenance-report-2026-q3/']) {
@@ -322,7 +338,11 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
         // Focus via keyboard so :focus-visible matches
         await page.evaluate(() => {
           const target = document.querySelector('.comparison-scroll');
-          const focusables = [...document.querySelectorAll('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])')];
+          const focusables = [
+            ...document.querySelectorAll(
+              'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])',
+            ),
+          ];
           const idx = focusables.indexOf(target);
           if (idx > 0) focusables[idx - 1].focus();
         });
@@ -362,7 +382,9 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
       }
     });
 
-    test(`/404/ heading renders at full opacity with --muted color in ${theme} mode`, async ({ page }) => {
+    test(`/404/ heading renders at full opacity with --muted color in ${theme} mode`, async ({
+      page,
+    }) => {
       await page.goto('/404/');
       await page.evaluate((t) => {
         document.documentElement.setAttribute('data-theme', t);
@@ -396,7 +418,9 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
     });
   }
 
-  test('homepage .signal-ticker provides keyboard-accessible pause/resume control with session persistence', async ({ page }) => {
+  test('homepage .signal-ticker provides keyboard-accessible pause/resume control with session persistence', async ({
+    page,
+  }) => {
     await page.goto('/');
 
     const ticker = page.locator('.signal-ticker');
@@ -430,7 +454,9 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
     await page.reload();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(toggle).toContainText('继续滚动');
-    const persistedPlayState = await track.evaluate((el) => getComputedStyle(el).animationPlayState);
+    const persistedPlayState = await track.evaluate(
+      (el) => getComputedStyle(el).animationPlayState,
+    );
     expect(persistedPlayState).toBe('paused');
 
     // Resume via Space key
@@ -442,13 +468,17 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
     expect(resumedPlayState).toBe('running');
   });
 
-  test('homepage .signal-ticker hides pause control and stops animation under prefers-reduced-motion: reduce', async ({ browser }) => {
+  test('homepage .signal-ticker hides pause control and stops animation under prefers-reduced-motion: reduce', async ({
+    browser,
+  }) => {
     const context = await browser.newContext({ reducedMotion: 'reduce' });
     const page = await context.newPage();
 
     await page.goto('/');
     await expect(page.locator('#signal-ticker-toggle')).toBeHidden();
-    const animName = await page.locator('.signal-ticker__track').evaluate((el) => getComputedStyle(el).animationName);
+    const animName = await page
+      .locator('.signal-ticker__track')
+      .evaluate((el) => getComputedStyle(el).animationName);
     expect(animName).toBe('none');
 
     await context.close();

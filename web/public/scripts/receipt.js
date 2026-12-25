@@ -69,7 +69,9 @@ export function receiptToCitation(model) {
 }
 
 export async function receiptToPngBlob(model) {
-  const W = 720, pad = 32, lh = 30;
+  const W = 720,
+    pad = 32,
+    lh = 30;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = pad * 2 + lh * (model.lines.length + 6);
@@ -116,13 +118,14 @@ export function mountReceipt(container, report, translate) {
     ['png', 'receipt.btn.png', '下载 PNG'],
     ['print', 'receipt.btn.print', '打印 / PDF'],
   ];
-  wrap.innerHTML = buttons
-    .map(([act, key, fb]) => {
-      const label = tr(key, fb);
-      return `<button type="button" data-act="${act}">${label}</button>`;
-    })
-    .join('')
-    + `<span class="receipt-copy-status sr-only" role="status" aria-live="polite"></span>`;
+  wrap.innerHTML =
+    buttons
+      .map(([act, key, fb]) => {
+        const label = tr(key, fb);
+        return `<button type="button" data-act="${act}">${label}</button>`;
+      })
+      .join('') +
+    `<span class="receipt-copy-status sr-only" role="status" aria-live="polite"></span>`;
   wrap.querySelectorAll('button[data-act]').forEach((btn) => {
     btn.dataset.label = btn.textContent || '';
   });
@@ -165,7 +168,10 @@ export function mountReceipt(container, report, translate) {
       showCopyFeedback(btn, ok);
       if (ok) ga('report_exported', { format: 'citation' });
     } else if (act === 'json') {
-      download('aicheck365-receipt.json', new Blob([receiptToJSON(model)], { type: 'application/json' }));
+      download(
+        'aicheck365-receipt.json',
+        new Blob([receiptToJSON(model)], { type: 'application/json' }),
+      );
       ga('report_exported', { format: 'json' });
     } else if (act === 'png') {
       download('aicheck365-receipt.png', await receiptToPngBlob(model));

@@ -8,36 +8,100 @@ const canonical = `${SITE_URL}/ja/ai-image-checker/`;
 const updatedAt = '2026-12-10';
 
 const title = 'AI画像判定ツール｜ブラウザ完結・無料チェック | AICheck365';
-const description = '登録不要・画像アップロードなしの無料AI画像判定ツール。C2PA署名やEXIF/XMP、PNGパラメータからChatGPT・Gemini・Firefly等の生成痕跡をブラウザ内で即解析。';
+const description =
+  '登録不要・画像アップロードなしの無料AI画像判定ツール。C2PA署名やEXIF/XMP、PNGパラメータからChatGPT・Gemini・Firefly等の生成痕跡をブラウザ内で即解析。';
 
 const signals = [
-  ['C2PA（コンテンツクレデンシャル）', 'ChatGPT（GPT Image）、Adobe Firefly、Google Gemini などが埋め込む暗号署名付きの来歴情報。「trainedAlgorithmicMedia」等の有効な署名は最も強い根拠です。'],
-  ['EXIF / XMP / IPTC（AIGC JSON）', 'Software、CreatorTool、DigitalSourceType、UserComment 内の生成ツール情報。補助的な手がかりですが編集で書き換え可能です。'],
-  ['PNG テキストチャンク', 'ComfyUI の prompt・workflow JSON、Stable Diffusion WebUI（A1111）の parameters、NovelAI の生成パラメータをそのまま表示します。'],
-  ['ファイル名のヒント', 'Gemini_Generated_Image や Midjourney 固有の命名規則など。名前を変更すると消えるため参考情報として扱います。'],
+  [
+    'C2PA（コンテンツクレデンシャル）',
+    'ChatGPT（GPT Image）、Adobe Firefly、Google Gemini などが埋め込む暗号署名付きの来歴情報。「trainedAlgorithmicMedia」等の有効な署名は最も強い根拠です。',
+  ],
+  [
+    'EXIF / XMP / IPTC（AIGC JSON）',
+    'Software、CreatorTool、DigitalSourceType、UserComment 内の生成ツール情報。補助的な手がかりですが編集で書き換え可能です。',
+  ],
+  [
+    'PNG テキストチャンク',
+    'ComfyUI の prompt・workflow JSON、Stable Diffusion WebUI（A1111）の parameters、NovelAI の生成パラメータをそのまま表示します。',
+  ],
+  [
+    'ファイル名のヒント',
+    'Gemini_Generated_Image や Midjourney 固有の命名規則など。名前を変更すると消えるため参考情報として扱います。',
+  ],
 ];
 
 const generators = [
-  ['ChatGPT (GPT Image) / OpenAI', 'C2PA 署名 + XMP。原本 PNG/WebP なら署名元・生成日時まで確認可能。', '/ja/platforms/dall-e/'],
-  ['Adobe Firefly / Photoshop', 'C2PA Content Credentials + XMP CreatorTool。生成塗りつぶしも記録対象。', '/ja/platforms/firefly/'],
-  ['Google Gemini / Imagen', 'C2PA（caBX/JUMBF）+ digitalSourceType。不可視透かし（SynthID）単体は公式ツールで確認。', '/ja/platforms/gemini/'],
-  ['Stable Diffusion / ComfyUI / NovelAI', 'PNG tEXt / iTXt の prompt・workflow・seed・モデル名。', '/ja/platforms/comfyui/'],
+  [
+    'ChatGPT (GPT Image) / OpenAI',
+    'C2PA 署名 + XMP。原本 PNG/WebP なら署名元・生成日時まで確認可能。',
+    '/ja/platforms/dall-e/',
+  ],
+  [
+    'Adobe Firefly / Photoshop',
+    'C2PA Content Credentials + XMP CreatorTool。生成塗りつぶしも記録対象。',
+    '/ja/platforms/firefly/',
+  ],
+  [
+    'Google Gemini / Imagen',
+    'C2PA（caBX/JUMBF）+ digitalSourceType。不可視透かし（SynthID）単体は公式ツールで確認。',
+    '/ja/platforms/gemini/',
+  ],
+  [
+    'Stable Diffusion / ComfyUI / NovelAI',
+    'PNG tEXt / iTXt の prompt・workflow・seed・モデル名。',
+    '/ja/platforms/comfyui/',
+  ],
   ['Midjourney', 'XMP / IPTC の識別文字列およびファイル名パターン。', '/ja/platforms/midjourney/'],
 ];
 
 const snsTable = [
-  ['生成ツールから直接保存した原本ファイル', '保持されることが多い', '保持されることが多い', 'もっとも確実な入力'],
-  ['X（旧Twitter）に投稿して再保存', '原則削除される', '原則削除される', '投稿者から原本の共有が必要'],
-  ['LINE（標準画質 / 圧縮送信）', '再エンコードで削除', '削除される', '「オリジナル」送信でも仕様により欠落する場合あり'],
-  ['スマートフォン・PC のスクリーンショット', '完全に撮影端末情報へ置換', '完全に消失', 'スクショからは生成AIメタデータを読めません'],
+  [
+    '生成ツールから直接保存した原本ファイル',
+    '保持されることが多い',
+    '保持されることが多い',
+    'もっとも確実な入力',
+  ],
+  [
+    'X（旧Twitter）に投稿して再保存',
+    '原則削除される',
+    '原則削除される',
+    '投稿者から原本の共有が必要',
+  ],
+  [
+    'LINE（標準画質 / 圧縮送信）',
+    '再エンコードで削除',
+    '削除される',
+    '「オリジナル」送信でも仕様により欠落する場合あり',
+  ],
+  [
+    'スマートフォン・PC のスクリーンショット',
+    '完全に撮影端末情報へ置換',
+    '完全に消失',
+    'スクショからは生成AIメタデータを読めません',
+  ],
 ];
 
 const faq = [
-  ['AI画像判定ツールは無料で使えますか？', 'はい、登録不要・完全無料で回数やファイルサイズの制限なくご利用いただけます。解析はお使いのブラウザ内で完結し、画像がサーバーに送信されることはありません。'],
-  ['実写の写真とAI生成写真（リアル系）も見分けられますか？', 'ピクセルの見た目ではなくファイル内部の C2PA 署名・EXIF/XMP・PNG 生成情報を直接検査するため、高精細な実写風AI画像でも原本であれば根拠を明示できます。'],
-  ['確率スコア型のAI画像判定サイトと何が違いますか？', '見た目から「AI確率 92%」と推測する分類器は、手描きイラストや補正済み写真を誤判定するリスクがあります。AICheck365 はファイル内に実在する証拠のみを根拠として表示し、証拠がない場合は推測せず「痕跡なし」と正直に表示します。'],
-  ['XやLINEから保存した画像でもAI判定できますか？', 'SNSやチャットアプリを経由すると再圧縮により C2PA や EXIF/PNG メタデータが削除されることが多いため、可能な限り生成元から直接保存した原本ファイルをご利用ください。'],
-  ['二次元イラスト専用にチェックしたい場合は？', 'アニメ調イラストや NovelAI・Stable Diffusion の設定を詳しく見たい場合は、イラスト特化の AIイラスト判定ツールも併用できます。'],
+  [
+    'AI画像判定ツールは無料で使えますか？',
+    'はい、登録不要・完全無料で回数やファイルサイズの制限なくご利用いただけます。解析はお使いのブラウザ内で完結し、画像がサーバーに送信されることはありません。',
+  ],
+  [
+    '実写の写真とAI生成写真（リアル系）も見分けられますか？',
+    'ピクセルの見た目ではなくファイル内部の C2PA 署名・EXIF/XMP・PNG 生成情報を直接検査するため、高精細な実写風AI画像でも原本であれば根拠を明示できます。',
+  ],
+  [
+    '確率スコア型のAI画像判定サイトと何が違いますか？',
+    '見た目から「AI確率 92%」と推測する分類器は、手描きイラストや補正済み写真を誤判定するリスクがあります。AICheck365 はファイル内に実在する証拠のみを根拠として表示し、証拠がない場合は推測せず「痕跡なし」と正直に表示します。',
+  ],
+  [
+    'XやLINEから保存した画像でもAI判定できますか？',
+    'SNSやチャットアプリを経由すると再圧縮により C2PA や EXIF/PNG メタデータが削除されることが多いため、可能な限り生成元から直接保存した原本ファイルをご利用ください。',
+  ],
+  [
+    '二次元イラスト専用にチェックしたい場合は？',
+    'アニメ調イラストや NovelAI・Stable Diffusion の設定を詳しく見たい場合は、イラスト特化の AIイラスト判定ツールも併用できます。',
+  ],
 ];
 
 const jsonLd = {
@@ -85,7 +149,14 @@ const jsonLd = {
 };
 ---
 
-<Base title={title} description={description} canonical={canonical} lang="ja" jsonLd={jsonLd} singleLang={true}>
+<Base
+  title={title}
+  description={description}
+  canonical={canonical}
+  lang="ja"
+  jsonLd={jsonLd}
+  singleLang={true}
+>
   <main class="page">
     <nav class="breadcrumb" aria-label="breadcrumb">
       <a href="/ja/">ホーム</a>
@@ -93,15 +164,22 @@ const jsonLd = {
       <span>AI画像判定</span>
     </nav>
 
-    <section class="hero card priority-seo-page" data-seo-intent="transactional-tool" data-tool-owner="ai-image-checker">
+    <section
+      class="hero card priority-seo-page"
+      data-seo-intent="transactional-tool"
+      data-tool-owner="ai-image-checker"
+    >
       <div class="eyebrow">完全ローカル解析（サーバー送信ゼロ）· 登録不要 · 無料</div>
       <h1>AI画像判定ツール：アップロード不要でAI生成の痕跡を検証</h1>
       <p class="lead">
-        画像をドロップするだけで、C2PA コンテンツクレデンシャル、EXIF / XMP、PNG 生成パラメータをブラウザ内で解析します。
-        ChatGPT・Google Gemini・Adobe Firefly・Stable Diffusion・ComfyUI などの生成痕跡を、推測ではなくファイル内の証拠に基づいて表示します。
+        画像をドロップするだけで、C2PA コンテンツクレデンシャル、EXIF / XMP、PNG
+        生成パラメータをブラウザ内で解析します。 ChatGPT・Google Gemini・Adobe Firefly・Stable
+        Diffusion・ComfyUI などの生成痕跡を、推測ではなくファイル内の証拠に基づいて表示します。
       </p>
       <div class="hero-cta">
-        <a href="#upload-zone" class="btn-primary">画像を選択して判定する</a>
+        <a href="#upload-zone" class="btn-primary">
+          画像を選択して判定する
+        </a>
       </div>
     </section>
 
@@ -111,14 +189,21 @@ const jsonLd = {
       <h2>このAI画像判定サイトが確認できる4つの証拠</h2>
       <table class="tool-glossary">
         <tbody>
-          {signals.map(([label, value]) => <tr><th>{label}</th><td>{value}</td></tr>)}
+          {signals.map(([label, value]) => (
+            <tr>
+              <th>{label}</th>
+              <td>{value}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
 
       <h2>確率スコア型AI判定ツールとの違い（誤判定を防ぐ理由）</h2>
       <p>
-        画像のピクセル特徴だけから「AI確率 ○○%」を返すツールは根拠を示せず、実写写真や丁寧に描かれた手描き作品を
-        AI と誤判定するケースが後を絶ちません。AICheck365 はファイル内部に記録された暗号署名やメタデータだけを検査するため、
+        画像のピクセル特徴だけから「AI確率
+        ○○%」を返すツールは根拠を示せず、実写写真や丁寧に描かれた手描き作品を AI
+        と誤判定するケースが後を絶ちません。AICheck365
+        はファイル内部に記録された暗号署名やメタデータだけを検査するため、
         「どの項目のどの値がAI生成を示しているか」をそのまま確認できます。逆に、メタデータが削除されている画像については
         推測で断定せず「読み取れる痕跡なし」と表示します。
       </p>
@@ -127,24 +212,37 @@ const jsonLd = {
       <table class="tool-glossary">
         <tbody>
           {generators.map(([label, value, href]) => (
-            <tr><th>{href ? <a href={href}>{label}</a> : label}</th><td>{value}</td></tr>
+            <tr>
+              <th>{href ? <a href={href}>{label}</a> : label}</th>
+              <td>{value}</td>
+            </tr>
           ))}
         </tbody>
       </table>
 
       <h2>X（旧Twitter）・LINE・Instagram保存画像の注意点</h2>
       <p>
-        SNS やメッセージアプリはアップロード時に画像を再圧縮するため、C2PA や EXIF・PNG チャンクの大半が消去されます。
-        以下に代表的な経路での残存傾向をまとめました。
+        SNS やメッセージアプリはアップロード時に画像を再圧縮するため、C2PA や EXIF・PNG
+        チャンクの大半が消去されます。 以下に代表的な経路での残存傾向をまとめました。
       </p>
       <div class="table-scroll">
         <table class="tool-glossary">
           <thead>
-            <tr><th>入手・保存経路</th><th>C2PA署名</th><th>PNG / EXIFメタデータ</th><th>推奨対処</th></tr>
+            <tr>
+              <th>入手・保存経路</th>
+              <th>C2PA署名</th>
+              <th>PNG / EXIFメタデータ</th>
+              <th>推奨対処</th>
+            </tr>
           </thead>
           <tbody>
             {snsTable.map(([route, c2pa, meta, advice]) => (
-              <tr><td>{route}</td><td>{c2pa}</td><td>{meta}</td><td>{advice}</td></tr>
+              <tr>
+                <td>{route}</td>
+                <td>{c2pa}</td>
+                <td>{meta}</td>
+                <td>{advice}</td>
+              </tr>
             ))}
           </tbody>
         </table>
@@ -153,7 +251,12 @@ const jsonLd = {
       <h2>よくある質問（FAQ）</h2>
       <dl class="faq-list">
         {faq.map(([question, answer]) => (
-          <div class="faq-item"><dt>{question}</dt><dd><p>{answer}</p></dd></div>
+          <div class="faq-item">
+            <dt>{question}</dt>
+            <dd>
+              <p>{answer}</p>
+            </dd>
+          </div>
         ))}
       </dl>
 

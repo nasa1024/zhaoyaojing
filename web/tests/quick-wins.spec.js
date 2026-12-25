@@ -41,13 +41,16 @@ test('ad slots carry a visible label', async ({ page }) => {
 
 async function renderReport(page, report, expert = false) {
   await page.goto('/');
-  return await page.evaluate(async ({ r, e }) => {
-    const mod = await import('/scripts/render.js');
-    const el = document.getElementById('report');
-    el.classList.remove('hidden');
-    mod.renderResult(el, r, { expert: e });
-    return el.innerHTML;
-  }, { r: report, e: expert });
+  return await page.evaluate(
+    async ({ r, e }) => {
+      const mod = await import('/scripts/render.js');
+      const el = document.getElementById('report');
+      el.classList.remove('hidden');
+      mod.renderResult(el, r, { expert: e });
+      return el.innerHTML;
+    },
+    { r: report, e: expert },
+  );
 }
 
 // §9.2 (9/10): the result page populates related platform + article links.
@@ -57,11 +60,22 @@ test('result page populates #related-links', async ({ page }) => {
     const mod = await import('/scripts/render.js');
     const el = document.getElementById('report');
     el.classList.remove('hidden');
-    mod.renderResult(el, {
-      signals: [{ source: 'C2PA', confidence: 'high', tool: 'imagen', description: 'x', details: [] }],
-      provenance: { state: 'trusted', manifest: { digital_source_type: 'trainedAlgorithmicMedia', claim_generator: 'Imagen' } },
-      limitations: [], file_name: 'x.jpg', media_type: 'image',
-    }, { expert: false });
+    mod.renderResult(
+      el,
+      {
+        signals: [
+          { source: 'C2PA', confidence: 'high', tool: 'imagen', description: 'x', details: [] },
+        ],
+        provenance: {
+          state: 'trusted',
+          manifest: { digital_source_type: 'trainedAlgorithmicMedia', claim_generator: 'Imagen' },
+        },
+        limitations: [],
+        file_name: 'x.jpg',
+        media_type: 'image',
+      },
+      { expert: false },
+    );
     return el.querySelectorAll('#related-links a').length;
   });
   expect(count).toBeGreaterThan(0);
@@ -75,27 +89,44 @@ test('related-links stay valid + localized on a prefixed route', async ({ page }
     const mod = await import('/scripts/render.js');
     const el = document.getElementById('report');
     el.classList.remove('hidden');
-    mod.renderResult(el, {
-      signals: [{ source: 'C2PA', confidence: 'high', tool: 'imagen', description: 'x', details: [] }],
-      provenance: { state: 'trusted', manifest: { digital_source_type: 'trainedAlgorithmicMedia', claim_generator: 'Imagen' } },
-      limitations: [], file_name: 'x.jpg', media_type: 'image',
-    }, { expert: false });
+    mod.renderResult(
+      el,
+      {
+        signals: [
+          { source: 'C2PA', confidence: 'high', tool: 'imagen', description: 'x', details: [] },
+        ],
+        provenance: {
+          state: 'trusted',
+          manifest: { digital_source_type: 'trainedAlgorithmicMedia', claim_generator: 'Imagen' },
+        },
+        limitations: [],
+        file_name: 'x.jpg',
+        media_type: 'image',
+      },
+      { expert: false },
+    );
     return {
       links: Array.from(el.querySelectorAll('#related-links a')).map((a) => a.getAttribute('href')),
       heading: el.querySelector('#related-links h3')?.textContent || '',
     };
   });
   expect(res.links).toContain('/en/methodology/');
-  expect(res.links).toContain('/en/platforms/imagen/');       // platform link IS prefixed
+  expect(res.links).toContain('/en/platforms/imagen/'); // platform link IS prefixed
   expect(res.links).toContain('/en/blog/how-to-detect-ai-images/');
-  expect(res.heading).toBe('Related reading');                // i18n resolved, not Chinese fallback
+  expect(res.heading).toBe('Related reading'); // i18n resolved, not Chinese fallback
 });
 
 // §9.1 D: failure/conflict reasons (state.js d.conflicts) must be surfaced.
 test('state D surfaces conflict detail', async ({ page }) => {
   const html = await renderReport(page, {
-    signals: [], provenance: { state: 'invalid', manifest: null, validation_status: [{ code: 'signingCredential.untrusted' }] },
-    limitations: [], file_name: 'x.jpg',
+    signals: [],
+    provenance: {
+      state: 'invalid',
+      manifest: null,
+      validation_status: [{ code: 'signingCredential.untrusted' }],
+    },
+    limitations: [],
+    file_name: 'x.jpg',
   });
   expect(html).toContain('conflict-list');
 });

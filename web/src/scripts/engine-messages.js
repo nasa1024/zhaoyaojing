@@ -8,145 +8,253 @@ const LOCALES = ['en', 'zh-TW', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 const table = (...rows) => Object.fromEntries(LOCALES.map((lang, index) => [lang, rows[index]]));
 
 const LIMITATIONS = [
-  ['这不是万能 AI 鉴定器，只基于元数据、水印和启发式信号判断。', table(
-    'This is not a universal AI detector. It relies only on metadata, watermarks and heuristic signals.',
-    '這不是萬能的 AI 鑑定器，只依據 metadata、浮水印和啟發式訊號判斷。',
-    '万能なAI判定器ではありません。メタデータ、透かし、ヒューリスティックなシグナルだけを根拠にします。',
-    '만능 AI 판별기가 아닙니다. 메타데이터, 워터마크, 휴리스틱 신호만 근거로 삼습니다.',
-    'Kein universeller KI-Detektor: Das Ergebnis stützt sich nur auf Metadaten, Wasserzeichen und heuristische Signale.',
-    'Ce n’est pas un détecteur d’IA universel : il s’appuie uniquement sur les métadonnées, les filigranes et des indices heuristiques.',
-    'No es un detector de IA universal: solo se basa en metadatos, marcas de agua y señales heurísticas.',
-    'Não é um detector universal de IA: ele se baseia apenas em metadados, marcas d’água e sinais heurísticos.',
-  )],
-  ['如果文件经过平台压缩、截图、转存、转码或清洗元数据，很多信号会消失。', table(
-    'Platform compression, screenshots, re-saving, transcoding or metadata cleaning can remove many signals.',
-    '檔案經過平台壓縮、截圖、另存、轉檔或清除 metadata 後，許多訊號會消失。',
-    'SNSの圧縮、スクリーンショット、再保存、再エンコード、メタデータ削除を経ると、多くのシグナルが消えます。',
-    '플랫폼 압축, 스크린샷, 재저장, 트랜스코딩, 메타데이터 정리를 거치면 많은 신호가 사라집니다.',
-    'Plattform-Kompression, Screenshots, erneutes Speichern, Transcoding oder das Bereinigen von Metadaten entfernen viele Signale.',
-    'La compression des plateformes, les captures d’écran, le réenregistrement, le transcodage ou le nettoyage des métadonnées font disparaître beaucoup de signaux.',
-    'La compresión de las plataformas, las capturas de pantalla, volver a guardar, la transcodificación o la limpieza de metadatos eliminan muchas señales.',
-    'A compressão das plataformas, capturas de tela, novo salvamento, transcodificação ou limpeza de metadados removem muitos sinais.',
-  )],
-  ['浏览器版会读取 C2PA Content Credentials / JUMBF 中的来源文本，但不做完整签名和证书链验证。', table(
-    'A C2PA text match is a lead on its own. Rely on the evidence level above, which reports the signature state, and note that a signer may be missing from this engine’s trust list.',
-    'C2PA 文字命中本身只是線索，請以上方的證據等級（含簽章狀態）為準；簽署者也可能不在本引擎的信任清單中。',
-    'C2PA の文字列一致だけでは手がかりにとどまります。署名の状態を示す上の証拠レベルを確認してください。署名者がこのエンジンの信頼リストにない場合もあります。',
-    'C2PA 텍스트 일치만으로는 단서에 불과합니다. 서명 상태를 보여주는 위의 증거 수준을 기준으로 보세요. 서명자가 이 엔진의 신뢰 목록에 없을 수도 있습니다.',
-    'Ein C2PA-Texttreffer allein ist nur ein Hinweis. Maßgeblich ist die Beweisstufe oben mit dem Signaturstatus; der Unterzeichner kann in der Vertrauensliste dieser Engine fehlen.',
-    'Une correspondance de texte C2PA n’est qu’un indice. Fiez-vous au niveau de preuve ci-dessus, qui donne l’état de la signature ; le signataire peut être absent de la liste de confiance de ce moteur.',
-    'Una coincidencia de texto C2PA es solo una pista. Guíate por el nivel de evidencia de arriba, que indica el estado de la firma; el firmante puede no figurar en la lista de confianza de este motor.',
-    'Uma correspondência de texto C2PA é apenas uma pista. Considere o nível de evidência acima, que mostra o estado da assinatura; o signatário pode não constar da lista de confiança deste motor.',
-  )],
-  ['未检测到 AI 信号，不等于文件一定不是 AI 生成。', table(
-    'No AI signal found does not mean the file is not AI-generated.',
-    '未偵測到 AI 訊號，不代表檔案一定不是 AI 生成。',
-    'AIのシグナルが見つからなくても、AI生成ではないとは限りません。',
-    'AI 신호가 없다고 해서 AI 생성물이 아니라는 뜻은 아닙니다.',
-    'Kein KI-Signal bedeutet nicht, dass die Datei nicht KI-generiert ist.',
-    'L’absence de signal IA ne signifie pas que le fichier n’a pas été généré par IA.',
-    'Que no haya señales de IA no significa que el archivo no se haya generado con IA.',
-    'A ausência de sinal de IA não significa que o arquivo não foi gerado por IA.',
-  )],
-  ['当前仅支持检测上方列出的平台/工具相关来源信号，不应外推到所有生成模型。', table(
-    'Only origin signals from the listed platforms and tools are covered. Do not extend the result to every generative model.',
-    '目前只涵蓋所列平台／工具的來源訊號，不應外推到所有生成模型。',
-    '対象は掲載しているプラットフォームやツールの出所シグナルだけです。すべての生成モデルに当てはめないでください。',
-    '목록에 있는 플랫폼과 도구의 출처 신호만 확인합니다. 모든 생성 모델로 확대 해석하지 마세요.',
-    'Erfasst werden nur Herkunftssignale der aufgeführten Plattformen und Tools. Das Ergebnis gilt nicht für alle generativen Modelle.',
-    'Seuls les signaux d’origine des plateformes et outils listés sont couverts. N’étendez pas le résultat à tous les modèles génératifs.',
-    'Solo se cubren las señales de origen de las plataformas y herramientas indicadas. No extiendas el resultado a todos los modelos generativos.',
-    'Só são cobertos os sinais de origem das plataformas e ferramentas listadas. Não estenda o resultado a todos os modelos generativos.',
-  )],
-  ['视频帧分析会抽样少量帧，结果可能受浏览器内转码、抽帧和文件大小影响。', table(
-    'Video frame analysis samples only a few frames. In-browser decoding, frame extraction and file size can affect the result.',
-    '影片影格分析只抽樣少量影格，結果可能受瀏覽器解碼、抽格方式和檔案大小影響。',
-    '動画のフレーム解析は少数のフレームを抽出するだけです。ブラウザ内のデコード、抽出方法、ファイルサイズが結果に影響することがあります。',
-    '영상 프레임 분석은 일부 프레임만 추출합니다. 브라우저 내 디코딩, 프레임 추출, 파일 크기가 결과에 영향을 줄 수 있습니다.',
-    'Die Frame-Analyse prüft nur wenige Stichproben. Dekodierung im Browser, Frame-Auswahl und Dateigröße können das Ergebnis beeinflussen.',
-    'L’analyse vidéo n’échantillonne que quelques images. Le décodage dans le navigateur, l’extraction et la taille du fichier peuvent influer sur le résultat.',
-    'El análisis de fotogramas solo toma unas pocas muestras. La decodificación en el navegador, la extracción y el tamaño del archivo pueden influir en el resultado.',
-    'A análise de quadros usa apenas algumas amostras. A decodificação no navegador, a extração e o tamanho do arquivo podem afetar o resultado.',
-  )],
-  ['视频帧分析只检查抽样帧，不代表逐帧完整检测。', table(
-    'Only sampled frames were checked, not every frame of the video.',
-    '只檢查了抽樣影格，並非逐格完整檢測。',
-    '確認したのは抽出したフレームだけで、全フレームの検査ではありません。',
-    '추출한 일부 프레임만 확인했으며 모든 프레임을 검사한 것은 아닙니다.',
-    'Geprüft wurden nur Stichproben-Frames, nicht jedes Einzelbild des Videos.',
-    'Seules des images échantillonnées ont été vérifiées, pas chaque image de la vidéo.',
-    'Solo se revisaron fotogramas de muestra, no todos los del video.',
-    'Só foram verificados quadros de amostra, não todos os quadros do vídeo.',
-  )],
-  ['浏览器端帧分析可能受转码、缩放和抽帧质量影响。', table(
-    'In-browser frame analysis can be affected by transcoding, scaling and extraction quality.',
-    '瀏覽器端影格分析可能受轉檔、縮放和抽格品質影響。',
-    'ブラウザ内のフレーム解析は、再エンコード、拡大縮小、抽出品質の影響を受けることがあります。',
-    '브라우저 프레임 분석은 트랜스코딩, 크기 조정, 추출 품질의 영향을 받을 수 있습니다.',
-    'Die Frame-Analyse im Browser kann durch Transcoding, Skalierung und Extraktionsqualität beeinflusst werden.',
-    'L’analyse d’images dans le navigateur peut être affectée par le transcodage, la mise à l’échelle et la qualité d’extraction.',
-    'El análisis de fotogramas en el navegador puede verse afectado por la transcodificación, el escalado y la calidad de extracción.',
-    'A análise de quadros no navegador pode ser afetada por transcodificação, redimensionamento e qualidade da extração.',
-  )],
+  [
+    '这不是万能 AI 鉴定器，只基于元数据、水印和启发式信号判断。',
+    table(
+      'This is not a universal AI detector. It relies only on metadata, watermarks and heuristic signals.',
+      '這不是萬能的 AI 鑑定器，只依據 metadata、浮水印和啟發式訊號判斷。',
+      '万能なAI判定器ではありません。メタデータ、透かし、ヒューリスティックなシグナルだけを根拠にします。',
+      '만능 AI 판별기가 아닙니다. 메타데이터, 워터마크, 휴리스틱 신호만 근거로 삼습니다.',
+      'Kein universeller KI-Detektor: Das Ergebnis stützt sich nur auf Metadaten, Wasserzeichen und heuristische Signale.',
+      'Ce n’est pas un détecteur d’IA universel : il s’appuie uniquement sur les métadonnées, les filigranes et des indices heuristiques.',
+      'No es un detector de IA universal: solo se basa en metadatos, marcas de agua y señales heurísticas.',
+      'Não é um detector universal de IA: ele se baseia apenas em metadados, marcas d’água e sinais heurísticos.',
+    ),
+  ],
+  [
+    '如果文件经过平台压缩、截图、转存、转码或清洗元数据，很多信号会消失。',
+    table(
+      'Platform compression, screenshots, re-saving, transcoding or metadata cleaning can remove many signals.',
+      '檔案經過平台壓縮、截圖、另存、轉檔或清除 metadata 後，許多訊號會消失。',
+      'SNSの圧縮、スクリーンショット、再保存、再エンコード、メタデータ削除を経ると、多くのシグナルが消えます。',
+      '플랫폼 압축, 스크린샷, 재저장, 트랜스코딩, 메타데이터 정리를 거치면 많은 신호가 사라집니다.',
+      'Plattform-Kompression, Screenshots, erneutes Speichern, Transcoding oder das Bereinigen von Metadaten entfernen viele Signale.',
+      'La compression des plateformes, les captures d’écran, le réenregistrement, le transcodage ou le nettoyage des métadonnées font disparaître beaucoup de signaux.',
+      'La compresión de las plataformas, las capturas de pantalla, volver a guardar, la transcodificación o la limpieza de metadatos eliminan muchas señales.',
+      'A compressão das plataformas, capturas de tela, novo salvamento, transcodificação ou limpeza de metadados removem muitos sinais.',
+    ),
+  ],
+  [
+    '浏览器版会读取 C2PA Content Credentials / JUMBF 中的来源文本，但不做完整签名和证书链验证。',
+    table(
+      'A C2PA text match is a lead on its own. Rely on the evidence level above, which reports the signature state, and note that a signer may be missing from this engine’s trust list.',
+      'C2PA 文字命中本身只是線索，請以上方的證據等級（含簽章狀態）為準；簽署者也可能不在本引擎的信任清單中。',
+      'C2PA の文字列一致だけでは手がかりにとどまります。署名の状態を示す上の証拠レベルを確認してください。署名者がこのエンジンの信頼リストにない場合もあります。',
+      'C2PA 텍스트 일치만으로는 단서에 불과합니다. 서명 상태를 보여주는 위의 증거 수준을 기준으로 보세요. 서명자가 이 엔진의 신뢰 목록에 없을 수도 있습니다.',
+      'Ein C2PA-Texttreffer allein ist nur ein Hinweis. Maßgeblich ist die Beweisstufe oben mit dem Signaturstatus; der Unterzeichner kann in der Vertrauensliste dieser Engine fehlen.',
+      'Une correspondance de texte C2PA n’est qu’un indice. Fiez-vous au niveau de preuve ci-dessus, qui donne l’état de la signature ; le signataire peut être absent de la liste de confiance de ce moteur.',
+      'Una coincidencia de texto C2PA es solo una pista. Guíate por el nivel de evidencia de arriba, que indica el estado de la firma; el firmante puede no figurar en la lista de confianza de este motor.',
+      'Uma correspondência de texto C2PA é apenas uma pista. Considere o nível de evidência acima, que mostra o estado da assinatura; o signatário pode não constar da lista de confiança deste motor.',
+    ),
+  ],
+  [
+    '未检测到 AI 信号，不等于文件一定不是 AI 生成。',
+    table(
+      'No AI signal found does not mean the file is not AI-generated.',
+      '未偵測到 AI 訊號，不代表檔案一定不是 AI 生成。',
+      'AIのシグナルが見つからなくても、AI生成ではないとは限りません。',
+      'AI 신호가 없다고 해서 AI 생성물이 아니라는 뜻은 아닙니다.',
+      'Kein KI-Signal bedeutet nicht, dass die Datei nicht KI-generiert ist.',
+      'L’absence de signal IA ne signifie pas que le fichier n’a pas été généré par IA.',
+      'Que no haya señales de IA no significa que el archivo no se haya generado con IA.',
+      'A ausência de sinal de IA não significa que o arquivo não foi gerado por IA.',
+    ),
+  ],
+  [
+    '当前仅支持检测上方列出的平台/工具相关来源信号，不应外推到所有生成模型。',
+    table(
+      'Only origin signals from the listed platforms and tools are covered. Do not extend the result to every generative model.',
+      '目前只涵蓋所列平台／工具的來源訊號，不應外推到所有生成模型。',
+      '対象は掲載しているプラットフォームやツールの出所シグナルだけです。すべての生成モデルに当てはめないでください。',
+      '목록에 있는 플랫폼과 도구의 출처 신호만 확인합니다. 모든 생성 모델로 확대 해석하지 마세요.',
+      'Erfasst werden nur Herkunftssignale der aufgeführten Plattformen und Tools. Das Ergebnis gilt nicht für alle generativen Modelle.',
+      'Seuls les signaux d’origine des plateformes et outils listés sont couverts. N’étendez pas le résultat à tous les modèles génératifs.',
+      'Solo se cubren las señales de origen de las plataformas y herramientas indicadas. No extiendas el resultado a todos los modelos generativos.',
+      'Só são cobertos os sinais de origem das plataformas e ferramentas listadas. Não estenda o resultado a todos os modelos generativos.',
+    ),
+  ],
+  [
+    '视频帧分析会抽样少量帧，结果可能受浏览器内转码、抽帧和文件大小影响。',
+    table(
+      'Video frame analysis samples only a few frames. In-browser decoding, frame extraction and file size can affect the result.',
+      '影片影格分析只抽樣少量影格，結果可能受瀏覽器解碼、抽格方式和檔案大小影響。',
+      '動画のフレーム解析は少数のフレームを抽出するだけです。ブラウザ内のデコード、抽出方法、ファイルサイズが結果に影響することがあります。',
+      '영상 프레임 분석은 일부 프레임만 추출합니다. 브라우저 내 디코딩, 프레임 추출, 파일 크기가 결과에 영향을 줄 수 있습니다.',
+      'Die Frame-Analyse prüft nur wenige Stichproben. Dekodierung im Browser, Frame-Auswahl und Dateigröße können das Ergebnis beeinflussen.',
+      'L’analyse vidéo n’échantillonne que quelques images. Le décodage dans le navigateur, l’extraction et la taille du fichier peuvent influer sur le résultat.',
+      'El análisis de fotogramas solo toma unas pocas muestras. La decodificación en el navegador, la extracción y el tamaño del archivo pueden influir en el resultado.',
+      'A análise de quadros usa apenas algumas amostras. A decodificação no navegador, a extração e o tamanho do arquivo podem afetar o resultado.',
+    ),
+  ],
+  [
+    '视频帧分析只检查抽样帧，不代表逐帧完整检测。',
+    table(
+      'Only sampled frames were checked, not every frame of the video.',
+      '只檢查了抽樣影格，並非逐格完整檢測。',
+      '確認したのは抽出したフレームだけで、全フレームの検査ではありません。',
+      '추출한 일부 프레임만 확인했으며 모든 프레임을 검사한 것은 아닙니다.',
+      'Geprüft wurden nur Stichproben-Frames, nicht jedes Einzelbild des Videos.',
+      'Seules des images échantillonnées ont été vérifiées, pas chaque image de la vidéo.',
+      'Solo se revisaron fotogramas de muestra, no todos los del video.',
+      'Só foram verificados quadros de amostra, não todos os quadros do vídeo.',
+    ),
+  ],
+  [
+    '浏览器端帧分析可能受转码、缩放和抽帧质量影响。',
+    table(
+      'In-browser frame analysis can be affected by transcoding, scaling and extraction quality.',
+      '瀏覽器端影格分析可能受轉檔、縮放和抽格品質影響。',
+      'ブラウザ内のフレーム解析は、再エンコード、拡大縮小、抽出品質の影響を受けることがあります。',
+      '브라우저 프레임 분석은 트랜스코딩, 크기 조정, 추출 품질의 영향을 받을 수 있습니다.',
+      'Die Frame-Analyse im Browser kann durch Transcoding, Skalierung und Extraktionsqualität beeinflusst werden.',
+      'L’analyse d’images dans le navigateur peut être affectée par le transcodage, la mise à l’échelle et la qualité d’extraction.',
+      'El análisis de fotogramas en el navegador puede verse afectado por la transcodificación, el escalado y la calidad de extracción.',
+      'A análise de quadros no navegador pode ser afetada por transcodificação, redimensionamento e qualidade da extração.',
+    ),
+  ],
 ];
 
 // {0}, {1} are the values captured from the engine message.
 const SIGNAL_TEMPLATES = {
   source: table(
-    '{0} points to an AI source: {1}', '{0} 指向 AI 來源：{1}', '{0} がAIによる生成を示しています：{1}', '{0}이(가) AI 출처를 가리킵니다: {1}',
-    '{0} verweist auf eine KI-Quelle: {1}', '{0} indique une source IA : {1}', '{0} indica un origen de IA: {1}', '{0} indica uma origem de IA: {1}',
+    '{0} points to an AI source: {1}',
+    '{0} 指向 AI 來源：{1}',
+    '{0} がAIによる生成を示しています：{1}',
+    '{0}이(가) AI 출처를 가리킵니다: {1}',
+    '{0} verweist auf eine KI-Quelle: {1}',
+    '{0} indique une source IA : {1}',
+    '{0} indica un origen de IA: {1}',
+    '{0} indica uma origem de IA: {1}',
   ),
   tool: table(
-    '{0} matches a known AI tool: {1}', '{0} 命中已知 AI 工具：{1}', '{0} が既知のAIツールと一致しました：{1}', '{0}이(가) 알려진 AI 도구와 일치합니다: {1}',
-    '{0} passt zu einem bekannten KI-Tool: {1}', '{0} correspond à un outil IA connu : {1}', '{0} coincide con una herramienta de IA conocida: {1}', '{0} corresponde a uma ferramenta de IA conhecida: {1}',
+    '{0} matches a known AI tool: {1}',
+    '{0} 命中已知 AI 工具：{1}',
+    '{0} が既知のAIツールと一致しました：{1}',
+    '{0}이(가) 알려진 AI 도구와 일치합니다: {1}',
+    '{0} passt zu einem bekannten KI-Tool: {1}',
+    '{0} correspond à un outil IA connu : {1}',
+    '{0} coincide con una herramienta de IA conocida: {1}',
+    '{0} corresponde a uma ferramenta de IA conhecida: {1}',
   ),
   toolField: table(
-    '{0} contains an AI tool reference.', '{0} 含有 AI 工具的紀錄。', '{0} にAIツールの記録があります。', '{0}에 AI 도구 기록이 있습니다.',
-    '{0} enthält einen Verweis auf ein KI-Tool.', '{0} contient une référence à un outil IA.', '{0} contiene una referencia a una herramienta de IA.', '{0} contém uma referência a uma ferramenta de IA.',
+    '{0} contains an AI tool reference.',
+    '{0} 含有 AI 工具的紀錄。',
+    '{0} にAIツールの記録があります。',
+    '{0}에 AI 도구 기록이 있습니다.',
+    '{0} enthält einen Verweis auf ein KI-Tool.',
+    '{0} contient une référence à un outil IA.',
+    '{0} contiene una referencia a una herramienta de IA.',
+    '{0} contém uma referência a uma ferramenta de IA.',
   ),
   fileName: table(
-    'The file name matches a known AI tool pattern: {0}', '檔名命中已知 AI 工具的命名模式：{0}', 'ファイル名が既知のAIツールの命名パターンと一致しました：{0}', '파일 이름이 알려진 AI 도구의 패턴과 일치합니다: {0}',
-    'Der Dateiname passt zum Muster eines bekannten KI-Tools: {0}', 'Le nom du fichier correspond au modèle d’un outil IA connu : {0}', 'El nombre del archivo coincide con el patrón de una herramienta de IA conocida: {0}', 'O nome do arquivo corresponde ao padrão de uma ferramenta de IA conhecida: {0}',
+    'The file name matches a known AI tool pattern: {0}',
+    '檔名命中已知 AI 工具的命名模式：{0}',
+    'ファイル名が既知のAIツールの命名パターンと一致しました：{0}',
+    '파일 이름이 알려진 AI 도구의 패턴과 일치합니다: {0}',
+    'Der Dateiname passt zum Muster eines bekannten KI-Tools: {0}',
+    'Le nom du fichier correspond au modèle d’un outil IA connu : {0}',
+    'El nombre del archivo coincide con el patrón de una herramienta de IA conocida: {0}',
+    'O nome do arquivo corresponde ao padrão de uma ferramenta de IA conhecida: {0}',
   ),
   googleC2pa: table(
-    'The C2PA manifest references Google’s Content Credentials generation chain.', 'C2PA manifest 引用了 Google 內容憑證的生成鏈路。', 'C2PA マニフェストに Google のコンテンツクレデンシャル生成チェーンへの参照があります。', 'C2PA 매니페스트가 Google 콘텐츠 자격 증명 생성 체인을 참조합니다.',
-    'Das C2PA-Manifest verweist auf Googles Content-Credentials-Kette.', 'Le manifeste C2PA fait référence à la chaîne Content Credentials de Google.', 'El manifiesto C2PA hace referencia a la cadena de Content Credentials de Google.', 'O manifesto C2PA faz referência à cadeia de Content Credentials do Google.',
+    'The C2PA manifest references Google’s Content Credentials generation chain.',
+    'C2PA manifest 引用了 Google 內容憑證的生成鏈路。',
+    'C2PA マニフェストに Google のコンテンツクレデンシャル生成チェーンへの参照があります。',
+    'C2PA 매니페스트가 Google 콘텐츠 자격 증명 생성 체인을 참조합니다.',
+    'Das C2PA-Manifest verweist auf Googles Content-Credentials-Kette.',
+    'Le manifeste C2PA fait référence à la chaîne Content Credentials de Google.',
+    'El manifiesto C2PA hace referencia a la cadena de Content Credentials de Google.',
+    'O manifesto C2PA faz referência à cadeia de Content Credentials do Google.',
   ),
   aigc: table(
-    'An AIGC label in {0} marks the file as AI-generated.', '{0} 中的 AIGC 標籤將檔案標示為 AI 生成。', '{0} の AIGC ラベルがAI生成であることを示しています。', '{0}의 AIGC 라벨이 AI 생성물임을 표시합니다.',
-    'Ein AIGC-Label in {0} kennzeichnet die Datei als KI-generiert.', 'Un label AIGC dans {0} indique que le fichier est généré par IA.', 'Una etiqueta AIGC en {0} marca el archivo como generado por IA.', 'Um rótulo AIGC em {0} marca o arquivo como gerado por IA.',
+    'An AIGC label in {0} marks the file as AI-generated.',
+    '{0} 中的 AIGC 標籤將檔案標示為 AI 生成。',
+    '{0} の AIGC ラベルがAI生成であることを示しています。',
+    '{0}의 AIGC 라벨이 AI 생성물임을 표시합니다.',
+    'Ein AIGC-Label in {0} kennzeichnet die Datei als KI-generiert.',
+    'Un label AIGC dans {0} indique que le fichier est généré par IA.',
+    'Una etiqueta AIGC en {0} marca el archivo como generado por IA.',
+    'Um rótulo AIGC em {0} marca o arquivo como gerado por IA.',
   ),
   aigcId: table(
-    'An AIGC label in {0} marks the file as AI-generated. ProduceID: {1}', '{0} 中的 AIGC 標籤將檔案標示為 AI 生成，ProduceID：{1}', '{0} の AIGC ラベルがAI生成であることを示しています。ProduceID：{1}', '{0}의 AIGC 라벨이 AI 생성물임을 표시합니다. ProduceID: {1}',
-    'Ein AIGC-Label in {0} kennzeichnet die Datei als KI-generiert. ProduceID: {1}', 'Un label AIGC dans {0} indique que le fichier est généré par IA. ProduceID : {1}', 'Una etiqueta AIGC en {0} marca el archivo como generado por IA. ProduceID: {1}', 'Um rótulo AIGC em {0} marca o arquivo como gerado por IA. ProduceID: {1}',
+    'An AIGC label in {0} marks the file as AI-generated. ProduceID: {1}',
+    '{0} 中的 AIGC 標籤將檔案標示為 AI 生成，ProduceID：{1}',
+    '{0} の AIGC ラベルがAI生成であることを示しています。ProduceID：{1}',
+    '{0}의 AIGC 라벨이 AI 생성물임을 표시합니다. ProduceID: {1}',
+    'Ein AIGC-Label in {0} kennzeichnet die Datei als KI-generiert. ProduceID: {1}',
+    'Un label AIGC dans {0} indique que le fichier est généré par IA. ProduceID : {1}',
+    'Una etiqueta AIGC en {0} marca el archivo como generado por IA. ProduceID: {1}',
+    'Um rótulo AIGC em {0} marca o arquivo como gerado por IA. ProduceID: {1}',
   ),
   invisibleFrame: table(
-    'Invisible watermark signal in the video frame at {0}s.', '影片 {0} 秒處的影格命中隱形浮水印訊號。', '動画の {0} 秒のフレームで不可視透かしのシグナルを検出しました。', '영상 {0}초 프레임에서 비가시 워터마크 신호를 찾았습니다.',
-    'Signal eines unsichtbaren Wasserzeichens im Frame bei {0} s.', 'Signal de filigrane invisible dans l’image à {0} s.', 'Señal de marca de agua invisible en el fotograma del segundo {0}.', 'Sinal de marca d’água invisível no quadro aos {0} s.',
+    'Invisible watermark signal in the video frame at {0}s.',
+    '影片 {0} 秒處的影格命中隱形浮水印訊號。',
+    '動画の {0} 秒のフレームで不可視透かしのシグナルを検出しました。',
+    '영상 {0}초 프레임에서 비가시 워터마크 신호를 찾았습니다.',
+    'Signal eines unsichtbaren Wasserzeichens im Frame bei {0} s.',
+    'Signal de filigrane invisible dans l’image à {0} s.',
+    'Señal de marca de agua invisible en el fotograma del segundo {0}.',
+    'Sinal de marca d’água invisível no quadro aos {0} s.',
   ),
   invisible: table(
-    'Possible invisible watermark signal.', '發現疑似隱形浮水印訊號。', '不可視透かしと思われるシグナルがあります。', '비가시 워터마크로 보이는 신호가 있습니다.',
-    'Mögliches Signal eines unsichtbaren Wasserzeichens.', 'Signal possible de filigrane invisible.', 'Posible señal de marca de agua invisible.', 'Possível sinal de marca d’água invisível.',
+    'Possible invisible watermark signal.',
+    '發現疑似隱形浮水印訊號。',
+    '不可視透かしと思われるシグナルがあります。',
+    '비가시 워터마크로 보이는 신호가 있습니다.',
+    'Mögliches Signal eines unsichtbaren Wasserzeichens.',
+    'Signal possible de filigrane invisible.',
+    'Posible señal de marca de agua invisible.',
+    'Possível sinal de marca d’água invisível.',
   ),
   visible: table(
-    'Possible visible AI watermark in a video frame corner ({0}).', '影片影格角落發現疑似可見的 AI 浮水印（{0}）。', '動画フレームの隅に、AIの可視透かしと思われる表示があります（{0}）。', '영상 프레임 모서리에 AI 표시로 보이는 워터마크가 있습니다({0}).',
-    'Mögliches sichtbares KI-Wasserzeichen in einer Frame-Ecke ({0}).', 'Filigrane IA visible possible dans un coin de l’image ({0}).', 'Posible marca de agua visible de IA en una esquina del fotograma ({0}).', 'Possível marca d’água visível de IA em um canto do quadro ({0}).',
+    'Possible visible AI watermark in a video frame corner ({0}).',
+    '影片影格角落發現疑似可見的 AI 浮水印（{0}）。',
+    '動画フレームの隅に、AIの可視透かしと思われる表示があります（{0}）。',
+    '영상 프레임 모서리에 AI 표시로 보이는 워터마크가 있습니다({0}).',
+    'Mögliches sichtbares KI-Wasserzeichen in einer Frame-Ecke ({0}).',
+    'Filigrane IA visible possible dans un coin de l’image ({0}).',
+    'Posible marca de agua visible de IA en una esquina del fotograma ({0}).',
+    'Possível marca d’água visível de IA em um canto do quadro ({0}).',
   ),
   system: table(
-    'XMP AISystemUsed records the generating system: {0}', 'XMP AISystemUsed 記錄了生成系統：{0}', 'XMP AISystemUsed に生成システムの記録があります：{0}', 'XMP AISystemUsed에 생성 시스템이 기록되어 있습니다: {0}',
-    'XMP AISystemUsed nennt das erzeugende System: {0}', 'XMP AISystemUsed indique le système de génération : {0}', 'XMP AISystemUsed registra el sistema generador: {0}', 'XMP AISystemUsed registra o sistema gerador: {0}',
+    'XMP AISystemUsed records the generating system: {0}',
+    'XMP AISystemUsed 記錄了生成系統：{0}',
+    'XMP AISystemUsed に生成システムの記録があります：{0}',
+    'XMP AISystemUsed에 생성 시스템이 기록되어 있습니다: {0}',
+    'XMP AISystemUsed nennt das erzeugende System: {0}',
+    'XMP AISystemUsed indique le système de génération : {0}',
+    'XMP AISystemUsed registra el sistema generador: {0}',
+    'XMP AISystemUsed registra o sistema gerador: {0}',
   ),
   prompt: table(
-    'XMP contains AIPromptInformation.', 'XMP 中含有 AIPromptInformation。', 'XMP に AIPromptInformation があります。', 'XMP에 AIPromptInformation이 있습니다.',
-    'XMP enthält AIPromptInformation.', 'XMP contient AIPromptInformation.', 'XMP contiene AIPromptInformation.', 'XMP contém AIPromptInformation.',
+    'XMP contains AIPromptInformation.',
+    'XMP 中含有 AIPromptInformation。',
+    'XMP に AIPromptInformation があります。',
+    'XMP에 AIPromptInformation이 있습니다.',
+    'XMP enthält AIPromptInformation.',
+    'XMP contient AIPromptInformation.',
+    'XMP contiene AIPromptInformation.',
+    'XMP contém AIPromptInformation.',
   ),
   artistHash: table(
-    'The EXIF Artist field looks like a hash left by a generation pipeline.', 'EXIF Artist 欄位看起來像生成流程留下的雜湊值。', 'EXIF Artist が生成処理で残されたハッシュ値のように見えます。', 'EXIF Artist 필드가 생성 과정에서 남은 해시값처럼 보입니다.',
-    'Das EXIF-Feld Artist sieht wie ein Hash aus einer Generierungs-Pipeline aus.', 'Le champ EXIF Artist ressemble à un hash laissé par une chaîne de génération.', 'El campo EXIF Artist parece un hash dejado por un proceso de generación.', 'O campo EXIF Artist parece um hash deixado por um processo de geração.',
+    'The EXIF Artist field looks like a hash left by a generation pipeline.',
+    'EXIF Artist 欄位看起來像生成流程留下的雜湊值。',
+    'EXIF Artist が生成処理で残されたハッシュ値のように見えます。',
+    'EXIF Artist 필드가 생성 과정에서 남은 해시값처럼 보입니다.',
+    'Das EXIF-Feld Artist sieht wie ein Hash aus einer Generierungs-Pipeline aus.',
+    'Le champ EXIF Artist ressemble à un hash laissé par une chaîne de génération.',
+    'El campo EXIF Artist parece un hash dejado por un proceso de generación.',
+    'O campo EXIF Artist parece um hash deixado por um processo de geração.',
   ),
   noCamera: table(
-    'Typical camera fields are missing from EXIF, which is more common in AI output.', 'EXIF 缺少常見的相機欄位，較接近 AI 輸出的情況。', 'EXIF に一般的なカメラ情報がなく、AIの出力に多い状態です。', 'EXIF에 일반적인 카메라 필드가 없어 AI 출력물에 더 가까운 상태입니다.',
-    'In den EXIF-Daten fehlen typische Kamerafelder, was bei KI-Ausgaben häufiger vorkommt.', 'Les champs habituels d’un appareil photo manquent dans l’EXIF, ce qui est plus fréquent avec l’IA.', 'Faltan en EXIF los campos habituales de cámara, algo más común en imágenes de IA.', 'Faltam no EXIF os campos comuns de câmera, o que é mais frequente em saídas de IA.',
+    'Typical camera fields are missing from EXIF, which is more common in AI output.',
+    'EXIF 缺少常見的相機欄位，較接近 AI 輸出的情況。',
+    'EXIF に一般的なカメラ情報がなく、AIの出力に多い状態です。',
+    'EXIF에 일반적인 카메라 필드가 없어 AI 출력물에 더 가까운 상태입니다.',
+    'In den EXIF-Daten fehlen typische Kamerafelder, was bei KI-Ausgaben häufiger vorkommt.',
+    'Les champs habituels d’un appareil photo manquent dans l’EXIF, ce qui est plus fréquent avec l’IA.',
+    'Faltan en EXIF los campos habituales de cámara, algo más común en imágenes de IA.',
+    'Faltam no EXIF os campos comuns de câmera, o que é mais frequente em saídas de IA.',
   ),
 };
 
@@ -181,7 +289,11 @@ export function translateSignal(message, lang) {
   if (chunk) return SIGNAL_TEMPLATES.toolField[lang].replace('{0}', () => `PNG ${chunk[1]}`);
   for (const [pattern, key] of SIGNAL_RULES) {
     const match = message.match(pattern);
-    if (match) return SIGNAL_TEMPLATES[key][lang].replace(/\{(\d)\}/g, (_, index) => match[Number(index) + 1]);
+    if (match)
+      return SIGNAL_TEMPLATES[key][lang].replace(
+        /\{(\d)\}/g,
+        (_, index) => match[Number(index) + 1],
+      );
   }
   return message;
 }
@@ -190,7 +302,10 @@ export function localizeReport(report, lang) {
   if (!report || !LOCALES.includes(lang)) return report;
   return {
     ...report,
-    signals: (report.signals || []).map((signal) => ({ ...signal, description: translateSignal(signal.description, lang) })),
+    signals: (report.signals || []).map((signal) => ({
+      ...signal,
+      description: translateSignal(signal.description, lang),
+    })),
     limitations: (report.limitations || []).map((item) => translateLimitation(item, lang)),
   };
 }
@@ -209,34 +324,59 @@ const INSPECTOR_TEXT = {
   'A1111 / Stable Diffusion 参数': 'A1111 / Stable Diffusion parameters',
   'NovelAI 元数据': 'NovelAI metadata',
   'PNG 文本块': 'PNG text chunk',
-  'EXIF/XMP 阅读器当前仅支持 JPEG / PNG / WebP / GIF / BMP / TIFF 图片。': 'The EXIF/XMP reader supports JPEG, PNG, WebP, GIF, BMP and TIFF images.',
-  '元数据字段可以被编辑或删除，不能单独作为法律级证明。': 'Metadata fields can be edited or removed, so they are not legal proof on their own.',
-  '复制安全摘要会跳过 GPS、序列号、作者联系方式、提示词和嵌入缩略图等敏感字段。': 'The safe summary skips sensitive fields such as GPS, serial numbers, author contacts, prompts and embedded thumbnails.',
+  'EXIF/XMP 阅读器当前仅支持 JPEG / PNG / WebP / GIF / BMP / TIFF 图片。':
+    'The EXIF/XMP reader supports JPEG, PNG, WebP, GIF, BMP and TIFF images.',
+  '元数据字段可以被编辑或删除，不能单独作为法律级证明。':
+    'Metadata fields can be edited or removed, so they are not legal proof on their own.',
+  '复制安全摘要会跳过 GPS、序列号、作者联系方式、提示词和嵌入缩略图等敏感字段。':
+    'The safe summary skips sensitive fields such as GPS, serial numbers, author contacts, prompts and embedded thumbnails.',
   '未读取到 EXIF 字段。': 'No EXIF fields were read.',
-  '未读取到 EXIF 字段；该格式可能不含 EXIF，或元数据已被移除。': 'No EXIF fields were read. The format may not carry EXIF, or the metadata was removed.',
-  '发现 XMP 包，但未提取到简单字段；可查看原始 XMP XML。': 'An XMP packet was found but no simple fields could be extracted. See the raw XMP XML.',
+  '未读取到 EXIF 字段；该格式可能不含 EXIF，或元数据已被移除。':
+    'No EXIF fields were read. The format may not carry EXIF, or the metadata was removed.',
+  '发现 XMP 包，但未提取到简单字段；可查看原始 XMP XML。':
+    'An XMP packet was found but no simple fields could be extracted. See the raw XMP XML.',
   '未发现可读 XMP packet。': 'No readable XMP packet was found.',
-  'PNG 参数提取器只支持 PNG 文件。请上传包含 tEXt / iTXt / zTXt 文本块的原始 PNG。': 'The PNG parameter extractor only supports PNG files. Use an original PNG that contains tEXt, iTXt or zTXt chunks.',
-  '未发现 PNG tEXt / iTXt / zTXt 文本工作流；这不代表图片不是 AI 生成，只代表该文件没有保留可读文本参数。': 'No PNG tEXt, iTXt or zTXt workflow was found. This only means the file kept no readable text parameters; the image may still be AI-generated.',
+  'PNG 参数提取器只支持 PNG 文件。请上传包含 tEXt / iTXt / zTXt 文本块的原始 PNG。':
+    'The PNG parameter extractor only supports PNG files. Use an original PNG that contains tEXt, iTXt or zTXt chunks.',
+  '未发现 PNG tEXt / iTXt / zTXt 文本工作流；这不代表图片不是 AI 生成，只代表该文件没有保留可读文本参数。':
+    'No PNG tEXt, iTXt or zTXt workflow was found. This only means the file kept no readable text parameters; the image may still be AI-generated.',
   '发现 ComfyUI prompt/workflow 结构。': 'ComfyUI prompt/workflow structure found.',
   '未发现 ComfyUI prompt/workflow 结构。': 'No ComfyUI prompt/workflow structure found.',
-  '发现 AUTOMATIC1111 / Stable Diffusion parameters。': 'AUTOMATIC1111 / Stable Diffusion parameters found.',
+  '发现 AUTOMATIC1111 / Stable Diffusion parameters。':
+    'AUTOMATIC1111 / Stable Diffusion parameters found.',
   '未发现 A1111 parameters 文本块。': 'No A1111 parameters chunk found.',
   '发现 NovelAI 相关元数据。': 'NovelAI metadata found.',
   '未发现 NovelAI 相关元数据。': 'No NovelAI metadata found.',
   '未识别为 MP4/MOV/M4V 容器。': 'Not recognized as an MP4/MOV/M4V container.',
-  '当前专用检查器优先覆盖 MP4 / MOV / M4V 容器；WebM/AVI 可使用首页通用检测器做基础检查。': 'This inspector covers MP4, MOV and M4V containers. For WebM or AVI, use the general detector on the homepage.',
-  '没有容器信号不代表视频不是 AI 生成。': 'Missing container signals do not mean the video is not AI-generated.',
-  '容器检查不会一开始加载 ffmpeg.wasm；抽样帧水印仍由首页通用检测器按需执行。': 'The container check does not load ffmpeg.wasm. Frame watermark sampling runs on demand in the general detector.',
-  '未发现平台字段不代表视频不是 AI 生成，转码和剪辑导出常会移除来源字段。': 'Missing platform fields do not mean the video is not AI-generated. Transcoding and editor exports often remove origin fields.',
-  'box 树输出已截断到前 240 个节点，避免大文件阻塞页面。': 'The box tree is cut to the first 240 nodes to keep the page responsive.',
+  '当前专用检查器优先覆盖 MP4 / MOV / M4V 容器；WebM/AVI 可使用首页通用检测器做基础检查。':
+    'This inspector covers MP4, MOV and M4V containers. For WebM or AVI, use the general detector on the homepage.',
+  '没有容器信号不代表视频不是 AI 生成。':
+    'Missing container signals do not mean the video is not AI-generated.',
+  '容器检查不会一开始加载 ffmpeg.wasm；抽样帧水印仍由首页通用检测器按需执行。':
+    'The container check does not load ffmpeg.wasm. Frame watermark sampling runs on demand in the general detector.',
+  '未发现平台字段不代表视频不是 AI 生成，转码和剪辑导出常会移除来源字段。':
+    'Missing platform fields do not mean the video is not AI-generated. Transcoding and editor exports often remove origin fields.',
+  'box 树输出已截断到前 240 个节点，避免大文件阻塞页面。':
+    'The box tree is cut to the first 240 nodes to keep the page responsive.',
 };
 const INSPECTOR_COUNTS = [
-  [/^PNG 压缩文本累计解压大小已达到上限，已跳过后续压缩文本块。$/, 'The total size limit for decompressed PNG text was reached. Later compressed chunks were skipped.'],
-  [/^(\S+) (.*) 解压失败：解压后大小超过限制（最多 (.+) 字节）。$/, '$1 $2 could not be decompressed: the result exceeds the $3 byte limit.'],
-  [/^(\S+) (.*) 解压失败：解压后的文本不是有效的 UTF-8。$/, '$1 $2 could not be decompressed: the text is not valid UTF-8.'],
+  [
+    /^PNG 压缩文本累计解压大小已达到上限，已跳过后续压缩文本块。$/,
+    'The total size limit for decompressed PNG text was reached. Later compressed chunks were skipped.',
+  ],
+  [
+    /^(\S+) (.*) 解压失败：解压后大小超过限制（最多 (.+) 字节）。$/,
+    '$1 $2 could not be decompressed: the result exceeds the $3 byte limit.',
+  ],
+  [
+    /^(\S+) (.*) 解压失败：解压后的文本不是有效的 UTF-8。$/,
+    '$1 $2 could not be decompressed: the text is not valid UTF-8.',
+  ],
   [/^(\S+) (.*) 解压失败：(.*)$/, '$1 $2 could not be decompressed: $3'],
-  [/^PNG chunk length 超出文件边界，后续文本块可能被截断。$/, 'A PNG chunk length runs past the end of the file. Later text chunks may be cut off.'],
+  [
+    /^PNG chunk length 超出文件边界，后续文本块可能被截断。$/,
+    'A PNG chunk length runs past the end of the file. Later text chunks may be cut off.',
+  ],
   [/^(\S+) 文本块缺少 keyword 分隔符。$/, '$1 chunk has no keyword separator.'],
   [/^(.+) 缺少压缩方法字段。$/, '$1 has no compression method field.'],
   [/^(.+) 使用未知压缩方法 (.+)。$/, '$1 uses unknown compression method $2.'],
@@ -245,8 +385,14 @@ const INSPECTOR_COUNTS = [
   [/^(.+) 文本不是 UTF-8。$/, '$1 text is not UTF-8.'],
   [/^(.+) 不是 UTF-8。$/, '$1 is not UTF-8.'],
   [/^读取到 (\d+) 个 EXIF\/XMP\/基础字段。$/, '$1 EXIF/XMP/basic fields read.'],
-  [/^(\d+) 个字段被标记为 AI\/生成工具相关。$/, '$1 fields marked as AI or generation-tool related.'],
-  [/^(\d+) 个字段被标记为敏感，复制摘要默认跳过。$/, '$1 fields marked as sensitive and skipped in the copied summary.'],
+  [
+    /^(\d+) 个字段被标记为 AI\/生成工具相关。$/,
+    '$1 fields marked as AI or generation-tool related.',
+  ],
+  [
+    /^(\d+) 个字段被标记为敏感，复制摘要默认跳过。$/,
+    '$1 fields marked as sensitive and skipped in the copied summary.',
+  ],
   [/^发现 (\d+) 个 PNG 文本块。$/, '$1 PNG text chunks found.'],
   [/^识别到 (\d+) 个 MP4\/MOV box 节点。$/, '$1 MP4/MOV box nodes recognized.'],
   [/^读取到 (\d+) 个 ilst 元数据字段。$/, '$1 ilst metadata fields read.'],
@@ -267,10 +413,19 @@ export function localizeInspectorReport(report, lang) {
   for (const key of ['summary', 'warnings']) {
     if (Array.isArray(report[key])) localized[key] = report[key].map(text);
   }
-  if (Array.isArray(report.fields)) localized.fields = report.fields.map((field) => ({ ...field, group: text(field.group) }));
-  if (Array.isArray(report.blobs)) localized.blobs = report.blobs.map((blob) => ({ ...blob, title: text(blob.title), kind: text(blob.kind) }));
+  if (Array.isArray(report.fields))
+    localized.fields = report.fields.map((field) => ({ ...field, group: text(field.group) }));
+  if (Array.isArray(report.blobs))
+    localized.blobs = report.blobs.map((blob) => ({
+      ...blob,
+      title: text(blob.title),
+      kind: text(blob.kind),
+    }));
   if (Array.isArray(report.signals)) {
-    localized.signals = report.signals.map((signal) => ({ ...signal, description: translateSignal(signal.description, lang) }));
+    localized.signals = report.signals.map((signal) => ({
+      ...signal,
+      description: translateSignal(signal.description, lang),
+    }));
   }
   return localized;
 }

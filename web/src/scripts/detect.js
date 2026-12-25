@@ -19,11 +19,12 @@ import {
 const i18nModuleUrl = '/scripts/i18n.js';
 const renderModuleUrl = '/scripts/render.js';
 const stateModuleUrl = '/scripts/state.js';
-const [{ t, applyI18n, getCurrentLang }, { renderResult, setTranslator }, { deriveEvidenceState }] = await Promise.all([
-  import(/* @vite-ignore */ i18nModuleUrl),
-  import(/* @vite-ignore */ renderModuleUrl),
-  import(/* @vite-ignore */ stateModuleUrl),
-]);
+const [{ t, applyI18n, getCurrentLang }, { renderResult, setTranslator }, { deriveEvidenceState }] =
+  await Promise.all([
+    import(/* @vite-ignore */ i18nModuleUrl),
+    import(/* @vite-ignore */ renderModuleUrl),
+    import(/* @vite-ignore */ stateModuleUrl),
+  ]);
 setTranslator(t);
 
 // The translation table is only needed once a report exists, so it stays out of
@@ -41,26 +42,26 @@ async function localizeEngineReport(report) {
 
 export function initDetector() {
   // ─── DOM refs ────────────────────────────────────────────────────
-  const fileInput      = document.querySelector('#file-input');
-  const analyzeBtn     = document.querySelector('#analyze-btn');
-  const cancelBtn      = document.querySelector('#cancel-btn');
-  const statusEl       = document.querySelector('#status');
-  const reportEl       = document.querySelector('#report');
-  const emptyStateEl   = document.querySelector('#empty-state');
-  const fileMetaEl     = document.querySelector('#file-meta');
-  const uploadZoneEl   = document.querySelector('#upload-zone');
-  const historyListEl   = document.querySelector('#history-list');
+  const fileInput = document.querySelector('#file-input');
+  const analyzeBtn = document.querySelector('#analyze-btn');
+  const cancelBtn = document.querySelector('#cancel-btn');
+  const statusEl = document.querySelector('#status');
+  const reportEl = document.querySelector('#report');
+  const emptyStateEl = document.querySelector('#empty-state');
+  const fileMetaEl = document.querySelector('#file-meta');
+  const uploadZoneEl = document.querySelector('#upload-zone');
+  const historyListEl = document.querySelector('#history-list');
   const historyToggleEl = document.querySelector('#history-toggle');
-  const historyClearEl  = document.querySelector('#history-clear');
-  const expertModeEl    = document.getElementById('expert-mode');
+  const historyClearEl = document.querySelector('#history-clear');
+  const expertModeEl = document.getElementById('expert-mode');
 
-  let wasmApi               = null;
-  let selectedFiles         = [];
-  let isAnalyzing           = false;
+  let wasmApi = null;
+  let selectedFiles = [];
+  let isAnalyzing = false;
   let activeAbortController = null;
-  let lastSingleReport      = null;
-  let lastStatusSpec        = null;
-  let activeBatchFilter     = 'all';
+  let lastSingleReport = null;
+  let lastStatusSpec = null;
+  let activeBatchFilter = 'all';
 
   function syncHistoryToggle() {
     if (!historyToggleEl) return;
@@ -115,7 +116,9 @@ export function initDetector() {
     refreshHistory();
     if (selectedFiles.length) renderSelectedFiles(selectedFiles, { updateStatus: false });
     if (lastStatusSpec?.messageKey) {
-      const retryLabel = lastStatusSpec.retryKey ? t(lastStatusSpec.retryKey) : lastStatusSpec.retryLabel;
+      const retryLabel = lastStatusSpec.retryKey
+        ? t(lastStatusSpec.retryKey)
+        : lastStatusSpec.retryLabel;
       setStatus(t(lastStatusSpec.messageKey), { ...lastStatusSpec, retryLabel });
     }
     if (!reportEl.classList.contains('hidden') && reportEl._lastReports) {
@@ -144,7 +147,11 @@ export function initDetector() {
       const type = (el.getAttribute('type') || 'text').toLowerCase();
       return !['file', 'checkbox', 'radio', 'button', 'submit', 'reset'].includes(type);
     }
-    return Boolean(el.closest?.('[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]'));
+    return Boolean(
+      el.closest?.(
+        '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]',
+      ),
+    );
   }
 
   function fallbackExtensionForMime(mime) {
@@ -191,7 +198,10 @@ export function initDetector() {
     return Array.from(clipboardData.files || []).filter(Boolean);
   }
 
-  function appendFilesToQueue(rawFiles, { inputSource, autoRunSingle = false, normalizeClipboard = false }) {
+  function appendFilesToQueue(
+    rawFiles,
+    { inputSource, autoRunSingle = false, normalizeClipboard = false },
+  ) {
     if (isAnalyzing) return;
     if (!rawFiles.length) return;
 
@@ -261,7 +271,11 @@ export function initDetector() {
     const files = extractClipboardFiles(event.clipboardData);
     if (!files.length) return;
     event.preventDefault();
-    appendFilesToQueue(files, { inputSource: 'paste', autoRunSingle: true, normalizeClipboard: true });
+    appendFilesToQueue(files, {
+      inputSource: 'paste',
+      autoRunSingle: true,
+      normalizeClipboard: true,
+    });
   });
 
   fileMetaEl.addEventListener('click', (event) => {
@@ -317,7 +331,10 @@ export function initDetector() {
   // ─── Analyze ─────────────────────────────────────────────────────
   async function runAnalysis() {
     if (isAnalyzing) return;
-    if (!selectedFiles.length) { setStatus(t('status.no_file'), true); return; }
+    if (!selectedFiles.length) {
+      setStatus(t('status.no_file'), true);
+      return;
+    }
 
     const controller = new AbortController();
     activeAbortController = controller;
@@ -364,7 +381,9 @@ export function initDetector() {
       const firstReport = results[0]?.report;
       const evidenceState = firstReport ? deriveEvidenceState(firstReport).state : 'C';
       const signalCount = (firstReport?.signals || []).length;
-      const mediaType = firstReport?.media_type || (firstReport?.mime_type?.startsWith('video/') ? 'video' : 'image');
+      const mediaType =
+        firstReport?.media_type ||
+        (firstReport?.mime_type?.startsWith('video/') ? 'video' : 'image');
       ga('analysis_completed', {
         evidence_state: evidenceState,
         signal_count: signalCount,
@@ -413,7 +432,9 @@ export function initDetector() {
         retryLabel: t('status.retry'),
         onRetry: runAnalysis,
       });
-      ga('analysis_failed', { error_type: error?.code || error?.constructor?.name || 'UnknownError' });
+      ga('analysis_failed', {
+        error_type: error?.code || error?.constructor?.name || 'UnknownError',
+      });
     } finally {
       if (activeAbortController === controller) activeAbortController = null;
       isAnalyzing = false;
@@ -532,9 +553,9 @@ export function initDetector() {
   }
 
   function shouldAnalyzeVideoFrames(file, report) {
-    return isSupportedVideo(file)
-      && wasmApi?.analyzeVideoFrameRgba
-      && !(report.signals || []).length;
+    return (
+      isSupportedVideo(file) && wasmApi?.analyzeVideoFrameRgba && !(report.signals || []).length
+    );
   }
 
   async function analyzeVideoFrames(file, bytes, signal) {
@@ -545,12 +566,15 @@ export function initDetector() {
     for (const frame of frames) {
       throwIfAborted(signal);
       if (!frame?.rgba || !frame.width || !frame.height) continue;
-      const rawFrameReport = await raceWithAbort(wasmApi.analyzeVideoFrameRgba(
-        frame.rgba,
-        Number(frame.width),
-        Number(frame.height),
-        Number(frame.timestamp ?? frame.timestamp_seconds ?? 0),
-      ), signal);
+      const rawFrameReport = await raceWithAbort(
+        wasmApi.analyzeVideoFrameRgba(
+          frame.rgba,
+          Number(frame.width),
+          Number(frame.height),
+          Number(frame.timestamp ?? frame.timestamp_seconds ?? 0),
+        ),
+        signal,
+      );
       throwIfAborted(signal);
       reports.push(await raceWithAbort(localizeEngineReport(rawFrameReport), signal));
     }
@@ -560,7 +584,10 @@ export function initDetector() {
   async function extractVideoFrames(file, bytes, signal) {
     throwIfAborted(signal);
     if (typeof window.__AICHECK_TEST_FRAME_EXTRACTOR__ === 'function') {
-      return await raceWithAbort(window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, bytes, signal), signal);
+      return await raceWithAbort(
+        window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, bytes, signal),
+        signal,
+      );
     }
 
     let activeFfmpeg = null;
@@ -586,9 +613,10 @@ export function initDetector() {
       const inputName = `input-${Date.now()}-${safeFfmpegName(file.name)}`;
       const outputWidth = 320;
       const outputHeight = 180;
-      const timestamps = Number.isFinite(duration) && duration > 0
-        ? [duration * 0.25, duration * 0.5, duration * 0.75]
-        : [1, 2, 3];
+      const timestamps =
+        Number.isFinite(duration) && duration > 0
+          ? [duration * 0.25, duration * 0.5, duration * 0.75]
+          : [1, 2, 3];
       const frames = [];
 
       await raceWithAbort(ffmpeg.writeFile(inputName, bytes), signal);
@@ -598,11 +626,16 @@ export function initDetector() {
           const timestamp = Math.max(0, Math.round(timestampSeconds * 10) / 10);
           const outputName = `frame-${String(timestamp).replace('.', '-')}-${Date.now()}.rgba`;
           const args = [
-            '-ss', String(timestamp),
-            '-i', inputName,
-            '-frames:v', '1',
-            '-vf', `scale=${outputWidth}:${outputHeight},format=rgba`,
-            '-f', 'rawvideo',
+            '-ss',
+            String(timestamp),
+            '-i',
+            inputName,
+            '-frames:v',
+            '1',
+            '-vf',
+            `scale=${outputWidth}:${outputHeight},format=rgba`,
+            '-f',
+            'rawvideo',
             outputName,
           ];
           const code = await raceWithAbort(ffmpeg.exec(args), signal);
@@ -613,11 +646,15 @@ export function initDetector() {
           if (data?.length === outputWidth * outputHeight * 4) {
             frames.push({ rgba: data, width: outputWidth, height: outputHeight, timestamp });
           }
-          try { await ffmpeg.deleteFile(outputName); } catch {}
+          try {
+            await ffmpeg.deleteFile(outputName);
+          } catch {}
         }
       } finally {
         if (!signal?.aborted) {
-          try { await ffmpeg.deleteFile(inputName); } catch {}
+          try {
+            await ffmpeg.deleteFile(inputName);
+          } catch {}
         }
       }
 
@@ -701,8 +738,9 @@ export function initDetector() {
     const total = files.reduce((s, f) => s + f.size, 0);
     const removePrefix = t('queue.remove_aria') || 'Remove';
     const disabledAttr = isAnalyzing ? 'disabled' : '';
-    const headerHtml = files.length >= 2
-      ? `
+    const headerHtml =
+      files.length >= 2
+        ? `
         <div class="file-queue-header">
           <span class="file-queue-summary">
             <strong>${files.length} ${escapeHtml(t('upload.files.selected') || 'files selected')}</strong>
@@ -711,17 +749,21 @@ export function initDetector() {
           <button type="button" class="queue-clear-btn" ${disabledAttr}>${escapeHtml(t('queue.clear_all') || 'Clear all')}</button>
         </div>
       `
-      : '';
-    const chipsHtml = files.map((file, idx) => `
+        : '';
+    const chipsHtml = files
+      .map(
+        (file, idx) => `
       <li class="file-chip">
         <span class="file-chip-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
         <span class="file-chip-size">${escapeHtml(formatBytes(file.size))}</span>
         <button type="button" class="file-chip-remove" data-remove-index="${idx}" aria-label="${escapeHtml(`${removePrefix} ${file.name}`)}" ${disabledAttr}>&times;</button>
       </li>
-    `).join('');
+    `,
+      )
+      .join('');
     fileMetaEl.innerHTML = `${headerHtml}<ul class="file-queue-list" role="list">${chipsHtml}</ul>`;
     if (updateStatus) {
-      setStatus((t('status.selected') || 'Selected: ') + files.map(f => f.name).join(', '));
+      setStatus((t('status.selected') || 'Selected: ') + files.map((f) => f.name).join(', '));
     }
   }
 
@@ -745,7 +787,7 @@ export function initDetector() {
     }
 
     // Summary bar for batch
-    const aiCount = results.filter(r => r.report.ai_generated).length;
+    const aiCount = results.filter((r) => r.report.ai_generated).length;
     const expertOn = expertModeEl?.checked ?? false;
     const filterFallbacks = {
       all: 'All',
@@ -782,7 +824,9 @@ export function initDetector() {
         </div>
       </div>
       <div class="batch-results">
-        ${results.map((r, i) => `
+        ${results
+          .map(
+            (r, i) => `
           <details class="batch-item" data-batch-idx="${i}" ${i === 0 ? 'open' : ''}>
             <summary class="batch-item-header">
               <span class="badge ${r.report.overall_confidence || 'none'}">${escapeHtml(labelForConfidence(r.report.overall_confidence, t))}</span>
@@ -790,7 +834,9 @@ export function initDetector() {
             </summary>
             <div class="batch-item-body" data-batch-idx="${i}"></div>
           </details>
-        `).join('')}
+        `,
+          )
+          .join('')}
         <div class="batch-empty-filter hidden" role="status">${escapeHtml(t('batch.filter.empty') || 'No files match this filter.')}</div>
       </div>
     `;
@@ -847,7 +893,10 @@ export function initDetector() {
       if (!subset.length) return;
       const csv = buildBatchCsv(subset, deriveEvidenceState);
       const suffix = activeBatchFilter === 'all' ? '' : `-${activeBatchFilter}`;
-      downloadBlob(`aicheck365-batch-report${suffix}.csv`, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      downloadBlob(
+        `aicheck365-batch-report${suffix}.csv`,
+        new Blob([csv], { type: 'text/csv;charset=utf-8' }),
+      );
       ga('report_exported', { format: 'batch_csv' });
     });
     document.getElementById('export-json-btn')?.addEventListener('click', () => {
@@ -855,7 +904,10 @@ export function initDetector() {
       if (!subset.length) return;
       const json = buildBatchJson(results, subset, activeBatchFilter, deriveEvidenceState);
       const suffix = activeBatchFilter === 'all' ? '' : `-${activeBatchFilter}`;
-      downloadBlob(`aicheck365-batch-report${suffix}.json`, new Blob([json], { type: 'application/json;charset=utf-8' }));
+      downloadBlob(
+        `aicheck365-batch-report${suffix}.json`,
+        new Blob([json], { type: 'application/json;charset=utf-8' }),
+      );
       ga('report_exported', { format: 'batch_json' });
     });
   }
@@ -866,81 +918,30 @@ export function initDetector() {
     renderResult(reportEl, report, { expert: expertOn });
   }
 
-  function buildReportHtml(report) {
-    const signals = report.signals || [];
-    const signalCards = signals.length
-      ? signals.map(renderSignalCard).join('')
-      : `<div class="empty-state success-state">${escapeHtml(t('report.no_signals'))}</div>`;
-
-    const limitations = (report.limitations || [])
-      .map((item) => `<li>${escapeHtml(item)}</li>`)
-      .join('') || `<li>${escapeHtml(t('report.no_limitations'))}</li>`;
-
-    return `
-      <div class="summary-grid">
-        <div class="summary-item">
-          <div class="label">${escapeHtml(t('report.label.filename'))}</div>
-          <div class="value">${escapeHtml(report.file_name || '—')}</div>
-        </div>
-        <div class="summary-item">
-          <div class="label">${escapeHtml(t('report.label.mime'))}</div>
-          <div class="value">${escapeHtml(report.mime_type || 'unknown')}</div>
-        </div>
-        <div class="summary-item">
-          <div class="label">${escapeHtml(t('report.label.media_type') || 'Media')}</div>
-          <div class="value">${escapeHtml(report.media_type || 'image')}</div>
-        </div>
-        <div class="summary-item">
-          <div class="label">${escapeHtml(t('report.label.mode'))}</div>
-          <div class="value">${escapeHtml(report.mode || 'browser-image')}</div>
-        </div>
-        <div class="summary-item">
-          <div class="label">${escapeHtml(t('report.label.signals'))}</div>
-          <div class="value">${signals.length}</div>
-        </div>
-      </div>
-      <h3>${escapeHtml(t('report.heading.signals'))}</h3>
-      <div class="signal-list">${signalCards}</div>
-      <h3>${escapeHtml(t('report.heading.limits'))}</h3>
-      <ul class="limitation-list">${limitations}</ul>
-    `;
-  }
-
-  function renderSignalCard(signal) {
-    const detailItems = (signal.details || [])
-      .map((d) => `<li><strong>${escapeHtml(d.key)}：</strong>${escapeHtml(d.value)}</li>`)
-      .join('');
-    return `
-      <article class="signal-card">
-        <div class="signal-meta">
-          <span class="signal-source">${escapeHtml(signal.source || 'UNKNOWN')}</span>
-          <span class="badge ${escapeHtml(signal.confidence || 'low')}">${escapeHtml(labelForConfidence(signal.confidence, t))}</span>
-          ${signal.tool ? `<span class="tag-inline">${escapeHtml(signal.tool)}</span>` : ''}
-        </div>
-        <div>${escapeHtml(signal.description || '')}</div>
-        ${detailItems ? `<ul class="detail-list">${detailItems}</ul>` : ''}
-      </article>
-    `;
-  }
-
   // ─── Share / copy ────────────────────────────────────────────────
   async function copyReport(results) {
     if (!results?.length) return;
     const btn = document.getElementById('share-btn');
     const liveStatus = reportEl.querySelector('.batch-copy-status');
-    const lines = results.map(({ file, report }) => {
-      const signals = (report.signals || []).map(s => `  • [${s.confidence?.toUpperCase()}] ${s.description}`).join('\n');
-      return [
-        `File: ${report.file_name || file?.name || '—'}`,
-        `Result: ${report.ai_generated ? 'AI signals detected' : 'No AI signals found'}`,
-        `Confidence: ${(report.overall_confidence || 'none').toUpperCase()}`,
-        `Signals: ${(report.signals || []).length}`,
-        signals ? `\nSignals:\n${signals}` : '',
-        `\nAnalyzed by AICheck365 (aicheck365.com)`,
-      ].filter(Boolean).join('\n');
-    }).join('\n\n---\n\n');
+    const lines = results
+      .map(({ file, report }) => {
+        const signals = (report.signals || [])
+          .map((s) => `  • [${s.confidence?.toUpperCase()}] ${s.description}`)
+          .join('\n');
+        return [
+          `File: ${report.file_name || file?.name || '—'}`,
+          `Result: ${report.ai_generated ? 'AI signals detected' : 'No AI signals found'}`,
+          `Confidence: ${(report.overall_confidence || 'none').toUpperCase()}`,
+          `Signals: ${(report.signals || []).length}`,
+          signals ? `\nSignals:\n${signals}` : '',
+          `\nAnalyzed by AICheck365 (aicheck365.com)`,
+        ]
+          .filter(Boolean)
+          .join('\n');
+      })
+      .join('\n\n---\n\n');
 
-    let ok = false;
+    let ok;
     try {
       if (!navigator.clipboard?.writeText) throw new Error('clipboard_unavailable');
       await navigator.clipboard.writeText(lines);
@@ -952,8 +953,8 @@ export function initDetector() {
     if (btn) {
       if (btn._copyResetTimer) window.clearTimeout(btn._copyResetTimer);
       const feedbackText = ok
-        ? (t('share.copied') || '✓ Copied!')
-        : (t('share.copy_failed') || 'Copy failed');
+        ? t('share.copied') || '✓ Copied!'
+        : t('share.copy_failed') || 'Copy failed';
       btn.textContent = feedbackText;
       btn.classList.toggle('copied', ok);
       btn.classList.toggle('copy-failed', !ok);
@@ -992,13 +993,17 @@ export function initDetector() {
   }
 
   function isSupportedImage(file) {
-    return /^image\/(jpeg|png|webp|gif|bmp|tiff)$/.test(file.type)
-      || /\.(jpe?g|png|webp|gif|bmp|tiff?)$/i.test(file.name);
+    return (
+      /^image\/(jpeg|png|webp|gif|bmp|tiff)$/.test(file.type) ||
+      /\.(jpe?g|png|webp|gif|bmp|tiff?)$/i.test(file.name)
+    );
   }
 
   function isSupportedVideo(file) {
-    return /^video\/(mp4|quicktime|x-m4v|webm|x-msvideo|avi)$/.test(file.type)
-      || /\.(mp4|mov|m4v|webm|avi)$/i.test(file.name);
+    return (
+      /^video\/(mp4|quicktime|x-m4v|webm|x-msvideo|avi)$/.test(file.type) ||
+      /\.(mp4|mov|m4v|webm|avi)$/i.test(file.name)
+    );
   }
 
   function mediaTypeFromName(name) {
@@ -1008,10 +1013,7 @@ export function initDetector() {
   }
 
   function safeFfmpegName(name) {
-    return (name || 'video')
-      .replace(/[^a-z0-9._-]+/gi, '-')
-      .replace(/^-+|-+$/g, '')
-      || 'video';
+    return (name || 'video').replace(/[^a-z0-9._-]+/gi, '-').replace(/^-+|-+$/g, '') || 'video';
   }
 
   function strongestConfidence(signals) {
@@ -1030,13 +1032,17 @@ export function initDetector() {
     if (!Number.isFinite(bytes) || bytes < 0) return '—';
     if (bytes < 1024) return `${bytes} B`;
     const units = ['KB', 'MB', 'GB'];
-    let value = bytes / 1024, i = 0;
-    while (value >= 1024 && i < units.length - 1) { value /= 1024; i++; }
+    let value = bytes / 1024,
+      i = 0;
+    while (value >= 1024 && i < units.length - 1) {
+      value /= 1024;
+      i++;
+    }
     return `${value.toFixed(value >= 10 ? 1 : 2)} ${units[i]}`;
   }
 
   function setStatus(message, options = false) {
-    const opts = typeof options === 'boolean' ? { isError: options } : (options || {});
+    const opts = typeof options === 'boolean' ? { isError: options } : options || {};
     const isError = Boolean(opts.isError);
     lastStatusSpec = opts.messageKey ? { ...opts, message } : null;
 
@@ -1068,7 +1074,10 @@ export function initDetector() {
   const openSampleBtn = document.querySelector('#open-sample');
   // Load a specific sample file (by its public fileRef) into the detector and analyze it.
   async function loadSampleIntoDetector(fileRef, id) {
-    if (!fileRef) { setStatus(t('sample.soon') || '样本即将上线'); return; }
+    if (!fileRef) {
+      setStatus(t('sample.soon') || '样本即将上线');
+      return;
+    }
     try {
       setStatus(t('status.loading_engine') || '正在加载样本…');
       // Start WASM engine download concurrently with the sample media fetch;
@@ -1119,7 +1128,10 @@ export function initDetector() {
   function handleSampleCard(card) {
     const fileRef = card?.dataset?.fileRef;
     if (!fileRef) return;
-    ga('sample_opened', { input_source: card.matches('button') ? 'tool_page' : 'card', sample: card.dataset.sampleId || '' });
+    ga('sample_opened', {
+      input_source: card.matches('button') ? 'tool_page' : 'card',
+      sample: card.dataset.sampleId || '',
+    });
     document.querySelector('#upload-zone')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     loadSampleIntoDetector(fileRef, card.dataset.sampleId);
   }
@@ -1130,6 +1142,9 @@ export function initDetector() {
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const card = e.target?.closest?.('.sample-card[data-file-ref]');
-    if (card) { e.preventDefault(); handleSampleCard(card); }
+    if (card) {
+      e.preventDefault();
+      handleSampleCard(card);
+    }
   });
 }

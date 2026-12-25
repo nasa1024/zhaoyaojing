@@ -12,8 +12,11 @@ test.describe('deriveEvidenceState', () => {
   test('A: trusted provenance with AI source', async ({ page }) => {
     await page.goto('/');
     const r = await derive(page, {
-      signals: [{ source:'C2PA', confidence:'high', tool:'imagen', description:'x' }],
-      provenance: { state:'trusted', manifest:{ digital_source_type:'trainedAlgorithmicMedia', claim_generator:'Imagen' } },
+      signals: [{ source: 'C2PA', confidence: 'high', tool: 'imagen', description: 'x' }],
+      provenance: {
+        state: 'trusted',
+        manifest: { digital_source_type: 'trainedAlgorithmicMedia', claim_generator: 'Imagen' },
+      },
       limitations: [],
     });
     expect(r.state).toBe('A');
@@ -23,7 +26,13 @@ test.describe('deriveEvidenceState', () => {
   test('D: invalid signature', async ({ page }) => {
     await page.goto('/');
     const r = await derive(page, {
-      signals: [], provenance: { state:'invalid', manifest:null, validation_status:[{code:'signingCredential.untrusted'}] }, limitations: [],
+      signals: [],
+      provenance: {
+        state: 'invalid',
+        manifest: null,
+        validation_status: [{ code: 'signingCredential.untrusted' }],
+      },
+      limitations: [],
     });
     expect(r.state).toBe('D');
   });
@@ -31,15 +40,22 @@ test.describe('deriveEvidenceState', () => {
   test('B: unsigned AI metadata', async ({ page }) => {
     await page.goto('/');
     const r = await derive(page, {
-      signals: [{ source:'XMP', confidence:'medium', tool:'midjourney', description:'AISystemUsed' }],
-      provenance: { state:'unsigned', manifest:null }, limitations: [],
+      signals: [
+        { source: 'XMP', confidence: 'medium', tool: 'midjourney', description: 'AISystemUsed' },
+      ],
+      provenance: { state: 'unsigned', manifest: null },
+      limitations: [],
     });
     expect(r.state).toBe('B');
   });
 
   test('C: no signals', async ({ page }) => {
     await page.goto('/');
-    const r = await derive(page, { signals: [], provenance: { state:'unsigned', manifest:null }, limitations: [] });
+    const r = await derive(page, {
+      signals: [],
+      provenance: { state: 'unsigned', manifest: null },
+      limitations: [],
+    });
     expect(r.state).toBe('C');
   });
 
@@ -47,10 +63,11 @@ test.describe('deriveEvidenceState', () => {
     await page.goto('/');
     const r = await derive(page, {
       signals: [
-        { source:'EXIF', confidence:'low', description:'EXIF Make = Canon', tool:null },
-        { source:'XMP', confidence:'medium', description:'AISystemUsed', tool:'dall-e' },
+        { source: 'EXIF', confidence: 'low', description: 'EXIF Make = Canon', tool: null },
+        { source: 'XMP', confidence: 'medium', description: 'AISystemUsed', tool: 'dall-e' },
       ],
-      provenance: { state:'unsigned', manifest:null }, limitations: [],
+      provenance: { state: 'unsigned', manifest: null },
+      limitations: [],
     });
     expect(r.state).toBe('D');
   });
@@ -58,19 +75,27 @@ test.describe('deriveEvidenceState', () => {
   test('A: valid (not trusted) signature + AI digital_source_type', async ({ page }) => {
     await page.goto('/');
     const r = await derive(page, {
-      signals: [{ source:'C2PA', confidence:'high', tool:'imagen', description:'x' }],
-      provenance: { state:'valid', manifest:{ digital_source_type:'trainedAlgorithmicMedia', claim_generator:'SomeUnknownTool' } },
+      signals: [{ source: 'C2PA', confidence: 'high', tool: 'imagen', description: 'x' }],
+      provenance: {
+        state: 'valid',
+        manifest: {
+          digital_source_type: 'trainedAlgorithmicMedia',
+          claim_generator: 'SomeUnknownTool',
+        },
+      },
       limitations: [],
     });
     expect(r.state).toBe('A');
     expect(r.signature).toBe('valid');
   });
 
-  test('C: trusted signature + Adobe Photoshop claim_generator is NOT state A', async ({ page }) => {
+  test('C: trusted signature + Adobe Photoshop claim_generator is NOT state A', async ({
+    page,
+  }) => {
     await page.goto('/');
     const r = await derive(page, {
       signals: [],
-      provenance: { state:'trusted', manifest:{ claim_generator:'Adobe Photoshop 2024' } },
+      provenance: { state: 'trusted', manifest: { claim_generator: 'Adobe Photoshop 2024' } },
       limitations: [],
     });
     expect(r.state).toBe('C');

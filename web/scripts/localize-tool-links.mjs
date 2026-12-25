@@ -70,7 +70,7 @@ async function walkHtmlFiles(dir) {
   const files = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) files.push(...await walkHtmlFiles(fullPath));
+    if (entry.isDirectory()) files.push(...(await walkHtmlFiles(fullPath)));
     else if (entry.isFile() && entry.name.endsWith('.html')) files.push(fullPath);
   }
   return files;

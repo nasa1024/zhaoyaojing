@@ -77,7 +77,11 @@ function makeSeedHistory(now) {
       ai: true,
       signals: 1,
       ts: now - 10_000,
-      report: { ...MOCK_IMAGE_REPORT, file_name: 'midjourney-portrait-original.png', overall_confidence: 'high' },
+      report: {
+        ...MOCK_IMAGE_REPORT,
+        file_name: 'midjourney-portrait-original.png',
+        overall_confidence: 'high',
+      },
     },
     {
       name: 'social-clip-2026.mp4',
@@ -86,7 +90,11 @@ function makeSeedHistory(now) {
       ai: true,
       signals: 1,
       ts: now - 12 * 60_000,
-      report: { ...MOCK_IMAGE_REPORT, file_name: 'social-clip-2026.mp4', overall_confidence: 'medium' },
+      report: {
+        ...MOCK_IMAGE_REPORT,
+        file_name: 'social-clip-2026.mp4',
+        overall_confidence: 'medium',
+      },
     },
     {
       name: 'camera-raw-export.jpg',
@@ -95,13 +103,20 @@ function makeSeedHistory(now) {
       ai: false,
       signals: 0,
       ts: now - 2 * 60 * 60_000,
-      report: { ...MOCK_CLEAN_VIDEO_REPORT, file_name: 'camera-raw-export.jpg', mime_type: 'image/jpeg', media_type: 'image' },
+      report: {
+        ...MOCK_CLEAN_VIDEO_REPORT,
+        file_name: 'camera-raw-export.jpg',
+        mime_type: 'image/jpeg',
+        media_type: 'image',
+      },
     },
   ];
 }
 
 test.describe('Inline history controls and full localization', () => {
-  test('toggling Save local history off persists state, shows paused notice, and blocks runAnalysis and retryVideoFrames writes', async ({ page }) => {
+  test('toggling Save local history off persists state, shows paused notice, and blocks runAnalysis and retryVideoFrames writes', async ({
+    page,
+  }) => {
     await page.addInitScript(() => {
       let frameAttempt = 0;
       window.__AICHECK_TEST_FRAME_EXTRACTOR__ = async () => {
@@ -137,7 +152,9 @@ test.describe('Inline history controls and full localization', () => {
     await expect(historyList.locator('.history-paused')).toBeVisible();
     await expect(historyList).toContainText('Local history recording is paused');
 
-    const persistedFlag = await page.evaluate(() => localStorage.getItem('aicheck_history_enabled'));
+    const persistedFlag = await page.evaluate(() =>
+      localStorage.getItem('aicheck_history_enabled'),
+    );
     expect(persistedFlag).toBe('false');
 
     // Run image analysis while paused -> history must stay empty
@@ -181,10 +198,14 @@ test.describe('Inline history controls and full localization', () => {
     });
     await page.click('#analyze-btn');
     await expect(page.locator('#history-list .history-item')).toHaveCount(1);
-    await expect(page.locator('#history-list .history-item').first()).toContainText('saved-photo.png');
+    await expect(page.locator('#history-list .history-item').first()).toContainText(
+      'saved-photo.png',
+    );
   });
 
-  test('per-row delete removes only that entry and Clear all preserves theme, lang, and consent', async ({ page }) => {
+  test('per-row delete removes only that entry and Clear all preserves theme, lang, and consent', async ({
+    page,
+  }) => {
     const seed = makeSeedHistory(Date.now());
     await page.addInitScript((items) => {
       localStorage.setItem('aicheck_history', JSON.stringify(items));
@@ -209,7 +230,9 @@ test.describe('Inline history controls and full localization', () => {
     await expect(page.locator('#history-list')).toContainText('midjourney-portrait-original.png');
     await expect(page.locator('#history-list')).toContainText('camera-raw-export.jpg');
 
-    const storedAfterDelete = await page.evaluate(() => JSON.parse(localStorage.getItem('aicheck_history') || '[]'));
+    const storedAfterDelete = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('aicheck_history') || '[]'),
+    );
     expect(storedAfterDelete.map((i) => i.name)).toEqual([
       'midjourney-portrait-original.png',
       'camera-raw-export.jpg',
@@ -233,7 +256,9 @@ test.describe('Inline history controls and full localization', () => {
     expect(storageSnapshot.consent).toBe(JSON.stringify({ v: 1, analytics: true }));
   });
 
-  test('renders localized badges, relative timestamps, and controls across non-English locales and updates live on langchange', async ({ page }) => {
+  test('renders localized badges, relative timestamps, and controls across non-English locales and updates live on langchange', async ({
+    page,
+  }) => {
     const seed = makeSeedHistory(Date.now());
     await page.addInitScript((items) => {
       localStorage.setItem('aicheck_history', JSON.stringify(items));
@@ -248,7 +273,10 @@ test.describe('Inline history controls and full localization', () => {
     await expect(zhRows).toHaveCount(3);
     await expect(zhRows.nth(0).locator('.badge')).toHaveText('高');
     await expect(zhRows.nth(0).locator('.history-time')).toHaveText('刚刚');
-    await expect(zhRows.nth(0).locator('.history-delete')).toHaveAttribute('aria-label', '删除 midjourney-portrait-original.png');
+    await expect(zhRows.nth(0).locator('.history-delete')).toHaveAttribute(
+      'aria-label',
+      '删除 midjourney-portrait-original.png',
+    );
     await expect(zhRows.nth(1).locator('.badge')).toHaveText('中');
     await expect(zhRows.nth(1).locator('.history-time')).toContainText('12');
     await expect(zhRows.nth(1).locator('.history-time')).not.toContainText('ago');
@@ -265,7 +293,10 @@ test.describe('Inline history controls and full localization', () => {
     await expect(page.locator('#history-clear')).toHaveText('すべて消去');
     await expect(zhRows.nth(0).locator('.badge')).toHaveText('高');
     await expect(zhRows.nth(0).locator('.history-time')).toHaveText('たった今');
-    await expect(zhRows.nth(0).locator('.history-delete')).toHaveAttribute('aria-label', 'midjourney-portrait-original.pngを削除');
+    await expect(zhRows.nth(0).locator('.history-delete')).toHaveAttribute(
+      'aria-label',
+      'midjourney-portrait-original.pngを削除',
+    );
     await expect(zhRows.nth(2).locator('.badge')).toHaveText('なし');
     await expect(zhRows.nth(1).locator('.history-time')).toContainText('分前');
 
@@ -277,7 +308,10 @@ test.describe('Inline history controls and full localization', () => {
     await expect(deRows.nth(0).locator('.badge')).toHaveText('HOCH');
     await expect(deRows.nth(1).locator('.badge')).toHaveText('MITTEL');
     await expect(deRows.nth(2).locator('.badge')).toHaveText('KEINE');
-    await expect(deRows.nth(0).locator('.history-delete')).toHaveAttribute('aria-label', 'midjourney-portrait-original.png löschen');
+    await expect(deRows.nth(0).locator('.history-delete')).toHaveAttribute(
+      'aria-label',
+      'midjourney-portrait-original.png löschen',
+    );
     await expect(deRows.nth(1).locator('.history-time')).toContainText('Minuten');
   });
 });

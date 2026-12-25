@@ -101,10 +101,14 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('shows trust indicators, selected file metadata, and accessible controls', async ({ page }) => {
+test('shows trust indicators, selected file metadata, and accessible controls', async ({
+  page,
+}) => {
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { name: 'AI 图片/视频检测：别问它像不像，看它留下了什么' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'AI 图片/视频检测：别问它像不像，看它留下了什么' }),
+  ).toBeVisible();
   await expect(page.getByText('文件在你的浏览器中处理，不会离开你的设备。')).toBeVisible();
   await expect(page.getByText('隐私优先')).toBeVisible();
   await expect(page.getByText('适合原图检测')).toBeVisible();
@@ -127,12 +131,16 @@ test('shows trust indicators, selected file metadata, and accessible controls', 
 
   await page.getByRole('button', { name: '开始检测' }).click();
   await expect(page.locator('#report').getByText('检测到 AI 来源信号')).toBeVisible();
-  await expect(page.locator('#report .signal-source').getByText('OpenAI', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('#report .signal-source').getByText('OpenAI', { exact: true }),
+  ).toBeVisible();
 });
 
 test('does not load the engine wasm until analysis is triggered', async ({ page }) => {
   let pkgRequested = false;
-  page.on('request', (req) => { if (req.url().includes('/pkg/aicheck.js')) pkgRequested = true; });
+  page.on('request', (req) => {
+    if (req.url().includes('/pkg/aicheck.js')) pkgRequested = true;
+  });
 
   await page.goto('/');
   await expect(page.getByRole('button', { name: '开始检测' })).toBeVisible();
@@ -151,11 +159,15 @@ test('does not load the engine wasm until analysis is triggered', async ({ page 
   expect(pkgRequested).toBe(true);
 });
 
-test('preloads wasm concurrently when clicking Try Sample while keeping initial load lazy', async ({ page }) => {
+test('preloads wasm concurrently when clicking Try Sample while keeping initial load lazy', async ({
+  page,
+}) => {
   let pkgRequested = false;
   let pkgRequestedBeforeSampleFinish = false;
   let releaseSample;
-  const sampleHeld = new Promise((resolve) => { releaseSample = resolve; });
+  const sampleHeld = new Promise((resolve) => {
+    releaseSample = resolve;
+  });
 
   page.on('request', (req) => {
     if (req.url().includes('/pkg/aicheck.js')) pkgRequested = true;
@@ -203,11 +215,15 @@ test('accepts and renders video metadata reports', async ({ page }) => {
 
   await page.getByRole('button', { name: '开始检测' }).click();
   await expect(page.locator('#report').getByText('检测到 AI 来源信号')).toBeVisible();
-  await expect(page.locator('#report .signal-source').getByText('MP4', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('#report .signal-source').getByText('MP4', { exact: true }),
+  ).toBeVisible();
   await expect(page.locator('#report').getByText('video/mp4')).toBeVisible();
 });
 
-test('merges video frame watermark analysis when video metadata has no signals', async ({ page }) => {
+test('merges video frame watermark analysis when video metadata has no signals', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     window.__AICHECK_TEST_FRAME_EXTRACTOR__ = async () => [
       { rgba: new Uint8Array([128, 128, 128, 255]), width: 1, height: 1, timestamp: 1 },
@@ -223,14 +239,18 @@ test('merges video frame watermark analysis when video metadata has no signals',
 
   await page.getByRole('button', { name: '开始检测' }).click();
   await expect(page.locator('#report').getByText('视频帧 1.0s 命中隐形水印信号。')).toBeVisible();
-  await expect(page.locator('#report .signal-source').getByText('WATERMARK', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('#report .signal-source').getByText('WATERMARK', { exact: true }),
+  ).toBeVisible();
 });
 
 test('keeps the primary interface usable on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { name: 'AI 图片/视频检测：别问它像不像，看它留下了什么' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'AI 图片/视频检测：别问它像不像，看它留下了什么' }),
+  ).toBeVisible();
   await expect(page.getByLabel('点击选择图片或视频')).toBeVisible();
 
   const metrics = await page.evaluate(() => ({
@@ -246,11 +266,14 @@ test('keeps language in the URL and localized links', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     'href',
-    'https://www.aicheck365.com/en/platforms/midjourney/'
+    'https://www.aicheck365.com/en/platforms/midjourney/',
   );
   await expect(page.locator('.site-logo')).toHaveAttribute('href', '/en/');
   await expect(page.locator('.site-nav a').first()).toHaveAttribute('href', '/en/platforms/');
-  await expect(page.locator('.related-links a').first()).toHaveAttribute('href', '/en/platforms/dall-e/');
+  await expect(page.locator('.related-links a').first()).toHaveAttribute(
+    'href',
+    '/en/platforms/dall-e/',
+  );
 
   await page.locator('#lang-switch').click();
   await page.locator('#lang-menu a[lang="ja"]').click();
@@ -273,10 +296,12 @@ test('serves sitemap entrypoint and includes localized routes', async ({ request
   expect(urlsetText).toContain('https://www.aicheck365.com/blog/how-to-detect-ai-videos/');
 });
 
-test('pastes an unnamed clipboard image, auto-runs on empty queue, ignores editable inputs, and emits paste analytics', async ({ page }) => {
+test('pastes an unnamed clipboard image, auto-runs on empty queue, ignores editable inputs, and emits paste analytics', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     window.__ga_calls__ = [];
-    window.gtag = function(type, name, params) {
+    window.gtag = function (type, name, params) {
       window.__ga_calls__.push({ type, name, params: params || {} });
     };
   });
@@ -310,33 +335,49 @@ test('pastes an unnamed clipboard image, auto-runs on empty queue, ignores edita
     document.dispatchEvent(ev);
   });
 
-  await expect(page.locator('#file-meta').getByText('pasted-image.png', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('#file-meta').getByText('pasted-image.png', { exact: true }),
+  ).toBeVisible();
   await expect(page.locator('#report')).toBeVisible();
   await expect(page.locator('#report').getByText('检测到 AI 来源信号')).toBeVisible();
 
   const gaCalls = await page.evaluate(() => window.__ga_calls__ || []);
-  const pasteEvent = gaCalls.find((c) => c.name === 'upload_started' && c.params.input_source === 'paste');
+  const pasteEvent = gaCalls.find(
+    (c) => c.name === 'upload_started' && c.params.input_source === 'paste',
+  );
   expect(pasteEvent).toBeTruthy();
   expect(pasteEvent.params.file_count).toBe(1);
 });
 
-test('auto-runs analysis when a single supported file is dropped onto an empty queue', async ({ page }) => {
+test('auto-runs analysis when a single supported file is dropped onto an empty queue', async ({
+  page,
+}) => {
   await page.goto('/');
   await expect(page.locator('#status')).toContainText('就绪');
 
   await page.evaluate(() => {
     const zone = document.getElementById('upload-zone');
     const dt = new DataTransfer();
-    dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'dropped-single.png', { type: 'image/png' }));
-    zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    dt.items.add(
+      new File([new Uint8Array([137, 80, 78, 71])], 'dropped-single.png', { type: 'image/png' }),
+    );
+    zone.dispatchEvent(
+      new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }),
+    );
   });
 
-  await expect(page.locator('#file-meta').getByText('dropped-single.png', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('#file-meta').getByText('dropped-single.png', { exact: true }),
+  ).toBeVisible();
   await expect(page.locator('#report')).toBeVisible();
-  await expect(page.locator('#report .signal-source').getByText('OpenAI', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('#report .signal-source').getByText('OpenAI', { exact: true }),
+  ).toBeVisible();
 });
 
-test('appends files additively with deduplication, removes individual chips, and clears queue', async ({ page }) => {
+test('appends files additively with deduplication, removes individual chips, and clears queue', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
 
@@ -353,8 +394,16 @@ test('appends files additively with deduplication, removes individual chips, and
   await page.evaluate(() => {
     const zone = document.getElementById('upload-zone');
     const dt = new DataTransfer();
-    dt.items.add(new File([new Uint8Array([1, 2, 3, 4, 5, 6])], 'second-very-long-filename-for-mobile-overflow-check.png', { type: 'image/png', lastModified: 1700000000000 }));
-    zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    dt.items.add(
+      new File(
+        [new Uint8Array([1, 2, 3, 4, 5, 6])],
+        'second-very-long-filename-for-mobile-overflow-check.png',
+        { type: 'image/png', lastModified: 1700000000000 },
+      ),
+    );
+    zone.dispatchEvent(
+      new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }),
+    );
   });
 
   await expect(page.locator('#file-meta .file-chip')).toHaveCount(2);
@@ -365,8 +414,16 @@ test('appends files additively with deduplication, removes individual chips, and
   await page.evaluate(() => {
     const zone = document.getElementById('upload-zone');
     const dt = new DataTransfer();
-    dt.items.add(new File([new Uint8Array([1, 2, 3, 4, 5, 6])], 'second-very-long-filename-for-mobile-overflow-check.png', { type: 'image/png', lastModified: 1700000000000 }));
-    zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    dt.items.add(
+      new File(
+        [new Uint8Array([1, 2, 3, 4, 5, 6])],
+        'second-very-long-filename-for-mobile-overflow-check.png',
+        { type: 'image/png', lastModified: 1700000000000 },
+      ),
+    );
+    zone.dispatchEvent(
+      new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }),
+    );
   });
   await expect(page.locator('#file-meta .file-chip')).toHaveCount(2);
 
@@ -381,7 +438,9 @@ test('appends files additively with deduplication, removes individual chips, and
   await page.locator('#file-meta .file-chip-remove').first().click();
   await expect(page.locator('#file-meta .file-chip')).toHaveCount(1);
   await expect(page.locator('#file-meta').getByText('first-image.png')).toHaveCount(0);
-  await expect(page.locator('#file-meta').getByText('second-very-long-filename-for-mobile-overflow-check.png')).toBeVisible();
+  await expect(
+    page.locator('#file-meta').getByText('second-very-long-filename-for-mobile-overflow-check.png'),
+  ).toBeVisible();
   await expect(page.locator('#analyze-btn')).toBeEnabled();
 
   // Add another file and test Clear all.
@@ -396,33 +455,40 @@ test('appends files additively with deduplication, removes individual chips, and
   await expect(page.locator('#analyze-btn')).toBeDisabled();
 });
 
-test('cancels an active video frame scan cleanly, emits analysis_cancelled without analysis_failed, and recovers for a fresh run', async ({ page }) => {
+test('cancels an active video frame scan cleanly, emits analysis_cancelled without analysis_failed, and recovers for a fresh run', async ({
+  page,
+}) => {
   const pageErrors = [];
   page.on('pageerror', (err) => pageErrors.push(err));
 
   await page.addInitScript(() => {
     window.__ga_calls__ = [];
-    window.gtag = function(type, name, params) {
+    window.gtag = function (type, name, params) {
       window.__ga_calls__.push({ type, name, params: params || {} });
     };
     window.__extractStarted = false;
     window.__extractAborted = false;
-    window.__AICHECK_TEST_FRAME_EXTRACTOR__ = (_file, _bytes, signal) => new Promise((resolve, reject) => {
-      window.__extractStarted = true;
-      if (signal?.aborted) {
-        window.__extractAborted = true;
-        const err = new Error('aborted');
-        err.name = 'AbortError';
-        reject(err);
-        return;
-      }
-      signal?.addEventListener('abort', () => {
-        window.__extractAborted = true;
-        const err = new Error('aborted');
-        err.name = 'AbortError';
-        reject(err);
-      }, { once: true });
-    });
+    window.__AICHECK_TEST_FRAME_EXTRACTOR__ = (_file, _bytes, signal) =>
+      new Promise((resolve, reject) => {
+        window.__extractStarted = true;
+        if (signal?.aborted) {
+          window.__extractAborted = true;
+          const err = new Error('aborted');
+          err.name = 'AbortError';
+          reject(err);
+          return;
+        }
+        signal?.addEventListener(
+          'abort',
+          () => {
+            window.__extractAborted = true;
+            const err = new Error('aborted');
+            err.name = 'AbortError';
+            reject(err);
+          },
+          { once: true },
+        );
+      });
   });
 
   await page.goto('/');
@@ -471,7 +537,9 @@ test('cancels an active video frame scan cleanly, emits analysis_cancelled witho
   await expect(page.locator('#status')).toContainText('分析完成。');
 });
 
-test('cancels an active multi-file batch mid-run and preserves completed partial results', async ({ page }) => {
+test('cancels an active multi-file batch mid-run and preserves completed partial results', async ({
+  page,
+}) => {
   await page.route('**/pkg/aicheck.js', async (route) => {
     await route.fulfill({
       contentType: 'application/javascript',

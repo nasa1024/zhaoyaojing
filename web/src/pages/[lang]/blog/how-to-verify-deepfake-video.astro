@@ -1,7 +1,14 @@
 ---
 import Base from '../../../layouts/Base.astro';
 import AdSlot from '../../../components/AdSlot.astro';
-import { GUIDE, GUIDE_LANGS, PUBLISHED_AT, SLUG, SOURCES, UPDATED_AT } from '../../../data/deepfake-video-guide.js';
+import {
+  GUIDE,
+  GUIDE_LANGS,
+  PUBLISHED_AT,
+  SLUG,
+  SOURCES,
+  UPDATED_AT,
+} from '../../../data/deepfake-video-guide.js';
 
 export function getStaticPaths() {
   return GUIDE_LANGS.map((lang) => ({ params: { lang } }));
@@ -52,7 +59,14 @@ const jsonLd = {
 };
 ---
 
-<Base title={c.title} description={c.description} canonical={canonical} lang={lang} jsonLd={jsonLd} alternateLangs={GUIDE_LANGS}>
+<Base
+  title={c.title}
+  description={c.description}
+  canonical={canonical}
+  lang={lang}
+  jsonLd={jsonLd}
+  alternateLangs={GUIDE_LANGS}
+>
   <main class="page content-page">
     <nav class="breadcrumb" aria-label="breadcrumb">
       <a href={`/${lang}/`}>{c.home}</a> › <a href={`/${lang}/blog/`}>{c.blog}</a> › {c.crumb}
@@ -70,28 +84,54 @@ const jsonLd = {
 
       <h2>{c.stepsHeading}</h2>
       <ol class="content-list">
-        {c.steps.map(([label, detail]) => <li><strong>{label}</strong><br />{detail}</li>)}
+        {c.steps.map(([label, detail]) => (
+          <li>
+            <strong>{label}</strong>
+            <br />
+            {detail}
+          </li>
+        ))}
       </ol>
 
       <div class="cta-box">
         <p>{c.ctaLead}</p>
-        <div class="related-links"><a href={c.cta[0]}>{c.cta[1]} →</a></div>
+        <div class="related-links">
+          <a href={c.cta[0]}>{c.cta[1]} →</a>
+        </div>
       </div>
 
       <h2>{c.tellsHeading}</h2>
       <p>{c.tellsIntro}</p>
       <table class="tool-glossary">
         <tbody>
-          {c.tells.map(([label, detail]) => <tr><th>{label}</th><td>{detail}</td></tr>)}
+          {c.tells.map(([label, detail]) => (
+            <tr>
+              <th>{label}</th>
+              <td>{detail}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
 
       <h2>{c.toolsHeading}</h2>
       <div class="table-scroll">
         <table class="tool-glossary">
-          <thead><tr>{c.toolsColumns.map((column) => <th>{column}</th>)}</tr></thead>
+          <thead>
+            <tr>
+              {c.toolsColumns.map((column) => (
+                <th>{column}</th>
+              ))}
+            </tr>
+          </thead>
           <tbody>
-            {c.tools.map(([label, ...cells]) => <tr><th>{label}</th>{cells.map((cell) => <td>{cell}</td>)}</tr>)}
+            {c.tools.map(([label, ...cells]) => (
+              <tr>
+                <th>{label}</th>
+                {cells.map((cell) => (
+                  <td>{cell}</td>
+                ))}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -113,13 +153,19 @@ const jsonLd = {
 
       <h2>{c.relatedHeading}</h2>
       <div class="related-links">
-        {c.related.map(([href, label]) => <a href={href}>{label} →</a>)}
+        {c.related.map(([href, label]) => (
+          <a href={href}>{label} →</a>
+        ))}
       </div>
 
       <h2>{c.sourcesHeading}</h2>
       <ul class="content-list source-list">
         {Object.entries(SOURCES).map(([key, href]) => (
-          <li><a href={href} target="_blank" rel="noopener">{c.sourceNotes[key]}</a></li>
+          <li>
+            <a href={href} target="_blank" rel="noopener">
+              {c.sourceNotes[key]}
+            </a>
+          </li>
         ))}
       </ul>
     </article>

@@ -37,12 +37,15 @@ export function getStaticPaths() {
     [undefined, ...paths]
       .filter((path) => {
         if (explicitRoutes.has(`${lang}:${path ?? ''}`)) return false;
-        if (path?.startsWith('platforms/') && isRedirectedPlatform(lang, path.slice('platforms/'.length))) {
+        if (
+          path?.startsWith('platforms/') &&
+          isRedirectedPlatform(lang, path.slice('platforms/'.length))
+        ) {
           return false;
         }
         return true;
       })
-      .map((path) => ({ params: { lang, path } }))
+      .map((path) => ({ params: { lang, path } })),
   );
 }
 

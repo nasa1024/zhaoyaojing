@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { localizeInspectorReport, localizeReport, translateLimitation, translateSignal } from '../src/scripts/engine-messages.js';
+import {
+  localizeInspectorReport,
+  localizeReport,
+  translateLimitation,
+  translateSignal,
+} from '../src/scripts/engine-messages.js';
 
 const CJK = /[\u4e00-\u9fff]/;
 
@@ -11,13 +16,20 @@ const CJK = /[\u4e00-\u9fff]/;
 test('every detector sentence in the Rust engine has an English translation', async () => {
   const web = await readFile(new URL('../../src/web.rs', import.meta.url), 'utf8');
   const c2pa = await readFile(new URL('../../src/web_c2pa.rs', import.meta.url), 'utf8');
-  const strings = (source) => [...source.matchAll(/"((?:[^"\\]|\\.)*[\u4e00-\u9fff](?:[^"\\]|\\.)*)"/g)].map((match) => match[1]);
+  const strings = (source) =>
+    [...source.matchAll(/"((?:[^"\\]|\\.)*[\u4e00-\u9fff](?:[^"\\]|\\.)*)"/g)].map(
+      (match) => match[1],
+    );
 
-  const limitationBlocks = [...web.matchAll(/limitations: vec!\[([\s\S]*?)\]/g)].map((match) => match[1]).join('\n')
-    + (web.match(/这不是万能 AI 鉴定器，只基于[\s\S]*?抽帧和文件大小影响。"/)?.[0].replace(/^/, '"') ?? '');
+  const limitationBlocks =
+    [...web.matchAll(/limitations: vec!\[([\s\S]*?)\]/g)].map((match) => match[1]).join('\n') +
+    (web
+      .match(/这不是万能 AI 鉴定器，只基于[\s\S]*?抽帧和文件大小影响。"/)?.[0]
+      .replace(/^/, '"') ?? '');
   const limitations = strings(limitationBlocks);
   assert.ok(limitations.length >= 8, `found ${limitations.length} limitations`);
-  for (const message of limitations) assert.doesNotMatch(translateLimitation(message, 'en'), CJK, message);
+  for (const message of limitations)
+    assert.doesNotMatch(translateLimitation(message, 'en'), CJK, message);
 
   const detectors = web.slice(web.indexOf('fn detect_filename'), web.indexOf('fn png_dimensions'));
   const signals = [...strings(detectors), ...strings(c2pa)];
@@ -30,26 +42,49 @@ test('every detector sentence in the Rust engine has an English translation', as
 
 test('every PNG parser warning has an English translation', async () => {
   const source = await readFile(new URL('../../src/png_text_core.rs', import.meta.url), 'utf8');
-  const pushed = [...source.split('#[cfg(test)]')[0].matchAll(/"((?:[^"\\]|\\.)*[\u4e00-\u9fff](?:[^"\\]|\\.)*)"/g)]
+  const pushed = [
+    ...source
+      .split('#[cfg(test)]')[0]
+      .matchAll(/"((?:[^"\\]|\\.)*[\u4e00-\u9fff](?:[^"\\]|\\.)*)"/g),
+  ]
     .map((match) => match[1].replace(/\{[^}]*\}/g, 'X'))
     // These two are only ever shown inside the "解压失败：" warning.
     .map((message) => (message.startsWith('解压后') ? `iTXt X 解压失败：${message}` : message));
   assert.ok(pushed.length >= 15, `found ${pushed.length} warnings`);
   for (const message of pushed) {
-    assert.doesNotMatch(localizeInspectorReport({ warnings: [message] }, 'en').warnings[0], CJK, message);
+    assert.doesNotMatch(
+      localizeInspectorReport({ warnings: [message] }, 'en').warnings[0],
+      CJK,
+      message,
+    );
   }
 });
 
 test('keeps captured values and leaves Chinese reports untouched', () => {
-  const report = { signals: [{ source: 'C2PA', description: 'C2PA digitalSourceType 指向 AI 来源：trainedAlgorithmicMedia' }], limitations: ['unknown'] };
+  const report = {
+    signals: [
+      {
+        source: 'C2PA',
+        description: 'C2PA digitalSourceType 指向 AI 来源：trainedAlgorithmicMedia',
+      },
+    ],
+    limitations: ['unknown'],
+  };
   assert.equal(localizeReport(report, 'zh-CN'), report);
   const english = localizeReport(report, 'en');
-  assert.equal(english.signals[0].description, 'C2PA digitalSourceType points to an AI source: trainedAlgorithmicMedia');
+  assert.equal(
+    english.signals[0].description,
+    'C2PA digitalSourceType points to an AI source: trainedAlgorithmicMedia',
+  );
   assert.equal(english.limitations[0], 'unknown');
 });
 
 test('localizes raw inspector labels for non-Chinese locales only', () => {
-  const report = { summary: ['发现 2 个 PNG 文本块。'], warnings: [], fields: [{ group: '基础', key: 'width', value: '1024' }] };
+  const report = {
+    summary: ['发现 2 个 PNG 文本块。'],
+    warnings: [],
+    fields: [{ group: '基础', key: 'width', value: '1024' }],
+  };
   const korean = localizeInspectorReport(report, 'ko');
   assert.equal(korean.summary[0], '2 PNG text chunks found.');
   assert.equal(korean.fields[0].group, 'Basics');
