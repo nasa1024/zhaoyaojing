@@ -3,18 +3,28 @@ import sitemapDates from '../data/sitemap-lastmod.json';
 import toolPages from '../data/content/tools.json';
 import platformPages from '../data/content/platforms.json';
 import articlePages from '../data/content/articles.json';
-import SiteHeader from '../components/SiteHeader.astro';
+import SiteHeader, { type LangOption, type NavItem } from '../components/SiteHeader.astro';
 
 interface Props {
   title: string;
   description: string;
   canonical?: string;
   ogImage?: string;
+  ogImageAlt?: string;
   jsonLd?: object | object[];
   robots?: string;
   lang?: string;
   singleLang?: boolean;
   alternateLangs?: string[];
+  bodyPageType?: string;
+  bodyToolType?: string;
+  bodyPageLocale?: string;
+  loadLangInit?: boolean;
+  navItems?: NavItem[];
+  mobileItems?: NavItem[];
+  footerLinks?: NavItem[];
+  footerLangs?: LangOption[];
+  footerNote?: string;
 }
 
 const {
@@ -22,11 +32,21 @@ const {
   description,
   canonical = 'https://www.aicheck365.com',
   ogImage = 'https://www.aicheck365.com/og.png',
+  ogImageAlt = 'AICheck365 AI image and video origin detector',
   jsonLd,
   robots = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
   lang: langProp,
   singleLang = false,
   alternateLangs,
+  bodyPageType,
+  bodyToolType,
+  bodyPageLocale,
+  loadLangInit = true,
+  navItems: navItemsProp,
+  mobileItems: mobileItemsProp,
+  footerLinks: footerLinksProp,
+  footerLangs: footerLangsProp,
+  footerNote: footerNoteProp,
 } = Astro.props;
 
 const SITE_URL = 'https://www.aicheck365.com';
@@ -223,19 +243,36 @@ const FOOTER_LANGS = [
 ];
 const navLabels = NAV_LABELS[pageLang] ?? NAV_LABELS[DEFAULT_LANG];
 const pageAlternateLangs = (alternateLangs ?? SUPPORTED_LANGS).filter((lang) => SUPPORTED_LANGS.includes(lang));
-const headerNavItems = [
+const defaultHeaderNavItems: NavItem[] = [
   { href: platformsHref, label: navLabels.platforms, i18n: 'nav.platforms' },
   { href: toolsHref, label: navLabels.tools, i18n: 'nav.tools', noLocalize: toolsNoLocalize },
   { href: `${navPrefix}/blog/`, label: navLabels.blog, i18n: 'nav.blog' },
   { href: `${navPrefix}/methodology/`, label: navLabels.methodology, i18n: 'nav.methodology' },
   { href: aboutHref, label: navLabels.about, i18n: 'nav.about' },
 ];
-const headerMobileItems = [
+const headerNavItems = navItemsProp ?? defaultHeaderNavItems;
+const headerMobileItems = mobileItemsProp ?? [
   { href: homeHref, label: navLabels.tool, i18n: 'nav.tool' },
-  ...headerNavItems,
+  ...defaultHeaderNavItems,
   { href: `${navPrefix}/privacy/`, label: navLabels.privacy, i18n: 'nav.privacy' },
   { href: `${navPrefix}/contact/`, label: navLabels.contact, i18n: 'nav.contact' },
 ];
+const resolvedFooterLinks: NavItem[] = footerLinksProp ?? [
+  { href: homeHref, label: navLabels.tool, i18n: 'nav.tool' },
+  { href: platformsHref, label: navLabels.platforms, i18n: 'nav.platforms' },
+  { href: toolsHref, label: navLabels.tools, i18n: 'nav.tools', noLocalize: toolsNoLocalize },
+  { href: `${navPrefix}/methodology/`, label: navLabels.methodology, i18n: 'nav.methodology' },
+  { href: aboutHref, label: navLabels.about, i18n: 'nav.about' },
+  { href: `${navPrefix}/privacy/`, label: navLabels.privacy, i18n: 'nav.privacy' },
+  { href: `${navPrefix}/terms/`, label: navLabels.terms, i18n: 'nav.terms' },
+  { href: `${navPrefix}/contact/`, label: navLabels.contact, i18n: 'nav.contact' },
+];
+const resolvedFooterLangs: LangOption[] = footerLangsProp ?? FOOTER_LANGS.map(([code, label]) => ({
+  code,
+  label,
+  href: code === DEFAULT_LANG ? '/' : `/${code}/`,
+}));
+const resolvedFooterNote = footerNoteProp ?? navLabels.footer;
 const headerLangOptions = FOOTER_LANGS.map(([code, label]) => {
   const hasLocalizedVariant = !singleLang && pageAlternateLangs.includes(code);
   const href = hasLocalizedVariant
@@ -461,7 +498,7 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
     <meta property="og:image"       content={ogImage} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="AICheck365 AI image and video origin detector" />
+    <meta property="og:image:alt" content={ogImageAlt} />
     <meta property="og:site_name"   content="AICheck365" />
     <meta property="og:locale"      content={OG_LOCALE[pageLang] ?? 'zh_CN'} />
     {pageAlternateLangs.filter((lang) => lang !== pageLang).map((lang) => (
@@ -473,7 +510,7 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
     <meta name="twitter:title"       content={seoTitle} />
     <meta name="twitter:description" content={seoDescription} />
     <meta name="twitter:image"       content={ogImage} />
-    <meta name="twitter:image:alt"   content="AICheck365 AI image and video origin detector" />
+    <meta name="twitter:image:alt"   content={ogImageAlt} />
 
     <!-- JSON-LD -->
     <script type="application/ld+json" set:html={JSON.stringify(allJsonLd)} />
@@ -515,7 +552,7 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
       // Set the theme before first paint so light-mode visitors never see a dark flash.
       (function () {
         var t = null;
-        try { t = localStorage.getItem('theme'); } catch (e) {}
+        try { t = localStorage.getItem('theme') || localStorage.getItem('aicheck_theme'); } catch (e) {}
         if (!t) t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', t);
       })();
@@ -539,14 +576,14 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/polish.css" />
   </head>
-  <body data-i18n-page={i18nPage} data-single-lang={singleLang ? 'true' : undefined}>
-    <SiteHeader
-      homeHref={homeHref}
-      currentLang={pageLang}
-      navItems={headerNavItems}
-      mobileItems={headerMobileItems}
-      langOptions={headerLangOptions}
-    />
+  <body
+    data-i18n-page={loadLangInit ? i18nPage : undefined}
+    data-single-lang={loadLangInit && singleLang ? 'true' : undefined}
+    data-page-type={bodyPageType}
+    data-tool-type={bodyToolType}
+    data-page-locale={bodyPageLocale}
+  >
+    <SiteHeader homeHref={homeHref} currentLang={pageLang} navItems={headerNavItems} mobileItems={headerMobileItems} langOptions={headerLangOptions} />
 
     <div id="main-content" class="skip-target" tabindex="-1"></div>
     <slot />
@@ -554,33 +591,26 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
     <footer class="site-footer">
       <div class="footer-inner">
         <div class="footer-links">
-          <a href={homeHref} data-i18n="nav.tool">{navLabels.tool}</a>
-          <a href={platformsHref} data-i18n="nav.platforms">{navLabels.platforms}</a>
-          <a href={toolsHref} data-i18n="nav.tools" data-no-localize={toolsNoLocalize ? true : undefined}>{navLabels.tools}</a>
-          <a href={`${navPrefix}/methodology/`} data-i18n="nav.methodology">{navLabels.methodology}</a>
-          <a href={aboutHref} data-i18n="nav.about">{navLabels.about}</a>
-          <a href={`${navPrefix}/privacy/`} data-i18n="nav.privacy">{navLabels.privacy}</a>
-          <a href={`${navPrefix}/terms/`} data-i18n="nav.terms">{navLabels.terms}</a>
-          <a href={`${navPrefix}/contact/`} data-i18n="nav.contact">{navLabels.contact}</a>
+          {resolvedFooterLinks.map((item) => (
+            <a href={item.href} data-i18n={item.i18n} data-no-localize={item.noLocalize ? true : undefined}>{item.label}</a>
+          ))}
         </div>
         <nav class="footer-links footer-langs" aria-label="Languages">
-          {FOOTER_LANGS.map(([code, label]) => (
-            <a href={code === DEFAULT_LANG ? '/' : `/${code}/`} lang={code} hreflang={code} data-no-localize aria-current={code === pageLang ? 'true' : undefined}>{label}</a>
+          {resolvedFooterLangs.map((item) => (
+            <a href={item.href} lang={item.code} hreflang={item.code} data-no-localize aria-current={item.code === pageLang ? 'true' : undefined}>{item.label}</a>
           ))}
         </nav>
         <div class="footer-links footer-featured" aria-label="Featured">
           <a href="/en/ai-video-detector/" lang="en" data-no-localize>AI Video Detector</a>
           <a href="/research/ai-media-provenance-report-2026-q3/" lang="en" data-no-localize>AI Media Provenance Report 2026 Q3</a>
         </div>
-        <p class="footer-note" data-i18n="footer.note">
-          {navLabels.footer}
-        </p>
+        <p class="footer-note" data-i18n={loadLangInit ? 'footer.note' : undefined}>{resolvedFooterNote}</p>
       </div>
     </footer>
 
     <script type="module" src="/scripts/market-analytics.js"></script>
     <script type="module" src="/scripts/consent.js"></script>
     <script type="module" src="/scripts/header-controls.js"></script>
-    <script type="module" src="/scripts/lang-init.js"></script>
+    {loadLangInit && <script type="module" src="/scripts/lang-init.js"></script>}
   </body>
 </html>
