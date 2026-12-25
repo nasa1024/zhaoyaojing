@@ -193,7 +193,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('Files stay on your device'), ': selected or dropped file bytes are read only by in-browser memory inside the WASM module.'],
-            [s('Results are not stored remotely'), ': detection outputs live only in your active browser session or, if enabled, in your device’s own ', c('localStorage'), '.'],
+            [s('Results are not stored remotely'), ': detection outputs live only in your active browser session or, if enabled, in your device’s own ', c('localStorage'), '. You can pause recording, remove individual entries, or clear all saved history directly in the detector card.'],
             [s('Zero file-content telemetry'), ': we strictly exclude raw image/video bytes, original file names or paths, full EXIF tables, embedded GPS or location coordinates, full or partial AI prompts, private metadata (camera serial numbers, embedded thumbnails, certificate serials), and file hashes or fingerprints from all analytics and logs.'],
           ],
           afterParagraphs: [
@@ -207,7 +207,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('Aggregate usage analytics'), ': Google Analytics 4 (with ', c('anonymize_ip: true'), ') measures aggregate page views, session duration, and feature interactions.'],
-            [s('Browser localStorage'), ': stored exclusively on your device for theme preference (', c('theme'), '), language preference, optional local inspection history, and your privacy consent choice (', c('aicheck_consent_v1'), ').'],
+            [s('Browser localStorage'), ': stored exclusively on your device for theme preference (', c('theme'), '), language preference, optional local inspection history (which you can pause or clear directly in the detector card without resetting other preferences), and your privacy consent choice (', c('aicheck_consent_v1'), ').'],
             [s('Edge server logs'), ': standard Cloudflare network logs may include IP address, browser type, and referrer URL for security and reliability, retained up to 30 days.'],
           ],
         },
@@ -469,7 +469,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('檔案位元組不離開裝置'), '：選取或拖曳檔案後，僅由瀏覽器記憶體中的 WASM 模組讀取。'],
-            [s('結果不傳送至遠端'), '：檢測輸出僅存在於當前瀏覽器工作階段，或僅於啟用時寫入裝置自身的 ', c('localStorage'), '。'],
+            [s('結果不傳送至遠端'), '：檢測輸出僅存在於當前瀏覽器工作階段，或僅於啟用時寫入裝置自身的 ', c('localStorage'), '；你可隨時在檢測卡片中暫停記錄、刪除單筆紀錄或一鍵清空全部歷史。'],
             [s('零檔案內容遙測'), '：所有統計、日誌與遙測皆明確排除原始圖片/影片位元組、原始檔名或路徑、完整 EXIF 表、內嵌 GPS 或位置座標、完整或部分 AI 提示詞、其他私密欄位（相機序號、內嵌縮圖、憑證序號）以及檔案雜湊值或指紋。'],
           ],
           afterParagraphs: [
@@ -483,7 +483,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('彙總使用情況統計'), '：透過 Google Analytics 4（啟用 ', c('anonymize_ip: true'), '）統計整體頁面瀏覽、工作階段時間與功能互動趨勢。'],
-            [s('瀏覽器 localStorage'), '：僅於你的裝置本機保存佈景主題（', c('theme'), '）、語言偏好、選用本機檢測紀錄及隱私同意選擇（', c('aicheck_consent_v1'), '）。'],
+            [s('瀏覽器 localStorage'), '：僅於你的裝置本機保存佈景主題（', c('theme'), '）、語言偏好、選用本機檢測紀錄（可直接於檢測卡片暫停或清空，不影響其他偏好設定）及隱私同意選擇（', c('aicheck_consent_v1'), '）。'],
             [s('邊緣伺服器日誌'), '：Cloudflare 邊緣網路處理連線請求時可能記錄 IP 位址、瀏覽器類型與來源網址，用於安全防護與維運，最長保留 30 天。'],
           ],
         },
@@ -745,7 +745,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('ファイルは端末の外に出ません'), '：選択またはドロップされたファイルのバイト列は、ブラウザのメモリ内にある WASM モジュールのみが読み取ります。'],
-            [s('解析結果は外部保存されません'), '：検出結果は現在のブラウザセッション内にのみ保持され、ローカル履歴を有効にした場合も端末の ', c('localStorage'), ' にのみ保存されます。'],
+            [s('解析結果は外部保存されません'), '：検出結果は現在のブラウザセッション内にのみ保持され、ローカル履歴を有効にした場合も端末の ', c('localStorage'), ' にのみ保存されます。検出カード内からいつでも履歴の保存を一時停止、個別削除、または一括消去できます。'],
             [s('ファイル内容のテレメトリ送信なし'), '：生の画像・動画バイト列、元のファイル名・パス、完全な EXIF テーブル、埋め込み GPS・位置情報、AI プロンプトの全文または一部、カメラシリアル番号・埋め込みサムネイル・証明書シリアル番号などの機密フィールド、ファイルハッシュや指紋は、あらゆる解析・ログから完全に除外されます。'],
           ],
           afterParagraphs: [
@@ -759,7 +759,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('集計利用統計'), '：Google Analytics 4（', c('anonymize_ip: true'), ' 有効）により、ページ閲覧数、セッション時間、機能操作の集計傾向を把握します。'],
-            [s('ブラウザ localStorage'), '：テーマ設定（', c('theme'), '）、言語設定、任意のローカル検出履歴、同意状態（', c('aicheck_consent_v1'), '）をお客様の端末にのみ保存します。'],
+            [s('ブラウザ localStorage'), '：テーマ設定（', c('theme'), '）、言語設定、任意のローカル検出履歴（他の設定をリセットせずに検出カードから直接一時停止・消去可能）、同意状態（', c('aicheck_consent_v1'), '）をお客様の端末にのみ保存します。'],
             [s('エッジサーバーログ'), '：Cloudflare のネットワーク処理において、セキュリティ確保と障害対応のため IP アドレス、ブラウザ種別、リファラー URL 等が最大 30 日間記録される場合があります。'],
           ],
         },
@@ -1021,7 +1021,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('파일 바이트는 기기를 떠나지 않습니다'), ': 선택하거나 드롭한 파일 데이터는 브라우저 메모리 안의 WASM 모듈에서만 처리됩니다.'],
-            [s('결과는 원격 저장되지 않습니다'), ': 분석 출력은 현재 브라우저 세션에만 유지되며, 로컬 기록 기능을 켜더라도 사용자 기기의 ', c('localStorage'), '에만 저장됩니다.'],
+            [s('결과는 원격 저장되지 않습니다'), ': 분석 출력은 현재 브라우저 세션에만 유지되며, 로컬 기록 기능을 켜더라도 사용자 기기의 ', c('localStorage'), '에만 저장됩니다. 감지 카드에서 언제든지 기록 저장을 일시 중지하거나 개별 삭제 또는 전체 지우기를 할 수 있습니다.'],
             [s('파일 내용 텔레메트리 배제'), ': 원본 이미지·비디오 바이트, 원본 파일명·경로, 전체 EXIF 테이블, 내장 GPS·위치 좌표, 전체 또는 일부 AI 프롬프트, 기타 민감 필드(카메라 일련번호, 내장 썸네일, 인증서 일련번호), 파일 해시·지문은 모든 분석 및 로그에서 엄격히 제외됩니다.'],
           ],
           afterParagraphs: [
@@ -1035,7 +1035,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('집계 사용 통계'), ': Google Analytics 4(', c('anonymize_ip: true'), ' 적용)를 통해 페이지 조회수, 세션 시간, 기능 상호작용의 익명 집계 추세를 측정합니다.'],
-            [s('브라우저 localStorage'), ': 사용자 기기에만 테마 설정(', c('theme'), '), 언어 설정, 선택적 로컬 검사 기록, 개인정보 동의 상태(', c('aicheck_consent_v1'), ')를 저장합니다.'],
+            [s('브라우저 localStorage'), ': 사용자 기기에만 테마 설정(', c('theme'), '), 언어 설정, 선택적 로컬 검사 기록(다른 설정을 초기화하지 않고 감지 카드에서 직접 일시 중지하거나 삭제 가능), 개인정보 동의 상태(', c('aicheck_consent_v1'), ')를 저장합니다.'],
             [s('엣지 서버 로그'), ': Cloudflare 네트워크의 표준 요청 처리 과정에서 보안 및 안정성 유지를 위해 IP 주소, 브라우저 유형, 리퍼러 URL 등이 최대 30일간 보관될 수 있습니다.'],
           ],
         },
@@ -1297,7 +1297,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('Dateibytes bleiben auf Ihrem Gerät'), ': ausgewählte Dateien werden nur vom WASM-Modul im Arbeitsspeicher des Browsers gelesen.'],
-            [s('Keine Fernübertragung von Ergebnissen'), ': Analyseberichte verbleiben in der aktuellen Browser-Sitzung oder – falls aktiviert – ausschließlich im ', c('localStorage'), ' Ihres Geräts.'],
+            [s('Keine Fernübertragung von Ergebnissen'), ': Analyseberichte verbleiben in der aktuellen Browser-Sitzung oder – falls aktiviert – ausschließlich im ', c('localStorage'), ' Ihres Geräts. Sie können die Aufzeichnung direkt in der Detektor-Karte pausieren, einzelne Einträge entfernen oder den gesamten Verlauf löschen.'],
             [s('Keine Dateiinhalts-Telemetrie'), ': Rohe Bild-/Videobytes, ursprüngliche Dateinamen oder -pfade, vollständige EXIF-Tabellen, eingebettete GPS- oder Standortdaten, vollständige oder partielle KI-Prompts, sensible Metadaten (Kameraseriennummern, eingebettete Thumbnails, Zertifikatsseriennummern) sowie Datei-Hashes oder Fingerabdrücke werden strikt von jeglicher Analytik und Protokollierung ausgeschlossen.'],
           ],
           afterParagraphs: [
@@ -1311,7 +1311,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('Aggregierte Nutzungsstatistik'), ': Google Analytics 4 (mit ', c('anonymize_ip: true'), ') misst aggregierte Seitenaufrufe, Sitzungsdauer und Funktionsinteraktionen.'],
-            [s('Browser-localStorage'), ': speichert ausschließlich auf Ihrem Gerät das Theme (', c('theme'), '), die Sprachwahl, einen optionalen lokalen Prüfverlauf sowie Ihre Einwilligungsentscheidung (', c('aicheck_consent_v1'), ').'],
+            [s('Browser-localStorage'), ': speichert ausschließlich auf Ihrem Gerät das Theme (', c('theme'), '), die Sprachwahl, einen optionalen lokalen Prüfverlauf (direkt in der Detektor-Karte pausierbar und löschbar, ohne andere Einstellungen zurückzusetzen) sowie Ihre Einwilligungsentscheidung (', c('aicheck_consent_v1'), ').'],
             [s('Edge-Server-Logs'), ': Standard-Netzwerkprotokolle von Cloudflare können IP-Adresse, Browsertyp und Referrer-URL für Sicherheit und Zuverlässigkeit bis zu 30 Tage speichern.'],
           ],
         },
@@ -1573,7 +1573,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('Les octets restent sur votre appareil'), ' : les fichiers sélectionnés ou déposés ne sont lus que par le module WASM en mémoire locale.'],
-            [s('Aucun stockage distant des résultats'), ' : les rapports restent dans la session en cours ou, si activé, uniquement dans le ', c('localStorage'), ' de votre navigateur.'],
+            [s('Aucun stockage distant des résultats'), ' : les rapports restent dans la session en cours ou, si activé, uniquement dans le ', c('localStorage'), ' de votre navigateur. Vous pouvez mettre l’enregistrement en pause, supprimer une entrée ou tout effacer directement depuis la carte du détecteur.'],
             [s('Zéro télémétrie sur le contenu des fichiers'), ' : les octets bruts, noms ou chemins de fichiers d’origine, tables EXIF complètes, coordonnées GPS intégrées, prompts IA complets ou partiels, champs privés (numéros de série d’appareil photo, miniatures intégrées, numéros de série de certificat) et empreintes/hachages de fichiers sont formellement exclus de toute mesure et de tout journal.'],
           ],
           afterParagraphs: [
@@ -1587,7 +1587,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('Mesure d’audience agrégée'), ' : Google Analytics 4 (avec ', c('anonymize_ip: true'), ') mesure les pages vues, la durée des sessions et les interactions agrégées.'],
-            [s('Stockage local du navigateur (localStorage)'), ' : enregistre uniquement sur votre appareil le thème (', c('theme'), '), la langue, l’historique local optionnel et votre choix de consentement (', c('aicheck_consent_v1'), ').'],
+            [s('Stockage local du navigateur (localStorage)'), ' : enregistre uniquement sur votre appareil le thème (', c('theme'), '), la langue, l’historique local optionnel (que vous pouvez mettre en pause ou effacer directement dans la carte du détecteur sans réinitialiser vos autres préférences) et votre choix de consentement (', c('aicheck_consent_v1'), ').'],
             [s('Journaux serveur edge'), ' : les journaux réseau standard de Cloudflare peuvent contenir l’adresse IP, le type de navigateur et l’URL référente pour la sécurité et la fiabilité, conservés jusqu’à 30 jours.'],
           ],
         },
@@ -1849,7 +1849,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('Los bytes no salen del dispositivo'), ': los archivos seleccionados o arrastrados solo se leen en memoria dentro del módulo WASM.'],
-            [s('Sin almacenamiento remoto de resultados'), ': las salidas permanecen en tu sesión activa o, si activas historial, únicamente en el ', c('localStorage'), ' de tu navegador.'],
+            [s('Sin almacenamiento remoto de resultados'), ': las salidas permanecen en tu sesión activa o, si activas historial, únicamente en el ', c('localStorage'), ' de tu navegador. Puedes pausar el guardado, eliminar entradas individuales o borrar todo el historial directamente desde la tarjeta del detector.'],
             [s('Cero telemetría de contenido'), ': excluimos estrictamente bytes de imagen/video, nombres o rutas originales, tablas EXIF completas, GPS o ubicación incrustada, prompts parciales o completos, metadatos privados (números de serie, miniaturas o certificados) y hashes o huellas de archivos de toda analítica o registro.'],
           ],
           afterParagraphs: [
@@ -1863,7 +1863,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('Analítica agregada de uso'), ': Google Analytics 4 (con ', c('anonymize_ip: true'), ') registra vistas de página, duración e interacciones agregadas.'],
-            [s('localStorage del navegador'), ': guarda solo en tu dispositivo el tema (', c('theme'), '), idioma, historial local opcional y preferencia de consentimiento (', c('aicheck_consent_v1'), ').'],
+            [s('localStorage del navegador'), ': guarda solo en tu dispositivo el tema (', c('theme'), '), idioma, historial local opcional (que puedes pausar o borrar directamente en la tarjeta del detector sin restablecer otras preferencias) y preferencia de consentimiento (', c('aicheck_consent_v1'), ').'],
             [s('Registros de red edge'), ': Cloudflare puede registrar dirección IP, tipo de navegador y URL de referencia por seguridad y disponibilidad hasta 30 días.'],
           ],
         },
@@ -2125,7 +2125,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('Os bytes permanecem no dispositivo'), ': arquivos selecionados ou arrastados são lidos apenas em memória pelo módulo WASM.'],
-            [s('Sem envio remoto de resultados'), ': as saídas existem apenas na sessão atual ou, se ativado, exclusivamente no ', c('localStorage'), ' do seu navegador.'],
+            [s('Sem envio remoto de resultados'), ': as saídas existem apenas na sessão atual ou, se ativado, exclusivamente no ', c('localStorage'), ' do seu navegador. Você pode pausar o salvamento, excluir itens individuais ou limpar todo o histórico diretamente no cartão do detector.'],
             [s('Zero telemetria de conteúdo'), ': excluímos rigorosamente bytes de imagem/vídeo, nomes ou caminhos originais, tabelas EXIF completas, coordenadas GPS embutidas, prompts parciais ou completos, campos privados (números de série de câmera, miniaturas ou certificados) e hashes ou impressões digitais de arquivos de qualquer análise ou log.'],
           ],
           afterParagraphs: [
@@ -2139,7 +2139,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
           ],
           list: [
             [s('Métricas agregadas de uso'), ': o Google Analytics 4 (com ', c('anonymize_ip: true'), ') registra visualizações de página, duração de sessão e interações agregadas.'],
-            [s('localStorage do navegador'), ': armazena apenas no seu dispositivo o tema (', c('theme'), '), idioma, histórico local opcional e escolha de consentimento (', c('aicheck_consent_v1'), ').'],
+            [s('localStorage do navegador'), ': armazena apenas no seu dispositivo o tema (', c('theme'), '), idioma, histórico local opcional (que pode ser pausado ou limpo diretamente no cartão do detector sem redefinir outras preferências) e escolha de consentimento (', c('aicheck_consent_v1'), ').'],
             [s('Logs de rede edge'), ': logs padrão da Cloudflare podem incluir endereço IP, tipo de navegador e URL de referência para segurança e disponibilidade por até 30 dias.'],
           ],
         },

@@ -24,6 +24,8 @@ const detectorCopy = {
     empty: '选一个原始文件试试。越原始的文件，越容易保留可检测的来源信号。',
     history: '最近检测',
     historySubtitle: '点击可重新查看结果（仅保存在本地浏览器）。',
+    historySave: '保存本地历史',
+    historyClear: '清空全部',
   },
   en: {
     uploadTitle: 'Upload Image/Video',
@@ -45,6 +47,8 @@ const detectorCopy = {
     empty: 'Try an original file. Less processed files keep more detectable signals.',
     history: 'Recent Detections',
     historySubtitle: 'Click to review results stored only in this browser.',
+    historySave: 'Save local history',
+    historyClear: 'Clear all',
   },
   ja: {
     uploadTitle: '画像/動画をアップロード',
@@ -66,6 +70,8 @@ const detectorCopy = {
     empty: '原本ファイルを試してください。加工が少ないほど検出可能な信号が残ります。',
     history: '最近の検出',
     historySubtitle: 'このブラウザにのみ保存された結果を再表示できます。',
+    historySave: 'ローカル履歴を保存',
+    historyClear: 'すべて消去',
   },
   ko: {
     uploadTitle: '이미지/비디오 업로드',
@@ -87,6 +93,8 @@ const detectorCopy = {
     empty: '원본 파일을 시도해 보세요. 덜 처리된 파일일수록 감지 가능한 신호가 많습니다.',
     history: '최근 감지',
     historySubtitle: '이 브라우저에만 저장된 결과를 다시 볼 수 있습니다.',
+    historySave: '로컬 기록 저장',
+    historyClear: '모두 지우기',
   },
   de: {
     uploadTitle: 'Bild/Video hochladen',
@@ -108,6 +116,8 @@ const detectorCopy = {
     empty: 'Teste eine Originaldatei. Weniger bearbeitete Dateien behalten mehr Signale.',
     history: 'Letzte Prüfungen',
     historySubtitle: 'Ergebnisse werden nur in diesem Browser gespeichert.',
+    historySave: 'Lokalen Verlauf speichern',
+    historyClear: 'Alle löschen',
   },
   fr: {
     uploadTitle: 'Importer image/vidéo',
@@ -129,6 +139,8 @@ const detectorCopy = {
     empty: 'Essayez un fichier original. Moins il est transformé, plus il garde de signaux.',
     history: 'Détections récentes',
     historySubtitle: 'Résultats stockés uniquement dans ce navigateur.',
+    historySave: 'Enregistrer l’historique local',
+    historyClear: 'Tout effacer',
   },
   es: {
     uploadTitle: 'Subir imagen/video',
@@ -150,6 +162,8 @@ const detectorCopy = {
     empty: 'Prueba un archivo original. Cuanto menos procesado, más señales conserva.',
     history: 'Detecciones recientes',
     historySubtitle: 'Resultados guardados solo en este navegador.',
+    historySave: 'Guardar historial local',
+    historyClear: 'Borrar todo',
   },
   'pt-BR': {
     uploadTitle: 'Enviar imagem/vídeo',
@@ -171,6 +185,8 @@ const detectorCopy = {
     empty: 'Teste um arquivo original. Quanto menos processado, mais sinais ele preserva.',
     history: 'Detecções recentes',
     historySubtitle: 'Resultados salvos apenas neste navegador.',
+    historySave: 'Salvar histórico local',
+    historyClear: 'Limpar tudo',
   },
 };
 detectorCopy['zh-TW'] = {
@@ -190,6 +206,9 @@ detectorCopy['zh-TW'] = {
   results: '檢測結果',
   empty: '選一個原始檔案試試。越原始的檔案，越容易保留可檢測的來源信號。',
   history: '最近檢測',
+  historySubtitle: '點擊可重新查看結果（僅保存在本地瀏覽器）。',
+  historySave: '保存本機歷史',
+  historyClear: '清空全部',
 };
 const copy = detectorCopy[lang] ?? detectorCopy.en;
 
@@ -370,8 +389,34 @@ const platformNames = [
 <AdSlot placement="after-detector-results" lang={lang} />
 
 <section class="card history-section">
-  <h2 data-i18n="history.title">{copy.history}</h2>
-  <p class="muted compact" data-i18n="history.subtitle">{copy.historySubtitle}</p>
+  <div class="history-header">
+    <div class="history-heading">
+      <h2 data-i18n="history.title">{copy.history}</h2>
+      <p class="muted compact" data-i18n="history.subtitle">{copy.historySubtitle}</p>
+    </div>
+    <div class="history-controls">
+      <label class="history-toggle" for="history-toggle">
+        <span id="history-toggle-label" data-i18n="history.save">{copy.historySave}</span>
+        <button
+          type="button"
+          role="switch"
+          id="history-toggle"
+          class="history-switch"
+          aria-checked="true"
+          aria-labelledby="history-toggle-label"
+        >
+          <span class="history-switch-thumb" aria-hidden="true"></span>
+        </button>
+      </label>
+      <button
+        type="button"
+        id="history-clear"
+        class="history-clear-btn"
+        data-i18n="history.clear"
+        disabled
+      >{copy.historyClear}</button>
+    </div>
+  </div>
   <div id="history-list" class="history-list"></div>
 </section>
 

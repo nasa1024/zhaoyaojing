@@ -110,6 +110,17 @@ const CRITICAL_KEYS = [
   'batch.filter.empty',
   'receipt.copied',
   'receipt.copy_failed',
+  // Confidence badges & history controls
+  'confidence.high',
+  'confidence.medium',
+  'confidence.low',
+  'confidence.none',
+  'history.save',
+  'history.clear',
+  'history.paused',
+  'history.delete',
+  'history.delete_item',
+  'history.just_now',
 ];
 
 test('all 9 language objects contain every critical Phase-1 i18n key with a non-empty value', async ({ page }) => {
