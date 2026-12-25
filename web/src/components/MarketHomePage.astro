@@ -13,7 +13,7 @@ interface Props { lang: 'en' | 'de' }
 const { lang } = Astro.props;
 const SITE_URL = 'https://www.aicheck365.com';
 const prefix = `/${lang}`;
-const dateModified = lang === 'en' ? '2026-09-24' : '2026-08-10';
+const dateModified = '2026-12-26';
 const copy = {
   en: {
     title: 'Free AI Image & Video Detector: C2PA & Metadata | AICheck365',
@@ -30,6 +30,9 @@ const copy = {
     clusterTitle: 'Popular checks in the United States and English search',
     cluster: [
       ['/en/ai-video-detector/', 'Free AI video detector for MP4/MOV files'],
+      ['/en/platforms/veo/', 'Google Veo video check'],
+      ['/en/blog/how-to-verify-deepfake-video/', 'Verify a suspected deepfake video'],
+      ['/en/tools/ai-image-metadata-viewer/', 'AI image metadata viewer'],
       ['/en/tools/png-parameter-extractor/', 'PNG Info online: read prompt, seed and workflow'],
       ['/en/platforms/stable-diffusion/', 'Stable Diffusion PNG info and parameters'],
       ['/en/platforms/comfyui/', 'ComfyUI workflow and prompt metadata'],
@@ -38,6 +41,14 @@ const copy = {
       ['/en/tools/', 'Open all forensic tools'],
     ],
     notice: '<strong>Important:</strong> file evidence can be removed by screenshots, re-exports, editing apps, messaging services, and social-media transcoding. No signal found is not the same as “not AI-generated.”',
+    faqTitle: 'FAQ',
+    faq: [
+      ['Is AICheck365 free?', 'Yes. Checking images and videos is free and needs no account. The analysis runs on your device, so your files are never uploaded.'],
+      ['How can I tell if an image or video is AI-generated?', 'Use the original file and look for evidence in this order: a valid C2PA manifest that declares AI generation, generation parameters or tool names in the metadata, then known watermarks. If none of them is present, trace where the file was first published.'],
+      ['Does the detector give an AI probability score?', 'No. It shows the field that matched and how strong that kind of evidence is. If nothing matched, it says so and does not guess from the pixels.'],
+      ['Which AI tools can it recognize?', 'It has rules for signals written by tools such as ChatGPT and DALL-E, Gemini, Veo, Adobe Firefly, Midjourney, Stable Diffusion, ComfyUI, NovelAI, Kling and Runway. Recognition depends on the signal still being in the file.'],
+      ['Why does a social media image come back empty?', 'Most platforms re-compress uploads and drop metadata. Ask for the original file or search for the first upload.'],
+    ],
   },
   de: {
     title: 'AIGC-Erkennung: KI-Bilder & Videos kostenlos prüfen | AICheck365',
@@ -55,11 +66,20 @@ const copy = {
     cluster: [
       ['/de/blog/how-to-detect-ai-images/', 'KI-Bilder erkennen: C2PA, EXIF und PNG'],
       ['/de/blog/how-to-detect-ai-videos/', 'KI-Videoerkennung: MP4, C2PA und Wasserzeichen'],
+      ['/de/blog/how-to-verify-deepfake-video/', 'Deepfake-Video erkennen: Verdacht prüfen'],
       ['/de/tools/c2pa-validator/', 'C2PA Content Credentials validieren'],
       ['/de/tools/png-parameter-extractor/', 'ComfyUI- und Stable-Diffusion-PNG lesen'],
       ['/de/tools/mp4-metadata-inspector/', 'MP4/MOV-Metadaten prüfen'],
     ],
     notice: '<strong>Wichtig:</strong> Screenshots, Re-Exports, Schnittprogramme, Messenger und Social-Media-Transcoding können Herkunftsdaten entfernen. „Kein Signal“ bedeutet nicht „nicht KI-generiert“.',
+    faqTitle: 'Häufige Fragen',
+    faq: [
+      ['Ist der KI-Video-Erkenner kostenlos?', 'Ja. Sie können Videos und Bilder ohne Anmeldung kostenlos prüfen. Die Analyse läuft auf Ihrem Gerät, die Datei wird nicht hochgeladen.'],
+      ['Wie kann ich ein Video auf Echtheit prüfen?', 'Legen Sie die originale MP4- oder MOV-Datei oben ab. Geprüft werden C2PA-Signatur, Tool-Namen im Container, SEI-Marker und bekannte Wasserzeichen. Ein Treffer belegt eine KI-Spur. Einen Echtheitsbeweis liefert ein leeres Ergebnis nicht, dafür müssen Sie auch die Quelle prüfen.'],
+      ['Was bedeutet AIGC?', 'AIGC steht für „AI-generated content“, also von KI erzeugte Inhalte. Einige Anbieter schreiben ein AIGC-Label direkt in die Metadaten von Bildern und Videos. Dieses Tool liest solche Labels aus.'],
+      ['Funktioniert die Prüfung bei Videos aus WhatsApp oder TikTok?', 'Selten. Beim Versand oder Upload werden Videos neu komprimiert, und die Herkunftsdaten gehen meist verloren. Fragen Sie nach der Originaldatei.'],
+      ['Gibt es einen Prozentwert?', 'Nein. Sie sehen das gefundene Feld und die Beweisstärke. Wird nichts gefunden, steht genau das im Ergebnis.'],
+    ],
   },
 }[lang];
 
@@ -78,6 +98,15 @@ const jsonLd = [
     dateModified,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     featureList: ['C2PA Content Credentials', 'EXIF and XMP metadata', 'PNG generation parameters', 'MP4/MOV metadata', 'Local browser processing'],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: copy.faq.map(([question, answer]) => ({
+      '@type': 'Question',
+      name: question,
+      acceptedAnswer: { '@type': 'Answer', text: answer },
+    })),
   },
 ];
 ---
@@ -125,6 +154,18 @@ const jsonLd = [
     <MethodologyBlock />
     <SampleExperience />
     <LatestExperiments />
+
+    <section class="card content-section">
+      <h2>{copy.faqTitle}</h2>
+      <div class="faq-list">
+        {copy.faq.map(([question, answer]) => (
+          <details class="faq-item">
+            <summary>{question}</summary>
+            <p>{answer}</p>
+          </details>
+        ))}
+      </div>
+    </section>
   </main>
 </Base>
 

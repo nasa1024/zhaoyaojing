@@ -28,7 +28,7 @@ export const REDIRECTED_PLATFORM_ROUTES = Object.freeze({
   '/pt-BR/platforms/imagen/': '/pt-BR/platforms/',
 });
 
-// Exact set of indexable languages per platform slug (13 zh-CN + 13 en + 21 priority localized = 47 pages).
+// Exact set of indexable languages per platform slug (13 zh-CN + 14 en + 21 priority localized = 48 pages).
 // Remaining 50 non-en/non-zh-CN shell pages stay noindex, follow and out of sitemap until rewritten.
 export const INDEXABLE_PLATFORM_LANGS = Object.freeze({
   comfyui: ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'],
@@ -37,6 +37,7 @@ export const INDEXABLE_PLATFORM_LANGS = Object.freeze({
   firefly: ['zh-CN', 'en', 'ja', 'ko'],
   gemini: ['zh-CN', 'en', 'ja'],
   sora: ['zh-CN', 'en', 'ja'],
+  veo: ['en'],
   runway: ['zh-CN', 'en', 'de'],
   flux: ['zh-CN', 'en', 'fr'],
   imagen: ['zh-CN', 'zh-TW', 'en'],

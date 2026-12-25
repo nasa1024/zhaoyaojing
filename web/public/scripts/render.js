@@ -18,7 +18,7 @@ const LEVEL_LABEL = {
 
 // Keywords that qualify a signal as an editing/creation-software clue (not AI tool)
 const EDIT_KEYWORDS = ['software', '软件', '编辑', '导出', 'premiere', 'photoshop', 'ffmpeg', 'lightroom', 'capcut', '剪映'];
-const COMPRESS_KEYWORDS = ['压缩', '截图', '转码', '导出', '转发', 'compress', 'screenshot', 'transcod'];
+const COMPRESS_KEYWORDS = ['压缩', '截图', '转码', '导出', '转发', '壓縮', '圧縮', '압축', 'compress', 'screenshot', 'transcod'];
 
 function esc(v) {
   return String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

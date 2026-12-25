@@ -4,6 +4,7 @@
 // it never imports state.js / deriveEvidenceState and renders under .tool-raw-*.
 import { escapeHtml as esc } from './format.js';
 import { ensureWasm, EngineLoadError } from './engine-loader.js';
+import { localizeInspectorReport } from './engine-messages.js';
 
 function readLabels() {
   try {
@@ -545,7 +546,7 @@ function initToolInspector() {
       ga('analysis_start', { tool_type: toolType });
       const bytes = new Uint8Array(await file.arrayBuffer());
       const mime = file.type || guessMime(file.name);
-      const report = await cfg.call(api, bytes, mime);
+      const report = localizeInspectorReport(await cfg.call(api, bytes, mime), document.documentElement.lang || 'en');
       render(report);
       ga('analysis_completed', {
         result_category: resultCategory(report),

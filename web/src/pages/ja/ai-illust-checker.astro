@@ -10,7 +10,7 @@ import Detector from '../../components/Detector.astro';
 // missing English sibling.
 const SITE_URL = 'https://www.aicheck365.com';
 const canonical = `${SITE_URL}/ja/ai-illust-checker/`;
-const updatedAt = '2026-10-05';
+const updatedAt = '2026-12-26';
 
 const title = 'AIイラスト判定ツール｜見分け方チェッカー：メタデータで確認（無料） | AICheck365';
 const description = 'AIイラスト判定ツール＋見分け方チェッカー。NovelAI、Stable Diffusion、ComfyUIのPNG情報やC2PA、XMPをブラウザ内で無料確認。絵柄では判定せず、ファイルは送信されません。';
@@ -38,7 +38,14 @@ const steps = [
   ['何も出なかったときの読み方', '「このファイルに読み取れる痕跡がない」という意味で、手描きであることの証明にはなりません。'],
 ];
 
+const pixivRows = [
+  ['「AI生成作品」の表示', '投稿者が設定する自己申告のラベルです。制作過程のすべて、またはほとんどを AI が担った作品が対象とされています。', 'ラベルがないことは、手描きの証明にはなりません。'],
+  ['作品ページから保存した画像', '投稿後の画像は元データと同じとは限りません。チェッカーで何も出ないこともあります。', '作者に PNG や PSD などの元データを見せてもらうのが確実です。'],
+  ['生成ツールから書き出した PNG', 'NovelAI、Stable Diffusion、ComfyUI の情報が残っていれば、プロンプトやモデル名まで読めます。', 'テキスト情報は編集できるため、署名ほど強い証拠ではありません。'],
+];
+
 const faq = [
+  ['AIイラストチェッカーとAIイラスト判定ツールは違いますか？', '呼び方が違うだけで、調べたいことは同じです。ただし仕組みはサイトによって異なり、絵柄から確率を出すものと、このページのようにファイルの記録を読むものがあります。'],
   ['AIイラスト判定は無料ですか？', '無料で、登録も不要です。画像はお使いの端末内で解析するため、枚数やファイルサイズの上限もありません。'],
   ['絵柄だけでAIイラストかどうか判定できますか？', 'このツールは絵柄から推測しません。ファイルに残った生成パラメータや署名、メタデータだけを根拠にします。絵柄で判定するツールは確率を出すだけで、手描きのイラストを「AI」と誤判定することもあります。'],
   ['XやPixivから保存した画像でも判定できますか？', '多くの場合、投稿時の再圧縮や処理でメタデータが削除されているため、痕跡は見つかりません。確実に確認したい場合は、作者に元ファイルを提供してもらうのが最善です。'],
@@ -138,6 +145,31 @@ const jsonLd = [
           ))}
         </tbody>
       </table>
+
+      <h2>Pixivのイラストを確認するとき</h2>
+      <p>
+        Pixiv には、投稿者が作品を「AI生成作品」と設定し、閲覧者が検索結果から除外できる機能があります。まず作品ページの表示を見て、
+        元データを入手できる場合だけチェッカーを使うと無駄がありません。
+      </p>
+      <table class="tool-glossary">
+        <tbody>
+          {pixivRows.map(([label, value, note]) => <tr><th>{label}</th><td>{value}{note}</td></tr>)}
+        </tbody>
+      </table>
+      <p>
+        機能の説明は <a href="https://www.pixiv.net/info.php?id=8729" target="_blank" rel="noopener">pixiv の公式告知（2022年10月31日）</a> にあります。
+        証拠が残っていない作品を、絵柄や指の描き方だけで AI と決めつけるのは避けてください。
+      </p>
+
+      <h2>実際のファイルで試した結果</h2>
+      <table class="tool-glossary">
+        <tbody>
+          <tr><th>ComfyUI（SDXL）の PNG</th><td>prompt に sd_xl_base_1.0 とノード構成が残り、ComfyUI と表示されました。署名がないため「弱いシグナル」扱いです。</td></tr>
+          <tr><th>Adobe Firefly の JPEG</th><td>有効な C2PA 署名と trainedAlgorithmicMedia を確認。最も強い証拠として表示されました。</td></tr>
+          <tr><th>スクリーンショット</th><td>何も見つかりませんでした。元の画像がAI生成でも、同じ結果になります。</td></tr>
+        </tbody>
+      </table>
+      <p>使ったファイルは <a href="/data/samples.json">公開サンプルの記録</a> に載せています。</p>
 
       <h2>よくある質問</h2>
       <dl class="faq-list">

@@ -13,12 +13,25 @@ import {
 const i18nModuleUrl = '/scripts/i18n.js';
 const renderModuleUrl = '/scripts/render.js';
 const stateModuleUrl = '/scripts/state.js';
-const [{ t, applyI18n }, { renderResult, setTranslator }, { deriveEvidenceState }] = await Promise.all([
+const [{ t, applyI18n, getCurrentLang }, { renderResult, setTranslator }, { deriveEvidenceState }] = await Promise.all([
   import(/* @vite-ignore */ i18nModuleUrl),
   import(/* @vite-ignore */ renderModuleUrl),
   import(/* @vite-ignore */ stateModuleUrl),
 ]);
 setTranslator(t);
+
+// The translation table is only needed once a report exists, so it stays out of
+// the initial bundle. A failed load falls back to the engine's own wording.
+async function localizeEngineReport(report) {
+  const lang = getCurrentLang();
+  if (lang === 'zh-CN') return report;
+  try {
+    return (await import('./engine-messages.js')).localizeReport(report, lang);
+  } catch (error) {
+    console.warn('Report translation unavailable', error);
+    return report;
+  }
+}
 
 export function initDetector() {
   // ─── DOM refs ────────────────────────────────────────────────────
@@ -252,9 +265,11 @@ export function initDetector() {
   analyzeBtn.addEventListener('click', runAnalysis);
 
   async function analyzeFile(file, bytes) {
-    const report = wasmApi.analyzeMedia
-      ? await wasmApi.analyzeMedia(bytes, file.name)
-      : await wasmApi.analyzeImage(bytes, file.name);
+    const report = await localizeEngineReport(
+      wasmApi.analyzeMedia
+        ? await wasmApi.analyzeMedia(bytes, file.name)
+        : await wasmApi.analyzeImage(bytes, file.name),
+    );
 
     if (!shouldAnalyzeVideoFrames(file, report)) {
       return { report, baseReport: report, frameAnalysisFailed: false };
@@ -288,12 +303,12 @@ export function initDetector() {
     const reports = [];
     for (const frame of frames) {
       if (!frame?.rgba || !frame.width || !frame.height) continue;
-      reports.push(await wasmApi.analyzeVideoFrameRgba(
+      reports.push(await localizeEngineReport(await wasmApi.analyzeVideoFrameRgba(
         frame.rgba,
         Number(frame.width),
         Number(frame.height),
         Number(frame.timestamp ?? frame.timestamp_seconds ?? 0),
-      ));
+      )));
     }
     return reports;
   }
@@ -766,8 +781,9 @@ export function initDetector() {
       const res = await fetch(fileRef);
       if (!res.ok) throw new Error(`Failed to fetch sample: ${res.status}`);
       const blob = await res.blob();
-      const ext = (fileRef.split('.').pop() || 'bin').split(/[?#]/)[0];
-      const file = new File([blob], `${id || 'sample'}.${ext}`, { type: blob.type });
+      // Keep the neutral served name: ids such as "google-veo-…" would trigger the
+      // file-name rule and add a signal the sample does not really have.
+      const file = new File([blob], fileRef.split('/').pop().split(/[?#]/)[0], { type: blob.type });
       selectedFiles = [file];
       renderSelectedFiles(selectedFiles);
       syncAnalyzeButton();
@@ -806,12 +822,12 @@ export function initDetector() {
   function handleSampleCard(card) {
     const fileRef = card?.dataset?.fileRef;
     if (!fileRef) return;
-    ga('sample_opened', { input_source: 'card', sample: card.dataset.sampleId || '' });
+    ga('sample_opened', { input_source: card.matches('button') ? 'tool_page' : 'card', sample: card.dataset.sampleId || '' });
     document.querySelector('#upload-zone')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     loadSampleIntoDetector(fileRef, card.dataset.sampleId);
   }
   document.addEventListener('click', (e) => {
-    const card = e.target?.closest?.('.sample-card[data-file-ref]');
+    const card = e.target?.closest?.('.sample-card[data-file-ref], button[data-file-ref]');
     if (card) handleSampleCard(card);
   });
   document.addEventListener('keydown', (e) => {
