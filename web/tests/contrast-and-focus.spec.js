@@ -164,6 +164,7 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
       const prevButton = page.locator('[data-sample-url]').last();
       await prevButton.click();
       await expect(filterInput).toBeEnabled({ timeout: 60000 });
+      await expect(prevButton).toBeEnabled();
       await prevButton.focus();
       await page.keyboard.press('Tab');
       await expect(filterInput).toBeFocused();
@@ -213,6 +214,7 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
     const prevButton = page.locator('[data-sample-url]').last();
     await prevButton.click();
     await expect(filterInput).toBeEnabled({ timeout: 60000 });
+    await expect(prevButton).toBeEnabled();
     await prevButton.focus();
     await page.keyboard.press('Tab');
     await expect(filterInput).toBeFocused();
