@@ -54,7 +54,7 @@ impl Default for Provenance {
     }
 }
 
-/// Classify a `Reader::from_stream` error into a provenance state.
+/// Classify a `Reader::from_context(...).with_stream(...)` error into a provenance state.
 ///
 /// `JumbfNotFound` / `UnsupportedType` mean there simply is no readable C2PA data
 /// in the asset — that is "unsigned" (evidence state C), not a failure. Any other
@@ -72,11 +72,10 @@ fn state_for_reader_error(err: &c2pa::Error) -> ProvenanceState {
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn verify_provenance(bytes: &[u8], mime: &str) -> Provenance {
-    use c2pa::{Reader, ValidationState};
+    use c2pa::{Context, Reader, ValidationState};
     use std::io::Cursor;
 
-    #[allow(deprecated)]
-    let reader = match Reader::from_stream(mime, Cursor::new(bytes)) {
+    let reader = match Reader::from_context(Context::new()).with_stream(mime, Cursor::new(bytes)) {
         Ok(reader) => reader,
         Err(e) => match state_for_reader_error(&e) {
             // No C2PA data present / unsupported for C2PA reading => unsigned.
@@ -100,7 +99,7 @@ pub(crate) fn verify_provenance(bytes: &[u8], mime: &str) -> Provenance {
     };
 
     // c2pa 0.82 ValidationState: Trusted, Valid, Invalid only (no Unsigned variant)
-    // Unsigned case is handled above by Err from from_stream
+    // Unsigned case is handled above by Err from with_stream
     let state = match reader.validation_state() {
         ValidationState::Trusted => ProvenanceState::Trusted,
         ValidationState::Valid => ProvenanceState::Valid,

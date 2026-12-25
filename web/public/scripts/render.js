@@ -161,8 +161,8 @@ export function renderResult(container, report, { expert = false } = {}) {
   // 9/10. Related platform profiles + knowledge articles
   sections.push(renderRelatedLinks(report));
 
-  // 11. Receipt export mount point (Task E will wire this)
-  sections.push(`<div id="receipt-mount"></div>`);
+  // 11. Receipt export mount point (attribute avoids duplicate IDs in batch mode)
+  sections.push(`<div data-receipt-mount></div>`);
 
   ga('result_status_viewed', { state: d.state });
   container.innerHTML = sections.join('\n');
@@ -190,7 +190,7 @@ export function renderResult(container, report, { expert = false } = {}) {
     else if (href.includes('/blog/')) ga('related_guide_clicked', { href });
   });
 
-  import('./receipt.js').then(m => m.mountReceipt(container.querySelector('#receipt-mount'), report, tt)).catch(() => {});
+  import('./receipt.js').then(m => m.mountReceipt(container.querySelector('[data-receipt-mount]'), report, tt)).catch(() => {});
 }
 
 // Confidence-level → CSS class. Never maps to sig-verified (green is reserved for signature).
