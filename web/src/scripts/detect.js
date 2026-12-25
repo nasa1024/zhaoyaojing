@@ -1,11 +1,17 @@
 import { ensureWasm, getFfmpeg, EngineLoadError } from './engine-loader.js';
-import { saveHistory, loadHistoryRaw, renderHistory } from './history.js';
+import {
+  saveHistory,
+  renderHistory,
+  isHistoryEnabled,
+  setHistoryEnabled,
+  clearHistory,
+} from './history.js';
 import { escapeHtml, labelForConfidence } from './format.js';
 
 const i18nModuleUrl = '/scripts/i18n.js';
 const renderModuleUrl = '/scripts/render.js';
 const stateModuleUrl = '/scripts/state.js';
-const [{ t, applyI18n }, { renderResult, setTranslator }, { deriveEvidenceState }] = await Promise.all([
+const [{ t, applyI18n, getCurrentLang }, { renderResult, setTranslator }, { deriveEvidenceState }] = await Promise.all([
   import(/* @vite-ignore */ i18nModuleUrl),
   import(/* @vite-ignore */ renderModuleUrl),
   import(/* @vite-ignore */ stateModuleUrl),
@@ -21,8 +27,10 @@ export function initDetector() {
   const emptyStateEl   = document.querySelector('#empty-state');
   const fileMetaEl     = document.querySelector('#file-meta');
   const uploadZoneEl   = document.querySelector('#upload-zone');
-  const historyListEl  = document.querySelector('#history-list');
-  const expertModeEl   = document.getElementById('expert-mode');
+  const historyListEl   = document.querySelector('#history-list');
+  const historyToggleEl = document.querySelector('#history-toggle');
+  const historyClearEl  = document.querySelector('#history-clear');
+  const expertModeEl    = document.getElementById('expert-mode');
 
   let wasmApi          = null;
   let selectedFiles    = [];
@@ -30,11 +38,41 @@ export function initDetector() {
   let lastSingleReport = null;
   let lastStatusSpec   = null;
 
+  function syncHistoryToggle() {
+    if (!historyToggleEl) return;
+    historyToggleEl.setAttribute('aria-checked', isHistoryEnabled() ? 'true' : 'false');
+  }
+
+  function refreshHistory() {
+    renderHistory({
+      historyListEl,
+      emptyStateEl,
+      reportEl,
+      t,
+      locale: getCurrentLang(),
+      renderSingleReport,
+      clearBtnEl: historyClearEl,
+    });
+  }
+
   // ─── Init ────────────────────────────────────────────────────────
   // Theme, language switch, and hamburger menu are owned by /scripts/lang-init.js
   // (loaded on every page by Base.astro). Do not re-bind them here.
   applyI18n();
-  renderHistory({ historyListEl, emptyStateEl, reportEl, t, renderSingleReport });
+  syncHistoryToggle();
+  refreshHistory();
+
+  historyToggleEl?.addEventListener('click', () => {
+    const nextEnabled = !isHistoryEnabled();
+    setHistoryEnabled(nextEnabled);
+    syncHistoryToggle();
+    refreshHistory();
+  });
+
+  historyClearEl?.addEventListener('click', () => {
+    clearHistory();
+    refreshHistory();
+  });
   setStatus(t('status.ready'));
   if (fileInput?.files?.length) {
     selectedFiles = Array.from(fileInput.files).filter(isSupportedMedia);
@@ -50,6 +88,7 @@ export function initDetector() {
 
   document.addEventListener('langchange', () => {
     syncAnalyzeButton();
+    refreshHistory();
     if (selectedFiles.length) renderSelectedFiles(selectedFiles);
     if (lastStatusSpec?.messageKey) {
       const retryLabel = lastStatusSpec.retryKey ? t(lastStatusSpec.retryKey) : lastStatusSpec.retryLabel;
@@ -154,7 +193,7 @@ export function initDetector() {
 
       renderReports(results);
       saveHistory(results);
-      renderHistory({ historyListEl, emptyStateEl, reportEl, t, renderSingleReport });
+      refreshHistory();
 
       if (results.some((entry) => entry.frameAnalysisFailed)) {
         setStatus(t('video.frame_failed_detail'), {
@@ -211,7 +250,7 @@ export function initDetector() {
 
       renderReports(results);
       saveHistory(results);
-      renderHistory({ historyListEl, emptyStateEl, reportEl, t, renderSingleReport });
+      refreshHistory();
 
       if (results.some((entry) => entry.frameAnalysisFailed)) {
         setStatus(t('video.frame_failed_detail'), {
@@ -447,7 +486,7 @@ export function initDetector() {
         ${results.map((r, i) => `
           <details class="batch-item" ${i === 0 ? 'open' : ''}>
             <summary class="batch-item-header">
-              <span class="badge ${r.report.overall_confidence || 'none'}">${escapeHtml(labelForConfidence(r.report.overall_confidence))}</span>
+              <span class="badge ${r.report.overall_confidence || 'none'}">${escapeHtml(labelForConfidence(r.report.overall_confidence, t))}</span>
               <span class="batch-item-name">${escapeHtml(r.file.name)}</span>
             </summary>
             <div class="batch-item-body" data-batch-idx="${i}"></div>
@@ -518,7 +557,7 @@ export function initDetector() {
       <article class="signal-card">
         <div class="signal-meta">
           <span class="signal-source">${escapeHtml(signal.source || 'UNKNOWN')}</span>
-          <span class="badge ${escapeHtml(signal.confidence || 'low')}">${escapeHtml(labelForConfidence(signal.confidence))}</span>
+          <span class="badge ${escapeHtml(signal.confidence || 'low')}">${escapeHtml(labelForConfidence(signal.confidence, t))}</span>
           ${signal.tool ? `<span class="tag-inline">${escapeHtml(signal.tool)}</span>` : ''}
         </div>
         <div>${escapeHtml(signal.description || '')}</div>

@@ -1364,19 +1364,128 @@ body[data-theme="light"] .theme-btn {
   margin-top: 20px;
 }
 
+.history-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.history-heading {
+  min-width: 0;
+}
+
+.history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.history-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-soft);
+}
+
+.history-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 44px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-3);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--motion-fast, 160ms) ease, border-color var(--motion-fast, 160ms) ease;
+}
+
+.history-switch[aria-checked="true"] {
+  background: var(--accent);
+  border-color: var(--accent-text);
+}
+
+.history-switch-thumb {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--text-strong);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  transform: translateX(0);
+  transition: transform var(--motion-fast, 160ms) ease, background var(--motion-fast, 160ms) ease;
+}
+
+.history-switch[aria-checked="true"] .history-switch-thumb {
+  background: var(--on-accent);
+  transform: translateX(20px);
+}
+
+.history-switch:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.history-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-soft);
+  font: 500 13px/1.2 var(--font-body);
+  cursor: pointer;
+  transition: background var(--motion-fast, 160ms) ease, color var(--motion-fast, 160ms) ease, border-color var(--motion-fast, 160ms) ease;
+}
+
+.history-clear-btn:hover:not(:disabled) {
+  background: rgb(var(--overlay-rgb) / 0.06);
+  color: var(--text-strong);
+}
+
+.history-clear-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.history-clear-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
 .history-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 16px;
+}
+
+.history-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
 }
 
 .history-item {
   display: flex;
   align-items: center;
   gap: 12px;
-  width: 100%;
-  padding: 10px 14px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 12px 14px;
   border-radius: 12px;
   background: rgb(var(--overlay-rgb) / 0.03);
   border: 1px solid var(--border);
@@ -1384,11 +1493,12 @@ body[data-theme="light"] .theme-btn {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .history-item:hover {
   background: rgb(var(--info-rgb) / 0.07);
+  border-color: var(--border-strong);
 }
 
 .history-item:focus-visible {
@@ -1400,11 +1510,12 @@ body[data-theme="light"] .theme-btn {
 .history-item .badge {
   flex-shrink: 0;
   font-size: 11px;
-  padding: 4px 8px;
+  padding: 4px 10px;
 }
 
 .history-item .history-name {
   flex: 1;
+  min-width: 0;
   font-size: 14px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1417,10 +1528,46 @@ body[data-theme="light"] .theme-btn {
   flex-shrink: 0;
 }
 
+.history-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgb(var(--overlay-rgb) / 0.03);
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.history-delete:hover {
+  background: rgb(var(--fail-rgb) / 0.12);
+  border-color: var(--fail);
+  color: var(--fail-strong);
+}
+
+.history-delete:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 .history-empty {
   color: var(--muted);
   font-size: 14px;
   padding: 8px 0;
+}
+
+.history-paused {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px dashed var(--border-strong);
+  background: rgb(var(--overlay-rgb) / 0.025);
+  color: var(--text-soft);
 }
 
 /* ─── Share button ─── */
