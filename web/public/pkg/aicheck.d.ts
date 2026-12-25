@@ -27,22 +27,21 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
-    readonly analyzeImage: (a: number, b: number, c: number, d: number) => [number, number, number];
-    readonly analyzeMedia: (a: number, b: number, c: number, d: number) => [number, number, number];
-    readonly analyzeVideoFrameRgba: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
-    readonly inspectExifXmp: (a: number, b: number) => [number, number, number];
-    readonly inspectMp4Metadata: (a: number, b: number) => [number, number, number];
-    readonly inspectPngMetadata: (a: number, b: number) => [number, number, number];
-    readonly supportedImageCapabilities: () => [number, number, number];
-    readonly verifyC2pa: (a: number, b: number, c: number, d: number) => [number, number, number];
-    readonly supportedMediaCapabilities: () => [number, number, number];
+    readonly analyzeImage: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly analyzeMedia: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly analyzeVideoFrameRgba: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly initPanicHook: () => void;
+    readonly inspectExifXmp: (a: number, b: number, c: number) => void;
+    readonly inspectMp4Metadata: (a: number, b: number, c: number) => void;
+    readonly inspectPngMetadata: (a: number, b: number, c: number) => void;
+    readonly supportedImageCapabilities: (a: number) => void;
+    readonly verifyC2pa: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly start: () => void;
-    readonly __wbindgen_malloc: (a: number, b: number) => number;
-    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
-    readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __externref_table_dealloc: (a: number) => void;
+    readonly supportedMediaCapabilities: (a: number) => void;
+    readonly __wbindgen_export: (a: number, b: number) => number;
+    readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
     readonly __wbindgen_start: () => void;
 }
 

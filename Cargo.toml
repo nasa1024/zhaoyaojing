@@ -13,7 +13,13 @@ categories = ["command-line-utilities", "multimedia"]
 exclude = [".github/", ".context/", "docs/", "tests/fixtures/"]
 
 [package.metadata.wasm-pack.profile.release]
-wasm-opt = false
+wasm-opt = ["-Oz", "--enable-bulk-memory", "--enable-nontrapping-float-to-int"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
 
 [lib]
 name = "aicheck"
@@ -25,6 +31,7 @@ name = "aic"
 path = "src/main.rs"
 
 [dependencies]
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 kamadak-exif = "0.6"
 serde = { version = "1", features = ["derive"] }
 
@@ -46,7 +53,6 @@ tempfile = "3"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 console_error_panic_hook = "0.1"
-flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 serde-wasm-bindgen = "0.6"
 wasm-bindgen = "0.2"
 c2pa = { version = "0.82", default-features = false, features = ["rust_native_crypto"] }

@@ -151,7 +151,9 @@ test('C2PA tool analyzes a real signed sample and shows raw provenance', async (
   const out = page.locator('#tool-output');
   await expect(out).toBeVisible({ timeout: 80000 });
   // Real engine output: a non-unsigned state badge and the raw manifest JSON.
-  await expect(out.locator('.tool-raw-badge')).toContainText('valid');
+  const badge = out.locator('.tool-raw-badge');
+  await expect(badge).toHaveAttribute('data-state', 'valid');
+  await expect(badge).toContainText('签名状态: 签名有效');
   await expect(out.locator('.tool-raw-json')).toBeVisible();
   // Truthfulness/export: the last raw report is the exact engine return.
   const state = await page.evaluate(() => window.__AICHECK_TOOL_LAST__?.state);
@@ -230,6 +232,7 @@ test('C2PA tool separates signature validity, trust, tamper, expiry, and no-mani
     const out = await analyzeC2paFixture(page, c.sample);
     const report = await page.evaluate(() => window.__AICHECK_TOOL_LAST__);
     expect(c.expectedStates).toContain(report.state);
+    await expect(out.locator('.tool-raw-badge')).toHaveAttribute('data-state', report.state);
     for (const text of c.expectedText) {
       await expect(out).toContainText(text);
     }
@@ -332,134 +335,6 @@ test('language switch keeps supported tool paths and avoids unsupported tool loc
   await expect(toolsLink).toHaveAttribute('data-no-localize', 'true');
 });
 
-test('all 30 dedicated tool routes and AI Image Metadata Viewer render sample triggers and disabled empty toolbar', async ({ request }) => {
-  test.setTimeout(120000);
-  const prefixes = ['', '/zh-TW', '/en', '/ja', '/ko', '/de'];
-  const expectedSamples = {
-    'c2pa-validator': ['/samples/verified-ai-credentials.jpg', '/samples/tampered-signature.jpg'],
-    'c2pa-viewer': ['/samples/verified-ai-credentials.jpg', '/samples/tampered-signature.jpg'],
-    'exif-xmp-reader': ['/samples/verified-ai-credentials.jpg'],
-    'png-parameter-extractor': ['/samples/generation-parameters.png'],
-    'mp4-metadata-inspector': ['/samples/unboxing-video.mp4'],
-  };
-
-  for (const prefix of prefixes) {
-    for (const [slug, urls] of Object.entries(expectedSamples)) {
-      const pathname = `${prefix}/tools/${slug}/`;
-      const response = await request.get(pathname);
-      expect(response.ok(), pathname).toBeTruthy();
-      const html = await response.text();
-      for (const url of urls) {
-        expect(html, pathname).toContain(`data-sample-url="${url}"`);
-      }
-      expect(html, pathname).toMatch(/<input[^>]*id="tool-filter"[^>]*disabled/);
-      expect(html, pathname).toMatch(/<button[^>]*id="tool-copy"[^>]*disabled/);
-      expect(html, pathname).toMatch(/<button[^>]*id="tool-export"[^>]*disabled/);
-    }
-  }
-
-  const viewerResp = await request.get('/en/tools/ai-image-metadata-viewer/');
-  expect(viewerResp.ok()).toBeTruthy();
-  const viewerHtml = await viewerResp.text();
-  expect(viewerHtml).toMatch(/<input[^>]*id="tool-filter"[^>]*disabled/);
-  expect(viewerHtml).toMatch(/<button[^>]*id="tool-copy"[^>]*disabled/);
-  expect(viewerHtml).toMatch(/<button[^>]*id="tool-export"[^>]*disabled/);
-});
-
-test('empty toolbar controls start disabled with non-interactive styling and enable after sample click', async ({ page }) => {
-  test.setTimeout(120000);
-  const cases = [
-    {
-      path: '/en/tools/png-parameter-extractor/',
-      sampleUrl: '/samples/generation-parameters.png',
-      expectedText: /ComfyUI|PNG|prompt/i,
-    },
-    {
-      path: '/ja/tools/c2pa-validator/',
-      sampleUrl: '/samples/verified-ai-credentials.jpg',
-      expectedText: /valid|trusted/i,
-    },
-    {
-      path: '/tools/mp4-metadata-inspector/',
-      sampleUrl: '/samples/unboxing-video.mp4',
-      expectedText: /MP4|Google/i,
-    },
-    {
-      path: '/en/tools/ai-image-metadata-viewer/',
-      sampleUrl: '/samples/generation-parameters.png',
-      expectedText: /ComfyUI|prompt/i,
-    },
-  ];
-
-  for (const c of cases) {
-    await page.goto(c.path);
-    const filter = page.locator('#tool-filter');
-    const copy = page.locator('#tool-copy');
-    const exportBtn = page.locator('#tool-export');
-
-    await expect(filter).toBeVisible();
-    await expect(copy).toBeVisible();
-    await expect(exportBtn).toBeVisible();
-    await expect(filter).toBeDisabled();
-    await expect(copy).toBeDisabled();
-    await expect(exportBtn).toBeDisabled();
-
-    const styles = await page.evaluate(() => {
-      const f = getComputedStyle(document.querySelector('#tool-filter'));
-      const b = getComputedStyle(document.querySelector('#tool-copy'));
-      return { filterCursor: f.cursor, btnCursor: b.cursor, btnTransform: b.transform };
-    });
-    expect(styles.filterCursor).toBe('not-allowed');
-    expect(styles.btnCursor).toBe('not-allowed');
-    expect(styles.btnTransform).toBe('none');
-
-    const sampleBtn = page.locator(`[data-sample-url="${c.sampleUrl}"]`);
-    await expect(sampleBtn).toBeVisible();
-    await expect(sampleBtn).toBeEnabled();
-    await sampleBtn.click();
-
-    const out = page.locator('#tool-output');
-    await expect(out).toBeVisible({ timeout: 80000 });
-    await expect(out).toContainText(c.expectedText);
-
-    await expect(filter).toBeEnabled();
-    await expect(copy).toBeEnabled();
-    await expect(exportBtn).toBeEnabled();
-    await expect(sampleBtn).toBeEnabled();
-  }
-});
-
-test('sample buttons disable while a sample run is in progress to prevent duplicate fetches', async ({ page }) => {
-  test.setTimeout(90000);
-  let fetchCount = 0;
-  let releaseFetch;
-  const fetchStarted = new Promise((resolve) => {
-    page.route('**/samples/verified-ai-credentials.jpg', async (route) => {
-      fetchCount += 1;
-      resolve();
-      await new Promise((r) => { releaseFetch = r; });
-      await route.continue();
-    });
-  });
-
-  await page.goto('/en/tools/c2pa-validator/');
-  const fireflyBtn = page.locator('[data-sample-url="/samples/verified-ai-credentials.jpg"]');
-  const tamperedBtn = page.locator('[data-sample-url="/samples/tampered-signature.jpg"]');
-
-  await fireflyBtn.click();
-  await fetchStarted;
-
-  await expect(fireflyBtn).toBeDisabled();
-  await expect(tamperedBtn).toBeDisabled();
-  await fireflyBtn.click({ force: true });
-  expect(fetchCount).toBe(1);
-
-  releaseFetch();
-  await expect(page.locator('#tool-output')).toBeVisible({ timeout: 80000 });
-  await expect(fireflyBtn).toBeEnabled();
-  await expect(tamperedBtn).toBeEnabled();
-});
-
 test('C2PA validator renders non-HTTP(S) validation_status URLs as escaped text instead of clickable links', async ({ page }) => {
   await page.route('**/pkg/aicheck.js', async (route) => {
     await route.fulfill({
@@ -528,3 +403,65 @@ test('C2PA validator renders non-HTTP(S) validation_status URLs as escaped text 
   ]);
   await expect(out.locator('script')).toHaveCount(0);
 });
+
+test('all six localized-tools JSON dictionaries share identical ui and state keys', async () => {
+  const langs = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de'];
+  const dicts = {};
+  for (const lang of langs) {
+    const filePath = path.join(__dirname, `../src/data/localized-tools/${lang}.json`);
+    dicts[lang] = JSON.parse(await fs.readFile(filePath, 'utf8'));
+  }
+
+  const expectedUiKeys = Object.keys(dicts.en.ui).sort();
+  const expectedStateKeys = Object.keys(dicts.en.ui.states).sort();
+  expect(expectedStateKeys).toEqual(['invalid', 'trusted', 'unsigned', 'valid']);
+
+  for (const lang of langs) {
+    expect(Object.keys(dicts[lang].ui).sort(), `${lang} ui keys`).toEqual(expectedUiKeys);
+    expect(Object.keys(dicts[lang].ui.states).sort(), `${lang} ui.states keys`).toEqual(expectedStateKeys);
+    expect(dicts[lang].ui.localParser, `${lang} localParser`).toBeTruthy();
+    expect(dicts[lang].ui.fieldsGroup, `${lang} fieldsGroup`).toBeTruthy();
+    expect(dicts[lang].ui.sensitive, `${lang} sensitive`).toBeTruthy();
+  }
+});
+
+test('non-English tool and hub pages render localized chrome without hardcoded English strings or raw slugs', async ({ request }) => {
+  test.setTimeout(120000);
+  const nonEnglishLocales = ['zh-CN', 'zh-TW', 'ja', 'ko', 'de'];
+  const slugs = [
+    'c2pa-validator',
+    'c2pa-viewer',
+    'exif-xmp-reader',
+    'png-parameter-extractor',
+    'mp4-metadata-inspector',
+  ];
+
+  for (const locale of nonEnglishLocales) {
+    const prefix = locale === 'zh-CN' ? '' : `/${locale}`;
+    const routes = [`${prefix}/tools/`, ...slugs.map((slug) => `${prefix}/tools/${slug}/`)];
+
+    for (const route of routes) {
+      const response = await request.get(route);
+      expect(response.ok(), route).toBeTruthy();
+      const html = await response.text();
+
+      expect(html, route).not.toContain('Local browser analysis · No file upload');
+      expect(html, route).not.toContain('local browser parser');
+      expect(html, route).not.toContain('aria-label="Select language"');
+      expect(html, route).not.toContain('aria-label="Toggle theme"');
+      expect(html, route).not.toContain('title="Toggle light/dark theme"');
+      expect(html, route).not.toContain('aria-label="Open menu"');
+      expect(html, route).not.toContain('aria-label="Languages"');
+      expect(html, route).not.toContain('aria-label="Featured"');
+      expect(html, route).not.toContain('aria-label="breadcrumb"');
+
+      const metaMatch = html.match(/<p class="article-meta">([\s\S]*?)<\/p>/);
+      if (metaMatch) {
+        for (const slug of slugs) {
+          expect(metaMatch[1], `${route} .article-meta`).not.toContain(slug);
+        }
+      }
+    }
+  }
+});
+

@@ -1177,7 +1177,7 @@ h3 {
 .not-found-card h1 {
   font-size: 80px;
   margin-bottom: 10px;
-  opacity: 0.4;
+  color: var(--muted);
 }
 
 /* ─── Hamburger menu ─── */
