@@ -461,6 +461,38 @@ h2 {
 .upload-title { font-size: 19px; letter-spacing: -0.01em; }
 .upload small { color: var(--text-soft); font: 500 12px/1.6 var(--font-mono); }
 
+.detector-actions {
+  margin-top: 18px;
+}
+.detector-actions .primary {
+  margin-top: 0;
+}
+.cancel-btn {
+  min-height: 54px;
+  border: 2px solid var(--pop-ink);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text-strong);
+  box-shadow: 4px 4px 0 var(--pop-ink);
+  transition: transform var(--motion-fast) var(--ease), box-shadow var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+}
+.cancel-btn:hover:not(:disabled) {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--pop-ink);
+}
+.cancel-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--pop-ink);
+}
+.file-chip {
+  border: 1.5px solid var(--pop-ink);
+  background: var(--surface);
+  box-shadow: 2px 2px 0 var(--pop-ink);
+}
+.file-chip-size {
+  font: 500 12px/1.3 var(--font-mono);
+}
+
 .primary {
   margin-top: 18px;
   min-height: 54px;

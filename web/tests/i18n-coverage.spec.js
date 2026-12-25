@@ -88,6 +88,13 @@ const CRITICAL_KEYS = [
   'status.retry',
   'video.frame_failed_detail',
   'video.retry_frames',
+  // Paste, additive queue chips, and cancel controls
+  'upload.zone.title',
+  'upload.zone.paste_hint',
+  'queue.remove_aria',
+  'queue.clear_all',
+  'btn.cancel',
+  'status.cancelled',
   // Batch export, filter pills, and inline copy feedback
   'share.copy_failed',
   'batch.export_csv',

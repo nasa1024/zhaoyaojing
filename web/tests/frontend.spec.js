@@ -272,3 +272,240 @@ test('serves sitemap entrypoint and includes localized routes', async ({ request
   expect(urlsetText).toContain('https://www.aicheck365.com/en/platforms/midjourney/');
   expect(urlsetText).toContain('https://www.aicheck365.com/blog/how-to-detect-ai-videos/');
 });
+
+test('pastes an unnamed clipboard image, auto-runs on empty queue, ignores editable inputs, and emits paste analytics', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__ga_calls__ = [];
+    window.gtag = function(type, name, params) {
+      window.__ga_calls__.push({ type, name, params: params || {} });
+    };
+  });
+
+  await page.goto('/');
+  await expect(page.locator('#status')).toContainText('就绪');
+
+  // Paste inside an editable input must be ignored by the detector.
+  await page.evaluate(() => {
+    const input = document.createElement('input');
+    input.id = 'temp-editable-input';
+    input.type = 'text';
+    document.body.appendChild(input);
+    input.focus();
+
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], '', { type: 'image/png' }));
+    const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt });
+    input.dispatchEvent(ev);
+    input.remove();
+  });
+
+  await expect(page.locator('#file-meta')).toHaveClass(/hidden/);
+  await expect(page.locator('#report')).toHaveClass(/hidden/);
+
+  // Paste an unnamed PNG blob at document level -> fallback filename pasted-image.png + auto-run.
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], '', { type: 'image/png' }));
+    const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt });
+    document.dispatchEvent(ev);
+  });
+
+  await expect(page.locator('#file-meta').getByText('pasted-image.png', { exact: true })).toBeVisible();
+  await expect(page.locator('#report')).toBeVisible();
+  await expect(page.locator('#report').getByText('检测到 AI 来源信号')).toBeVisible();
+
+  const gaCalls = await page.evaluate(() => window.__ga_calls__ || []);
+  const pasteEvent = gaCalls.find((c) => c.name === 'upload_started' && c.params.input_source === 'paste');
+  expect(pasteEvent).toBeTruthy();
+  expect(pasteEvent.params.file_count).toBe(1);
+});
+
+test('auto-runs analysis when a single supported file is dropped onto an empty queue', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#status')).toContainText('就绪');
+
+  await page.evaluate(() => {
+    const zone = document.getElementById('upload-zone');
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'dropped-single.png', { type: 'image/png' }));
+    zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  });
+
+  await expect(page.locator('#file-meta').getByText('dropped-single.png', { exact: true })).toBeVisible();
+  await expect(page.locator('#report')).toBeVisible();
+  await expect(page.locator('#report .signal-source').getByText('OpenAI', { exact: true })).toBeVisible();
+});
+
+test('appends files additively with deduplication, removes individual chips, and clears queue', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+
+  // Pick first file (does not auto-run).
+  await page.setInputFiles('#file-input', {
+    name: 'first-image.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from([137, 80, 78, 71]),
+  });
+  await expect(page.locator('#file-meta .file-chip')).toHaveCount(1);
+  await expect(page.locator('#file-meta .queue-clear-btn')).toHaveCount(0);
+
+  // Drop a second file while queue is non-empty -> appends without auto-running.
+  await page.evaluate(() => {
+    const zone = document.getElementById('upload-zone');
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([1, 2, 3, 4, 5, 6])], 'second-very-long-filename-for-mobile-overflow-check.png', { type: 'image/png', lastModified: 1700000000000 }));
+    zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  });
+
+  await expect(page.locator('#file-meta .file-chip')).toHaveCount(2);
+  await expect(page.locator('#report')).toHaveClass(/hidden/);
+  await expect(page.locator('#file-meta .queue-clear-btn')).toBeVisible();
+
+  // Dropping the exact same file again is deduplicated.
+  await page.evaluate(() => {
+    const zone = document.getElementById('upload-zone');
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([1, 2, 3, 4, 5, 6])], 'second-very-long-filename-for-mobile-overflow-check.png', { type: 'image/png', lastModified: 1700000000000 }));
+    zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  });
+  await expect(page.locator('#file-meta .file-chip')).toHaveCount(2);
+
+  // Verify no horizontal overflow on 390px mobile with long chip filename.
+  const metrics = await page.evaluate(() => ({
+    width: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.width);
+
+  // Remove only the first chip.
+  await page.locator('#file-meta .file-chip-remove').first().click();
+  await expect(page.locator('#file-meta .file-chip')).toHaveCount(1);
+  await expect(page.locator('#file-meta').getByText('first-image.png')).toHaveCount(0);
+  await expect(page.locator('#file-meta').getByText('second-very-long-filename-for-mobile-overflow-check.png')).toBeVisible();
+  await expect(page.locator('#analyze-btn')).toBeEnabled();
+
+  // Add another file and test Clear all.
+  await page.setInputFiles('#file-input', {
+    name: 'third-image.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from([137, 80, 78, 71, 0]),
+  });
+  await expect(page.locator('#file-meta .file-chip')).toHaveCount(2);
+  await page.locator('#file-meta .queue-clear-btn').click();
+  await expect(page.locator('#file-meta')).toHaveClass(/hidden/);
+  await expect(page.locator('#analyze-btn')).toBeDisabled();
+});
+
+test('cancels an active video frame scan cleanly, emits analysis_cancelled without analysis_failed, and recovers for a fresh run', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (err) => pageErrors.push(err));
+
+  await page.addInitScript(() => {
+    window.__ga_calls__ = [];
+    window.gtag = function(type, name, params) {
+      window.__ga_calls__.push({ type, name, params: params || {} });
+    };
+    window.__extractStarted = false;
+    window.__extractAborted = false;
+    window.__AICHECK_TEST_FRAME_EXTRACTOR__ = (_file, _bytes, signal) => new Promise((resolve, reject) => {
+      window.__extractStarted = true;
+      if (signal?.aborted) {
+        window.__extractAborted = true;
+        const err = new Error('aborted');
+        err.name = 'AbortError';
+        reject(err);
+        return;
+      }
+      signal?.addEventListener('abort', () => {
+        window.__extractAborted = true;
+        const err = new Error('aborted');
+        err.name = 'AbortError';
+        reject(err);
+      }, { once: true });
+    });
+  });
+
+  await page.goto('/');
+
+  await page.setInputFiles('#file-input', {
+    name: 'clean-video.mp4',
+    mimeType: 'video/mp4',
+    buffer: Buffer.from('fake-video'),
+  });
+
+  const cancelBtn = page.locator('#cancel-btn');
+  await expect(cancelBtn).toHaveClass(/hidden/);
+  await expect(cancelBtn).toBeDisabled();
+
+  await page.locator('#analyze-btn').click();
+
+  await expect(cancelBtn).toBeVisible();
+  await expect(cancelBtn).toBeEnabled();
+  await expect(page.locator('#file-meta .file-chip-remove').first()).toBeDisabled();
+  await page.waitForFunction(() => window.__extractStarted === true);
+
+  await cancelBtn.click();
+
+  await expect(page.locator('#report-skeleton')).toHaveClass(/hidden/);
+  await expect(cancelBtn).toHaveClass(/hidden/);
+  await expect(page.locator('#status')).toContainText('检测已取消。');
+  await expect(page.locator('#analyze-btn')).toBeEnabled();
+  await expect(page.locator('#file-meta .file-chip-remove').first()).toBeEnabled();
+
+  const aborted = await page.evaluate(() => window.__extractAborted);
+  expect(aborted).toBe(true);
+
+  const gaCalls = await page.evaluate(() => window.__ga_calls__ || []);
+  expect(gaCalls.some((c) => c.name === 'analysis_cancelled')).toBe(true);
+  expect(gaCalls.some((c) => c.name === 'analysis_failed')).toBe(false);
+  expect(pageErrors).toHaveLength(0);
+
+  // Subsequent fresh analysis must succeed cleanly.
+  await page.evaluate(() => {
+    window.__AICHECK_TEST_FRAME_EXTRACTOR__ = async () => [
+      { rgba: new Uint8Array([128, 128, 128, 255]), width: 1, height: 1, timestamp: 1 },
+    ];
+  });
+  await page.locator('#analyze-btn').click();
+  await expect(page.locator('#report').getByText('视频帧 1.0s 命中隐形水印信号。')).toBeVisible();
+  await expect(page.locator('#status')).toContainText('分析完成。');
+});
+
+test('cancels an active multi-file batch mid-run and preserves completed partial results', async ({ page }) => {
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          if (name === 'second-slow.png') {
+            await new Promise((resolve) => setTimeout(resolve, 10000));
+          }
+          return { ...${JSON.stringify(mockReport)}, file_name: name };
+        }
+      `,
+    });
+  });
+
+  await page.goto('/');
+  await expect(page.locator('#status')).toContainText('就绪');
+
+  await page.setInputFiles('#file-input', [
+    { name: 'first-fast.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) },
+    { name: 'second-slow.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71, 1]) },
+  ]);
+
+  await page.locator('#analyze-btn').click();
+  await expect(page.locator('#status')).toContainText('(2/2)');
+  await expect(page.locator('#cancel-btn')).toBeVisible();
+
+  await page.locator('#cancel-btn').click();
+
+  await expect(page.locator('#report-skeleton')).toHaveClass(/hidden/);
+  await expect(page.locator('#status')).toContainText('检测已取消。');
+  await expect(page.locator('#report')).toBeVisible();
+  await expect(page.locator('#report')).toContainText('first-fast.png');
+  await expect(page.locator('#file-meta .file-chip')).toHaveCount(2);
+  await expect(page.locator('#analyze-btn')).toBeEnabled();
+});

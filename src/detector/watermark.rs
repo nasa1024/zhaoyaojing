@@ -396,7 +396,8 @@ mod tests {
         assert!(ffmpeg_file_input(&missing).is_err());
     }
 
-    #[cfg(unix)]
+    // APFS rejects non-UTF-8 filenames at creation with EILSEQ (os error 92).
+    #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn test_ffmpeg_file_input_preserves_non_utf8_filename() {
         use std::os::unix::ffi::OsStrExt;

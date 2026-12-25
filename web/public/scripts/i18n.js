@@ -33,7 +33,7 @@ const translations = {
     'notice':                '<strong>重要提示：</strong>这不是万能 AI 鉴定器。它只读取当前文件里还保留的 EXIF / XMP / C2PA / PNG 文本块 / MP4/MOV 元数据 / 文件名等线索。视频帧分析会在本地浏览器执行，可能较慢。经过社交平台压缩、截图或重新导出的文件，很多信号会消失。',
     'upload.title':          '上传图片/视频',
     'upload.subtitle':       '选择图片或视频后点击检测。所有分析都在本机完成，视频帧分析可能较慢。',
-    'upload.zone.title':     '点击或拖拽图片/视频到此处',
+    'upload.zone.title':     '点击、拖拽或粘贴图片/视频到此处',
     'upload.zone.formats':   '支持 JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI',
     'upload.button':         '开始检测',
     'upload.status.init':    '正在初始化…',
@@ -145,7 +145,7 @@ const translations = {
     'notice':                '<strong>重要提示：</strong>這不是萬能 AI 鑑定器。它只基於 EXIF / XMP / C2PA / PNG 文字區塊 / MP4/MOV 元數據 / 檔案名稱等來源訊號做輔助判斷。影片幀分析會在本地瀏覽器執行，可能較慢。若檔案經社群平台壓縮、截圖、重新匯出或清除元數據，很多訊號會直接消失。',
     'upload.title':          '上傳圖片/影片',
     'upload.subtitle':       '選擇圖片或影片後點擊偵測。所有分析都在本機完成，影片幀分析可能較慢。',
-    'upload.zone.title':     '點擊或拖曳圖片/影片到此處',
+    'upload.zone.title':     '點擊、拖曳或貼上圖片/影片到此處',
     'upload.zone.formats':   '支援 JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI',
     'upload.button':         '開始偵測',
     'upload.status.init':    '正在初始化…',
@@ -265,7 +265,7 @@ const translations = {
     'notice':                '<strong>Important:</strong> This is not a magic AI detector. It only uses EXIF / XMP / C2PA / PNG text chunks / MP4/MOV metadata / filename signals as supplementary indicators. Video-frame analysis runs locally in the browser and may be slow. If a file was compressed by social platforms, screenshotted, re-exported, or had metadata stripped, most signals will disappear.',
     'upload.title':          'Upload Image/Video',
     'upload.subtitle':       'Select an image or video and click Analyze. All processing happens locally; video-frame analysis may be slower.',
-    'upload.zone.title':     'Click or drag an image/video here',
+    'upload.zone.title':     'Click, drag, or paste an image/video here',
     'upload.zone.formats':   'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI supported',
     'upload.button':         'Analyze',
     'upload.status.init':    'Initializing…',
@@ -377,7 +377,7 @@ const translations = {
     'notice':                '<strong>ご注意：</strong>これは「何でも見抜ける」万能の AI 判定ツールではありません。ファイルに現在も残っている EXIF / XMP / C2PA / PNG テキストチャンク / MP4・MOV メタデータ / ファイル名などの手がかりを読み取り、判断を補助します。SNS での再圧縮やスクリーンショット、再書き出しを経たファイルでは、多くのシグナルがすでに失われています。動画のフレーム分析はブラウザ内で実行されるため、時間がかかる場合があります。',
     'upload.title':          '画像/動画をアップロード',
     'upload.subtitle':       '画像または動画を選択して「検出」をクリックしてください。すべての処理はローカルで行われます。',
-    'upload.zone.title':     '画像/動画をクリックまたはドラッグ',
+    'upload.zone.title':     '画像/動画をクリック、ドラッグ、または貼り付け',
     'upload.zone.formats':   'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI 対応',
     'upload.button':         '検出開始',
     'upload.status.init':    '初期化中…',
@@ -494,7 +494,7 @@ const translations = {
     'notice':                '<strong>중요:</strong> 이것은 만능 AI 판별기가 아닙니다. EXIF / XMP / C2PA / PNG 텍스트 청크 / 파일명 신호를 보조 지표로만 사용합니다. SNS 압축, 스크린샷, 재내보내기, 메타데이터 제거를 거친 이미지는 대부분의 신호가 사라집니다.',
     'upload.title':          '이미지/동영상 업로드',
     'upload.subtitle':       '이미지 또는 동영상을 선택하고 분석을 클릭하세요. 모든 처리는 로컬에서 이루어집니다.',
-    'upload.zone.title':     '클릭하거나 이미지/동영상을 드래그하세요',
+    'upload.zone.title':     '이미지/동영상을 클릭, 드래그 또는 붙여넣기',
     'upload.zone.formats':   'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI 지원',
     'upload.button':         '분석 시작',
     'upload.status.init':    '초기화 중…',
@@ -611,7 +611,7 @@ const translations = {
     'notice':                '<strong>Wichtig:</strong> Dies ist kein universeller KI-Detektor. Es werden nur EXIF / XMP / PNG-Textblöcke / Dateinamen-Signale als ergänzende Indikatoren verwendet. Wenn das Bild von sozialen Plattformen komprimiert, per Screenshot erstellt, re-exportiert oder Metadaten entfernt wurden, verschwinden die meisten Signale.',
     'upload.title':          'Bild/Video hochladen',
     'upload.subtitle':       'Wählen Sie ein Bild oder Video und klicken Sie auf „Analysieren". Die Verarbeitung erfolgt lokal.',
-    'upload.zone.title':     'Klicken oder Bild/Video hierher ziehen',
+    'upload.zone.title':     'Bild/Video anklicken, hierher ziehen oder einfügen',
     'upload.zone.formats':   'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI unterstützt',
     'upload.button':         'Analysieren',
     'upload.status.init':    'Initialisierung…',
@@ -728,7 +728,7 @@ const translations = {
     'notice':                "<strong>Important :</strong> Ce n'est pas un détecteur IA universel. Il utilise uniquement les signaux EXIF / XMP / blocs de texte PNG / nom de fichier comme indicateurs supplémentaires. Si l'image a été compressée par des plateformes sociales, capturée en screenshot, ré-exportée ou que ses métadonnées ont été supprimées, la plupart des signaux disparaissent.",
     'upload.title':          'Télécharger une image/vidéo',
     'upload.subtitle':       "Sélectionnez une image ou une vidéo et cliquez sur Analyser. Tout le traitement s'effectue localement.",
-    'upload.zone.title':     'Cliquez ou déposez une image/vidéo ici',
+    'upload.zone.title':     'Cliquez, glissez ou collez une image/vidéo ici',
     'upload.zone.formats':   'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI supportés',
     'upload.button':         'Analyser',
     'upload.status.init':    'Initialisation…',
@@ -845,7 +845,7 @@ const translations = {
     'notice':                '<strong>Importante:</strong> Este no es un detector IA universal. Solo usa señales EXIF / XMP / bloques de texto PNG / nombre de archivo como indicadores suplementarios. Si la imagen fue comprimida por redes sociales, capturada en pantalla, re-exportada o se eliminaron sus metadatos, la mayoría de las señales desaparecerán.',
     'upload.title':          'Subir imagen/video',
     'upload.subtitle':       'Selecciona una imagen o video y haz clic en Analizar. Todo el procesamiento ocurre localmente.',
-    'upload.zone.title':     'Haz clic o arrastra una imagen/video aquí',
+    'upload.zone.title':     'Haz clic, arrastra o pega una imagen/video aquí',
     'upload.zone.formats':   'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI compatibles',
     'upload.button':         'Analizar',
     'upload.status.init':    'Inicializando…',
@@ -962,7 +962,7 @@ const translations = {
     'notice':                '<strong>Importante:</strong> Não é um detector de IA universal. Usa apenas sinais EXIF / XMP / blocos de texto PNG / nome de arquivo como indicadores suplementares. Se a imagem foi comprimida por redes sociais, capturada em screenshot, re-exportada ou teve metadados removidos, a maioria dos sinais desaparecerá.',
     'upload.title':          'Enviar imagem/vídeo',
     'upload.subtitle':       'Selecione uma imagem ou vídeo e clique em Analisar. Todo o processamento ocorre localmente.',
-    'upload.zone.title':     'Clique ou arraste uma imagem/vídeo aqui',
+    'upload.zone.title':     'Clique, arraste ou cole uma imagem/vídeo aqui',
     'upload.zone.formats':   'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI suportados',
     'upload.button':         'Analisar',
     'upload.status.init':    'Inicializando…',
@@ -1175,6 +1175,76 @@ const LOADER_RETRY_LABELS = {
   },
 };
 for (const [lang, labels] of Object.entries(LOADER_RETRY_LABELS)) {
+  if (translations[lang]) Object.assign(translations[lang], labels);
+}
+
+// ─── Paste, additive queue chips, and cancel controls (merged above) ──
+const DETECTOR_QUEUE_CANCEL_LABELS = {
+  'zh-CN': {
+    'upload.zone.paste_hint': '支持 Ctrl+V / ⌘V 粘贴 · 单个文件拖入或粘贴即自动检测',
+    'queue.remove_aria': '移除',
+    'queue.clear_all': '清空全部',
+    'btn.cancel': '取消',
+    'status.cancelled': '检测已取消。',
+  },
+  'zh-TW': {
+    'upload.zone.paste_hint': '支援 Ctrl+V / ⌘V 貼上 · 單一檔案拖入或貼上即自動偵測',
+    'queue.remove_aria': '移除',
+    'queue.clear_all': '清除全部',
+    'btn.cancel': '取消',
+    'status.cancelled': '偵測已取消。',
+  },
+  'en': {
+    'upload.zone.paste_hint': 'Supports Ctrl+V / ⌘V paste · Single drop or paste auto-analyzes',
+    'queue.remove_aria': 'Remove',
+    'queue.clear_all': 'Clear all',
+    'btn.cancel': 'Cancel',
+    'status.cancelled': 'Analysis cancelled.',
+  },
+  'ja': {
+    'upload.zone.paste_hint': 'Ctrl+V / ⌘V で貼り付け対応 · 1件のドロップ/貼り付けで自動検出',
+    'queue.remove_aria': '削除',
+    'queue.clear_all': 'すべてクリア',
+    'btn.cancel': 'キャンセル',
+    'status.cancelled': '検出をキャンセルしました。',
+  },
+  'ko': {
+    'upload.zone.paste_hint': 'Ctrl+V / ⌘V 붙여넣기 지원 · 단일 파일 드롭/붙여넣기 시 자동 분석',
+    'queue.remove_aria': '제거',
+    'queue.clear_all': '모두 지우기',
+    'btn.cancel': '취소',
+    'status.cancelled': '분석이 취소되었습니다.',
+  },
+  'de': {
+    'upload.zone.paste_hint': 'Strg+V / ⌘V unterstützt · Einzelne Datei startet Analyse automatisch',
+    'queue.remove_aria': 'Entfernen',
+    'queue.clear_all': 'Alle entfernen',
+    'btn.cancel': 'Abbrechen',
+    'status.cancelled': 'Analyse abgebrochen.',
+  },
+  'fr': {
+    'upload.zone.paste_hint': 'Ctrl+V / ⌘V pris en charge · Analyse auto pour un fichier unique',
+    'queue.remove_aria': 'Retirer',
+    'queue.clear_all': 'Tout effacer',
+    'btn.cancel': 'Annuler',
+    'status.cancelled': 'Analyse annulée.',
+  },
+  'es': {
+    'upload.zone.paste_hint': 'Admite Ctrl+V / ⌘V · Un solo archivo se analiza automáticamente',
+    'queue.remove_aria': 'Quitar',
+    'queue.clear_all': 'Limpiar todo',
+    'btn.cancel': 'Cancelar',
+    'status.cancelled': 'Análisis cancelado.',
+  },
+  'pt-BR': {
+    'upload.zone.paste_hint': 'Suporta Ctrl+V / ⌘V · Arquivo único inicia análise automaticamente',
+    'queue.remove_aria': 'Remover',
+    'queue.clear_all': 'Limpar tudo',
+    'btn.cancel': 'Cancelar',
+    'status.cancelled': 'Análise cancelada.',
+  },
+};
+for (const [lang, labels] of Object.entries(DETECTOR_QUEUE_CANCEL_LABELS)) {
   if (translations[lang]) Object.assign(translations[lang], labels);
 }
 

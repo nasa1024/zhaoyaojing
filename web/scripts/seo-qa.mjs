@@ -327,11 +327,9 @@ function collectDateModified(node, dates) {
 }
 
 function localToday() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  // Use UTC+14 (earliest real timezone) so authors committing in local timezones
+  // ahead of UTC (e.g., UTC+8) do not fail CI checks running in UTC.
+  return new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 function validLastmod(value) {
