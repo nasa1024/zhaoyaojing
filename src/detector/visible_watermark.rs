@@ -214,7 +214,7 @@ mod tests {
     }
     #[test]
     fn test_detect_image_matches_detect_path() {
-        let img = make_image_with_text_overlay(800, 600, 100, 220, 10, 10, 100, 30);
+        let img = make_image_with_text_overlay(800, 600, 100, 220, (10, 10, 100, 30));
         let dir = save_tmp_png(&img);
         let path = dir.path().join("test.png");
 
