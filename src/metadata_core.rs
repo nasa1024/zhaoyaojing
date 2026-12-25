@@ -1,8 +1,7 @@
 use exif::{In, Reader, Tag, Value};
-use flate2::read::ZlibDecoder;
-use std::io::{BufRead, Cursor, Read, Seek};
+use std::io::{BufRead, Cursor, Seek};
 
-use crate::known_tools;
+use crate::{known_tools, png_text_core};
 
 const XMP_SCAN_LIMIT: usize = 10 * 1_048_576;
 
@@ -107,56 +106,6 @@ pub(crate) enum ExifHit {
         value: String,
     },
     NoCameraTags,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(dead_code)]
-pub(crate) struct PngTextChunk {
-    pub chunk_type: String,
-    pub keyword: String,
-    pub value: String,
-    pub compressed: bool,
-    pub language_tag: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(dead_code)]
-pub(crate) enum PngParseWarning {
-    ChunkLengthOutOfBounds,
-    MissingKeywordSeparator {
-        chunk_type: &'static str,
-    },
-    InvalidKeywordUtf8 {
-        chunk_type: &'static str,
-    },
-    InvalidValueUtf8 {
-        chunk_type: &'static str,
-    },
-    MissingCompressionMethod {
-        keyword: String,
-    },
-    UnknownCompressionMethod {
-        chunk_type: &'static str,
-        keyword: String,
-        method: u8,
-    },
-    DecompressionFailed {
-        chunk_type: &'static str,
-        keyword: String,
-        error: String,
-    },
-    MissingCompressionFlag {
-        keyword: String,
-    },
-    MissingLanguageTag {
-        keyword: String,
-    },
-    MissingTranslatedKeyword {
-        keyword: String,
-    },
-    InvalidItxtTextUtf8 {
-        keyword: String,
-    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -442,214 +391,12 @@ pub(crate) fn detect_exif_from_reader<R: BufRead + Seek>(reader: &mut R) -> Vec<
     hits
 }
 
-/// Parse PNG `tEXt`, `zTXt`, and `iTXt` chunks from PNG bytes.
-pub(crate) fn parse_png_text_chunks(bytes: &[u8]) -> (Vec<PngTextChunk>, Vec<PngParseWarning>) {
-    if bytes.len() < 8 || &bytes[..8] != b"\x89PNG\r\n\x1a\n" {
-        return (Vec::new(), Vec::new());
-    }
-
-    let mut chunks = Vec::new();
-    let mut warnings = Vec::new();
-    let mut pos = 8usize;
-
-    while pos + 12 <= bytes.len() {
-        let length =
-            u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]])
-                as usize;
-        let chunk_type = &bytes[pos + 4..pos + 8];
-        let Some(chunk_data_end) = pos.checked_add(8).and_then(|p| p.checked_add(length)) else {
-            warnings.push(PngParseWarning::ChunkLengthOutOfBounds);
-            break;
-        };
-        if chunk_data_end > bytes.len() {
-            warnings.push(PngParseWarning::ChunkLengthOutOfBounds);
-            break;
-        }
-        let chunk_data = &bytes[pos + 8..chunk_data_end];
-
-        match chunk_type {
-            b"tEXt" => parse_png_text_chunk(chunk_data, "tEXt", false, &mut chunks, &mut warnings),
-            b"zTXt" => parse_png_ztxt_chunk(chunk_data, &mut chunks, &mut warnings),
-            b"iTXt" => parse_png_itxt_chunk(chunk_data, &mut chunks, &mut warnings),
-            b"IEND" => break,
-            _ => {}
-        }
-
-        let Some(next_pos) = chunk_data_end.checked_add(4) else {
-            break;
-        };
-        pos = next_pos;
-    }
-
-    (chunks, warnings)
-}
-
-fn parse_png_text_chunk(
-    chunk_data: &[u8],
-    chunk_type: &'static str,
-    compressed: bool,
-    chunks: &mut Vec<PngTextChunk>,
-    warnings: &mut Vec<PngParseWarning>,
-) {
-    let Some(null_pos) = chunk_data.iter().position(|&b| b == 0) else {
-        warnings.push(PngParseWarning::MissingKeywordSeparator { chunk_type });
-        return;
-    };
-    let Ok(keyword) = std::str::from_utf8(&chunk_data[..null_pos]) else {
-        warnings.push(PngParseWarning::InvalidKeywordUtf8 { chunk_type });
-        return;
-    };
-    let Ok(value) = std::str::from_utf8(&chunk_data[null_pos + 1..]) else {
-        warnings.push(PngParseWarning::InvalidValueUtf8 { chunk_type });
-        return;
-    };
-    chunks.push(PngTextChunk {
-        chunk_type: chunk_type.to_string(),
-        keyword: keyword.to_string(),
-        value: value.to_string(),
-        compressed,
-        language_tag: None,
-    });
-}
-
-fn parse_png_ztxt_chunk(
-    chunk_data: &[u8],
-    chunks: &mut Vec<PngTextChunk>,
-    warnings: &mut Vec<PngParseWarning>,
-) {
-    let Some(null_pos) = chunk_data.iter().position(|&b| b == 0) else {
-        warnings.push(PngParseWarning::MissingKeywordSeparator { chunk_type: "zTXt" });
-        return;
-    };
-    let Ok(keyword) = std::str::from_utf8(&chunk_data[..null_pos]) else {
-        warnings.push(PngParseWarning::InvalidKeywordUtf8 { chunk_type: "zTXt" });
-        return;
-    };
-    if null_pos + 2 > chunk_data.len() {
-        warnings.push(PngParseWarning::MissingCompressionMethod {
-            keyword: keyword.to_string(),
-        });
-        return;
-    }
-    let compression_method = chunk_data[null_pos + 1];
-    if compression_method != 0 {
-        warnings.push(PngParseWarning::UnknownCompressionMethod {
-            chunk_type: "zTXt",
-            keyword: keyword.to_string(),
-            method: compression_method,
-        });
-        return;
-    }
-    match inflate_zlib_text(&chunk_data[null_pos + 2..]) {
-        Ok(value) => chunks.push(PngTextChunk {
-            chunk_type: "zTXt".to_string(),
-            keyword: keyword.to_string(),
-            value,
-            compressed: true,
-            language_tag: None,
-        }),
-        Err(error) => warnings.push(PngParseWarning::DecompressionFailed {
-            chunk_type: "zTXt",
-            keyword: keyword.to_string(),
-            error,
-        }),
-    }
-}
-
-fn parse_png_itxt_chunk(
-    chunk_data: &[u8],
-    chunks: &mut Vec<PngTextChunk>,
-    warnings: &mut Vec<PngParseWarning>,
-) {
-    let Some(keyword_end) = chunk_data.iter().position(|&b| b == 0) else {
-        warnings.push(PngParseWarning::MissingKeywordSeparator { chunk_type: "iTXt" });
-        return;
-    };
-    let Ok(keyword) = std::str::from_utf8(&chunk_data[..keyword_end]) else {
-        warnings.push(PngParseWarning::InvalidKeywordUtf8 { chunk_type: "iTXt" });
-        return;
-    };
-    if keyword_end + 3 > chunk_data.len() {
-        warnings.push(PngParseWarning::MissingCompressionFlag {
-            keyword: keyword.to_string(),
-        });
-        return;
-    }
-    let compressed = chunk_data[keyword_end + 1] == 1;
-    let compression_method = chunk_data[keyword_end + 2];
-    let mut cursor = keyword_end + 3;
-    let Some(lang_end_rel) = chunk_data[cursor..].iter().position(|&b| b == 0) else {
-        warnings.push(PngParseWarning::MissingLanguageTag {
-            keyword: keyword.to_string(),
-        });
-        return;
-    };
-    let lang_end = cursor + lang_end_rel;
-    let language_tag = std::str::from_utf8(&chunk_data[cursor..lang_end])
-        .ok()
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_string());
-    cursor = lang_end + 1;
-    let Some(translated_end_rel) = chunk_data[cursor..].iter().position(|&b| b == 0) else {
-        warnings.push(PngParseWarning::MissingTranslatedKeyword {
-            keyword: keyword.to_string(),
-        });
-        return;
-    };
-    cursor += translated_end_rel + 1;
-    let text_bytes = &chunk_data[cursor..];
-    let value = if compressed {
-        if compression_method != 0 {
-            warnings.push(PngParseWarning::UnknownCompressionMethod {
-                chunk_type: "iTXt",
-                keyword: keyword.to_string(),
-                method: compression_method,
-            });
-            return;
-        }
-        match inflate_zlib_text(text_bytes) {
-            Ok(value) => value,
-            Err(error) => {
-                warnings.push(PngParseWarning::DecompressionFailed {
-                    chunk_type: "iTXt",
-                    keyword: keyword.to_string(),
-                    error,
-                });
-                return;
-            }
-        }
-    } else {
-        match std::str::from_utf8(text_bytes) {
-            Ok(value) => value.to_string(),
-            Err(_) => {
-                warnings.push(PngParseWarning::InvalidItxtTextUtf8 {
-                    keyword: keyword.to_string(),
-                });
-                return;
-            }
-        }
-    };
-    chunks.push(PngTextChunk {
-        chunk_type: "iTXt".to_string(),
-        keyword: keyword.to_string(),
-        value,
-        compressed,
-        language_tag,
-    });
-}
-
-fn inflate_zlib_text(data: &[u8]) -> Result<String, String> {
-    let mut decoder = ZlibDecoder::new(data);
-    let mut out = String::new();
-    decoder
-        .read_to_string(&mut out)
-        .map_err(|err| err.to_string())?;
-    Ok(out)
-}
-
 /// Detect AI tool references in PNG text chunks (`tEXt`, `zTXt`, `iTXt`).
 pub(crate) fn detect_png_text(bytes: &[u8]) -> Vec<PngTextHit> {
-    let (chunks, _) = parse_png_text_chunks(bytes);
+    if bytes.len() < 8 || &bytes[..8] != b"\x89PNG\r\n\x1a\n" {
+        return Vec::new();
+    }
+    let (chunks, _) = png_text_core::parse_png_text_chunks(bytes);
     let mut hits = Vec::new();
     for chunk in chunks {
         let keyword_lower = chunk.keyword.to_lowercase();
@@ -843,7 +590,7 @@ mod tests {
             (b"iTXt", itxt_chunk),
         ]);
 
-        let (chunks, warnings) = parse_png_text_chunks(&png);
+        let (chunks, warnings) = png_text_core::parse_png_text_chunks(&png);
         assert!(warnings.is_empty());
         assert_eq!(chunks.len(), 3);
         assert_eq!(chunks[0].chunk_type, "tEXt");
