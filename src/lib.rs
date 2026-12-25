@@ -31,6 +31,7 @@ pub mod detector;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod i18n;
 pub mod known_tools;
+mod metadata_core;
 mod mp4_metadata_core;
 mod png_text_core;
 #[cfg(not(target_arch = "wasm32"))]

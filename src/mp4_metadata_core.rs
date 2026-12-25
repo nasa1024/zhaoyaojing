@@ -462,8 +462,8 @@ fn detect_aigc_label(entries: &[(String, String)]) -> Vec<Mp4MetadataHit> {
         if !has_ai_label {
             continue;
         }
-        let produce_id = extract_json_field(value, "ProduceID");
-        let content_producer = extract_json_field(value, "ContentProducer");
+        let produce_id = crate::metadata_core::extract_json_field(value, "ProduceID");
+        let content_producer = crate::metadata_core::extract_json_field(value, "ContentProducer");
         let tool = content_producer.as_deref().and_then(|cp| {
             AIGC_PRODUCER_MAPPINGS
                 .iter()
@@ -482,18 +482,6 @@ fn detect_aigc_label(entries: &[(String, String)]) -> Vec<Mp4MetadataHit> {
         });
     }
     hits
-}
-
-fn extract_json_field(json: &str, field: &str) -> Option<String> {
-    let pattern = format!("\"{}\"", field);
-    let idx = json.find(&pattern)?;
-    let after = &json[idx + pattern.len()..];
-    let after = after.trim_start();
-    let after = after.strip_prefix(':')?;
-    let after = after.trim_start();
-    let after = after.strip_prefix('"')?;
-    let end = after.find('"')?;
-    Some(after[..end].to_string())
 }
 
 pub(crate) fn find_sei_markers_in_slice(scan_data: &[u8]) -> Vec<(&'static [u8], &'static str)> {
@@ -530,17 +518,26 @@ mod tests {
     #[test]
     fn test_extract_json_field() {
         let json = r#"{"Label":"1","ProduceID":"abc-123","Other":"val"}"#;
-        assert_eq!(extract_json_field(json, "Label"), Some("1".to_string()));
         assert_eq!(
-            extract_json_field(json, "ProduceID"),
+            crate::metadata_core::extract_json_field(json, "Label"),
+            Some("1".to_string())
+        );
+        assert_eq!(
+            crate::metadata_core::extract_json_field(json, "ProduceID"),
             Some("abc-123".to_string())
         );
-        assert_eq!(extract_json_field(json, "Missing"), None);
+        assert_eq!(
+            crate::metadata_core::extract_json_field(json, "Missing"),
+            None
+        );
 
         let json2 = r#"{"Label": "1", "ProduceID": "xyz"}"#;
-        assert_eq!(extract_json_field(json2, "Label"), Some("1".to_string()));
         assert_eq!(
-            extract_json_field(json2, "ProduceID"),
+            crate::metadata_core::extract_json_field(json2, "Label"),
+            Some("1".to_string())
+        );
+        assert_eq!(
+            crate::metadata_core::extract_json_field(json2, "ProduceID"),
             Some("xyz".to_string())
         );
     }
