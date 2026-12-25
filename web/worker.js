@@ -97,6 +97,16 @@ export function affiliateRedirect(request, env) {
   return new Response(null, { status: 302, headers });
 }
 
+// The asset binding answers /en/foo with a temporary 307 to /en/foo/. The slash
+// form is the only canonical URL, so tell crawlers and browsers it is permanent.
+export function isTrailingSlashRedirect(response, url) {
+  if (response.status !== 307) return false;
+  const location = response.headers.get('Location');
+  if (!location) return false;
+  const target = new URL(location, url);
+  return target.origin === url.origin && target.pathname === `${url.pathname}/`;
+}
+
 export default {
   async fetch(request, env) {
     const redirect = canonicalRedirect(request);
@@ -111,7 +121,9 @@ export default {
     const isDataFile = url.pathname.startsWith('/data/') || url.pathname.startsWith('/samples/');
     if (!isProductionHost && !isDataFile) return response;
 
-    const tagged = new Response(response.body, response);
+    const tagged = isProductionHost && isTrailingSlashRedirect(response, url)
+      ? new Response(null, { status: 301, headers: response.headers })
+      : new Response(response.body, response);
     if (isProductionHost) {
       tagged.headers.set('Strict-Transport-Security', HSTS);
       tagged.headers.set('X-Content-Type-Options', 'nosniff');

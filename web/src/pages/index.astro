@@ -1,4 +1,5 @@
 ---
+import { GUIDE as DEEPFAKE_GUIDE, SLUG as DEEPFAKE_GUIDE_SLUG } from '../data/deepfake-video-guide.js';
 import Base from '../layouts/Base.astro';
 import Detector from '../components/Detector.astro';
 import HeroVisual from '../components/HeroVisual.astro';
@@ -155,8 +156,9 @@ const homeCopy = {
       items: [
         ['本当に無料で使えますか？', 'はい。すべての機能を無料で利用でき、アカウント登録も不要です。ファイルはブラウザ内で解析され、サーバーにアップロードされることはありません。'],
         ['AI 生成かどうかを 100% 判定できますか？', 'いいえ。100% の判定はどんなツールにも不可能です。AICheck365 は、ファイルに実際に残っている出所シグナルを根拠つきで提示し、確度の高い判断を支援します。シグナルが見つからない場合でも、AI 生成の可能性を完全に否定することはできません。'],
+        ['AI動画判定ツールとして使えますか？', 'はい。元の MP4 や MOV を入れると、C2PA の署名、コンテナ内のツール名、SEI マーカーを確認し、何もなければ数枚のフレームを抽出して既知の透かしを探します。登録不要で、動画はアップロードされません。'],
         ['SNS からダウンロードした画像やスクリーンショットでも判定できますか？', '解析自体は可能ですが、SNS の再圧縮やスクリーンショットの過程でメタデータの大部分が失われるため、シグナルは検出されにくくなります。できるだけ加工や転送を経ていないオリジナルのファイルで確認することをおすすめします。'],
-        ['ディープフェイク動画も検出できますか？', 'MP4/MOV コンテナのメタデータ、SEI、抽出フレームの透かしなど、動画ファイルに残る出所シグナルを確認できます。ただし、すべてのディープフェイクを検出できるわけではありません。動画特有の注意点は AI動画検出ガイドで詳しく解説しています。'],
+        ['ディープフェイク動画も検出できますか？', 'MP4/MOV コンテナのメタデータ、SEI、抽出フレームの透かしなど、動画ファイルに残る出所シグナルを確認できます。ただし、すべてのディープフェイクを検出できるわけではありません。顔の入れ替えのように記録が残りにくい動画は、ディープフェイク動画の見分け方で確認手順を紹介しています。'],
         ['どの生成 AI プラットフォームに対応していますか？', 'Gemini、Google Imagen、DALL-E / GPT Image、Midjourney、Stable Diffusion、Adobe Firefly、Kling、Sora、Runway、Pika などの代表的な痕跡パターンに対応しています。各プラットフォームの詳細はプラットフォーム別検出ガイドで確認できます。'],
       ],
     },
@@ -185,9 +187,19 @@ const homeCopy = {
     usageTitle: '결과 해석',
     usage: ['감지는 픽셀 추측이 아니라 메타데이터와 컨테이너 신호에 기반합니다', '소셜 플랫폼 압축과 전송은 메타데이터를 제거할 수 있습니다', '스크린샷, 화면 녹화, 재내보내기는 원본 신호를 잃게 합니다', '결과는 빠른 참고용이며 법적 감정이 아닙니다'],
     platformsLink: '플랫폼 가이드',
-    videoGuideLink: 'AI 비디오 감지 가이드',
     tickerPause: '티커 일시정지',
     tickerResume: '티커 재생',
+    videoGuideLink: 'AI 영상 판별 가이드',
+    faq: {
+      title: '자주 묻는 질문',
+      items: [
+        ['AI 영상 판독기는 무료인가요?', '네. 회원 가입 없이 무료로 쓸 수 있습니다. 영상은 서버로 보내지 않고 브라우저에서 분석합니다.'],
+        ['AI 영상인지 어떻게 판별하나요?', '원본 MP4나 MOV를 넣으면 C2PA 서명, 컨테이너의 도구 이름, SEI 마커를 먼저 확인합니다. 여기서 아무것도 나오지 않으면 몇 개 프레임을 뽑아 알려진 워터마크가 있는지 봅니다. 찾은 항목은 어느 필드에서 나왔는지 함께 표시합니다.'],
+        ['카카오톡이나 유튜브에서 받은 파일도 판별할 수 있나요?', '업로드하거나 전송할 때 다시 압축되면 메타데이터가 사라지는 경우가 많습니다. 올린 사람에게 원본을 받거나 가장 먼저 올라온 영상을 찾아보세요.'],
+        ['아무 신호도 없으면 진짜 영상인가요?', '아닙니다. 이 파일에 읽을 수 있는 기록이 없다는 뜻입니다. AI로 만든 뒤 기록이 지워진 영상도 같은 결과가 나옵니다.'],
+        ['딥페이크도 찾을 수 있나요?', '파일에 도구 기록이 남아 있을 때만 확인할 수 있습니다. 얼굴 합성 영상은 기록이 없는 경우가 많으니 딥페이크 영상 확인 방법 가이드에 따라 출처부터 살펴보세요.'],
+      ],
+    },
   },
   de: {
     title: 'KI-Bilder & Videos kostenlos prüfen — im Browser | AICheck365',
@@ -329,10 +341,21 @@ homeCopy['zh-TW'] = {
   seoP1: 'AICheck365 主要查圖片/影片檔案裡保留下來的<strong>來源線索</strong>，例如 EXIF、XMP、C2PA、PNG 文字區塊、MP4/MOV metadata、檔名和抽樣影片幀浮水印。這些資訊有時會記錄生成工具、模型或內容來源類型。',
   usageTitle: '使用須知',
   usage: ['檢測依據 metadata 訊號，不是看像素猜圖，所以不適合判斷被清洗過的檔案', '經過社群平台壓縮或轉碼的檔案，metadata 通常已被移除', '截圖、螢幕錄影和重新匯出的檔案也會遺失原始 metadata', '結果適合做快速判斷，不適合作為法律鑑定結論'],
+  faq: {
+    title: '常見問題',
+    items: [
+      ['如何判斷影片是不是 AI 生成？', '先拿到原始 MP4 或 MOV，拖進上方的檢測工具。它會依序檢查 C2PA 簽章、容器裡的工具名稱和 SEI marker，都沒有結果時再抽樣影格找已知浮水印。只靠眼睛看手指或嘴型，現在已經不可靠。'],
+      ['AI 影片檢測是免費的嗎？', '免費，也不用註冊。影片在你的瀏覽器裡分析，不會上傳，所以沒有次數限制。'],
+      ['從 LINE、Facebook 或 YouTube 下載的影片能檢測嗎？', '可以拖進來試，但這些平台會重新壓縮影片，來源資訊多半已經不見。請發布者提供原始檔，或找出最早上傳的版本，會準確得多。'],
+      ['顯示「沒有訊號」就代表是真的嗎？', '不是。它只代表這份檔案沒有留下可讀的紀錄。AI 影片經過轉檔後，也會得到同樣的結果。'],
+      ['可以檢查 Deepfake 換臉影片嗎？', '只有在工具把紀錄寫進檔案時才查得到，而換臉影片常常什麼都沒寫。請參考如何查證 Deepfake 影片的指南，從來源開始查。'],
+    ],
+  },
 };
 
 const copy = homeCopy[pageLang] ?? homeCopy.en;
-const dateModified = pageLang === 'ja' || pageLang === 'ko' ? '2026-09-23' : '2026-07-10';
+const dateModified = { 'zh-TW': '2026-12-26', ja: '2026-12-26', ko: '2026-12-26', es: '2026-12-26' }[pageLang] ?? '2026-07-10';
+const deepfakeGuide = DEEPFAKE_GUIDE[pageLang];
 const faqJsonLd = copy.faq
   ? {
       "@context": "https://schema.org",
@@ -484,7 +507,7 @@ const jsonLd = {
       <h2>{copy.seoTitle}</h2>
       <p set:html={copy.seoP1} />
       <p>{copy.seoP2}</p>
-      <p><a href={`${prefix}/platforms/`}>{copy.platformsLink}</a> · <a href={`${prefix}/blog/how-to-detect-ai-videos/`}>{copy.videoGuideLink}</a>{pageLang === 'ja' && <> · <a href="/ja/ai-image-checker/">AI画像判定ツール</a> · <a href="/ja/ai-illust-checker/">AIイラスト判定ツール</a></>}{pageLang === 'ko' && <> · <a href="/ko/ai-image-checker/">AI 사진·그림 판독기</a></>}{pageLang === 'zh-TW' && <> · <a href="/zh-TW/ai-image-checker/">AI 圖片辨識網站</a></>}{pageLang === 'es' && <> · <a href="/es/detector-de-videos-ia/">Detector de videos IA gratis</a></>}</p>
+      <p><a href={`${prefix}/platforms/`}>{copy.platformsLink}</a> · <a href={`${prefix}/blog/how-to-detect-ai-videos/`}>{copy.videoGuideLink}</a>{deepfakeGuide && <> · <a href={`${prefix}/blog/${DEEPFAKE_GUIDE_SLUG}/`}>{deepfakeGuide.crumb}</a></>}{pageLang === 'ja' && <> · <a href="/ja/ai-image-checker/">AI画像判定ツール</a> · <a href="/ja/ai-illust-checker/">AIイラスト判定ツール</a></>}{pageLang === 'ko' && <> · <a href="/ko/ai-image-checker/">AI 사진·그림 판독기</a></>}{pageLang === 'zh-TW' && <> · <a href="/zh-TW/ai-image-checker/">AI 圖片辨識網站</a></>}{pageLang === 'es' && <> · <a href="/es/detector-de-videos-ia/">Detector de videos IA gratis</a> · <a href="/es/detector-de-imagenes-ia/">Detector de imágenes IA</a></>}</p>
       <h3>{copy.usageTitle}</h3>
       <ul class="content-list">
         {copy.usage.map((item) => <li>{item}</li>)}

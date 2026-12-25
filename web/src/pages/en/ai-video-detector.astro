@@ -9,45 +9,56 @@ import Detector from '../../components/Detector.astro';
 // instead of sending searchers to an article first.
 const SITE_URL = 'https://www.aicheck365.com';
 const canonical = `${SITE_URL}/en/ai-video-detector/`;
-const updatedAt = '2026-09-24';
+const updatedAt = '2026-12-26';
 
 const title = 'Free AI Video Detector: Check MP4 & MOV Files Online | AICheck365';
-const description = 'Free AI video detector that runs in your browser: check MP4/MOV files for C2PA credentials, Sora, Veo, Kling and Runway metadata, and frame watermarks. No upload.';
+const description = 'Is this video AI? Free online AI video checker for MP4 and MOV files: reads C2PA credentials, Sora, Veo, Kling and Runway metadata and watermarks. No upload.';
 
 const signals = [
-  ['C2PA Content Credentials', 'Signed manifests in MP4/MOV (for example Google Veo) that declare digitalSourceType = trainedAlgorithmicMedia. The strongest evidence when the signature validates.'],
-  ['Container metadata', 'ftyp brand, udta/meta/ilst, encoder, ©too and software fields, AIGC labels and platform strings written by generators or their export pipelines.'],
-  ['SEI markers', 'Tool strings inside the H.264/H.265 bitstream that can survive a remux but usually not a re-encode.'],
-  ['Frame watermarks', 'When the container has nothing to say, frames from several timestamps are checked for visible corner watermarks and invisible watermark patterns. Decoded locally with ffmpeg.wasm.'],
+  ['C2PA Content Credentials', 'Signed manifests inside the MP4 or MOV. If the signature validates and digitalSourceType says trainedAlgorithmicMedia, the generator itself is telling you the clip is AI. Nothing else in the file is this strong.'],
+  ['Container metadata', 'ftyp brand, udta/meta/ilst boxes, encoder, ©too and software fields, plus the AIGC label that Chinese platforms write under local labelling rules.'],
+  ['SEI markers', 'Tool strings inside the H.264/H.265 stream, such as Kling’s. They can survive a change of container but rarely a re-encode.'],
+  ['Frame watermarks', 'If the container says nothing, frames from several timestamps are checked for visible corner labels and one family of invisible watermark (DWT-DCT, used by some open-source image pipelines).'],
 ];
 
 const platforms = [
-  ['/en/platforms/sora/', 'OpenAI Sora', 'C2PA and MP4 metadata on original downloads; a visible corner watermark on many exports, which the frame check can flag.'],
-  ['/en/platforms/kling/', 'Kling AI', 'Container tool fields and frame marks on original MP4 files.'],
-  ['/en/platforms/runway/', 'Runway', 'Encoder and container metadata; frame checks when fields are stripped.'],
-  ['/en/blog/how-to-detect-ai-videos/', 'Google Veo', 'Signed Google Generative AI C2PA manifest, verified on a real Veo MP4 sample.'],
+  ['/en/platforms/veo/', 'Google Veo', 'Signed C2PA manifest and an MP4 encoding tool field set to Google.', 'Tested on a real Veo MP4 that you can load above.'],
+  ['/en/platforms/sora/', 'OpenAI Sora', 'C2PA and MP4 metadata in original downloads; a visible mark on many exports.', 'Reads the same C2PA structure. No public Sora sample is bundled, and OpenAI shut the service down in 2026.'],
+  ['/en/platforms/kling/', 'Kling AI', 'A kling-ai marker in the video stream, and tool fields in the container.', 'Marker rule in the open-source parser. No bundled sample.'],
+  ['/en/platforms/runway/', 'Runway', 'Tool name in container metadata when the export keeps it.', 'Name match only. No bundled sample.'],
+  ['', 'Wan and other Chinese platforms', 'AIGC label with a ProduceID that identifies the provider.', 'Label rule in the open-source parser. Known ProduceIDs only.'],
+];
+
+const methods = [
+  ['Provenance check (this page)', 'C2PA manifests, container fields, SEI strings, known watermarks', 'The answer names a tool and a field you can verify', 'Evidence disappears when a platform re-encodes the video'],
+  ['Invisible watermark lookup', 'A pattern woven into the pixels, such as Google’s SynthID', 'Often survives compression that strips metadata', 'Only covers companies that embed that watermark'],
+  ['Pixel and motion classifier', 'Texture and frequency artifacts, flicker between frames, motion that breaks physics', 'Works when no label was ever written', 'Returns a probability, and gets weaker on new models and compressed clips'],
+  ['Human review', 'Source account, first upload, context, lip sync, hands and reflections', 'Catches staged or miscaptioned real footage', 'Slow, and the visual tells keep fading'],
 ];
 
 const steps = [
-  ['Use the original file', 'Download the MP4 or MOV straight from the generator or the person who made it. Screen recordings and social-media re-downloads usually lose the evidence.'],
-  ['Drop it into the detector above', 'Parsing runs in your browser. The video is not uploaded to a server.'],
-  ['Read the evidence layer by layer', 'Check the C2PA state first, then container fields with the box path they came from, then SEI and frame results.'],
-  ['Interpret an empty result carefully', 'No signal means this copy carries no readable evidence. It does not prove the video was filmed by a person.'],
+  ['Get the original file', 'Download the MP4 or MOV straight from the generator, or ask the person who made it. Screen recordings and social-media re-downloads have usually lost the evidence.'],
+  ['Drop it into the detector above', 'Parsing runs in your browser and the video stays on your device.'],
+  ['Read the strongest layer first', 'Look at the C2PA state, then the container fields and the box path they came from. SEI and frame results come last.'],
+  ['Treat an empty result as “unknown”', 'It means this copy carries no readable evidence. Trace the first upload, or try a SynthID check if the clip may come from Google or a partner.'],
 ];
 
 const faq = [
-  ['Is this AI video detector free?', 'Yes. It is free, needs no account, and has no upload limit because the file is analyzed on your own device.'],
-  ['How do I tell if a video is AI generated?', 'Start from the original MP4 or MOV. Check for a valid C2PA manifest that declares AI generation, then container fields and SEI markers left by the generator, then known frame watermarks. Visual inspection alone is no longer reliable for current video models.'],
-  ['Can it detect Sora, Veo, Kling and Runway videos?', 'It recognizes the provenance signals these tools currently write — C2PA manifests, container metadata and known watermarks — when they are still present in the file. It is not a general classifier that guesses from pixels.'],
-  ['Does it work on TikTok, YouTube or Instagram downloads?', 'Sometimes a watermark or file-name clue survives, but these platforms re-encode uploads and usually strip C2PA and container metadata. For a reliable answer, find the first published or original file.'],
-  ['Can I paste a link instead of a file?', 'No. The detector reads the file itself, not a web page. Download the original video first, then drop it in.'],
-  ['Is my video uploaded?', 'No. The container is parsed with WebAssembly in your browser, and frame extraction, when needed, also runs locally.'],
+  ['Is this AI video detector really free?', 'Yes. There is no account, trial or credit system. The check runs on your own device, so there is no server bill to pass on and no upload limit.'],
+  ['Is this video AI? How can I tell?', 'Start from the original MP4 or MOV. A valid C2PA manifest that declares AI generation is the strongest answer you can get. Without one, look for container fields, SEI markers and known watermarks, then trace the earliest upload. Judging by eye alone is no longer reliable with current video models.'],
+  ['How accurate is an AI video checker?', 'It depends on what the checker reads. This one does not output a percentage: it either finds a labelled piece of evidence and shows it to you, or says it found none. A missing label is common on social-media copies, so “nothing found” should never be read as “real”.'],
+  ['Can it detect Sora, Veo, Kling and Runway videos?', 'It recognizes the provenance signals these tools write, as long as they are still in the file. Veo is verified with a real sample on this page. It is not a classifier that guesses from pixels, so a stripped Sora or Runway clip will come back empty.'],
+  ['Does it work on TikTok, YouTube or Instagram videos?', 'Sometimes a visible watermark or a file name survives. These platforms re-encode uploads, which usually removes C2PA and container metadata. Find the first published version or ask for the original file.'],
+  ['Can it detect deepfakes or face swaps?', 'Only if the tool that made the fake left a mark in the file. A face swapped onto real footage often carries no label at all. For a clip of a real person, follow the deepfake verification guide linked below and check the source first.'],
+  ['Can I paste a link instead of a file?', 'No. The detector reads the file itself, so download the original video first and then drop it in.'],
+  ['Is my video uploaded?', 'No. The container is parsed with WebAssembly in your browser, and frame extraction, when it is needed, also runs locally.'],
 ];
 
 const jsonLd = [
   {
     '@context': 'https://schema.org',
     '@type': 'WebApplication',
+    '@id': `${canonical}#app`,
     name: 'AICheck365 AI Video Detector',
     url: canonical,
     description,
@@ -57,6 +68,7 @@ const jsonLd = [
     isAccessibleForFree: true,
     inLanguage: 'en',
     dateModified: updatedAt,
+    publisher: { '@id': `${SITE_URL}/#organization` },
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     featureList: ['C2PA video Content Credentials', 'MP4/MOV container metadata', 'SEI marker scan', 'Frame watermark fallback', 'Local browser processing'],
   },
@@ -80,7 +92,7 @@ const jsonLd = [
 ];
 ---
 
-<Base title={title} description={description} canonical={canonical} lang="en" jsonLd={jsonLd} alternateLangs={['en']}>
+<Base title={title} description={description} canonical={canonical} lang="en" jsonLd={jsonLd} alternatePaths={{ en: '/en/ai-video-detector/', es: '/es/detector-de-videos-ia/' }}>
   <main class="page">
     <nav class="breadcrumb" aria-label="breadcrumb">
       <a href="/en/">Home</a>
@@ -88,26 +100,32 @@ const jsonLd = [
       <span>AI Video Detector</span>
     </nav>
 
-    <section class="hero card priority-seo-page" data-seo-intent="transactional-tool" data-tool-owner="ai-video-detector">
+    <section class="hero card priority-seo-page tool-hero" data-seo-intent="transactional-tool" data-tool-owner="ai-video-detector">
       <div class="eyebrow">Free · No upload · MP4 / MOV / WebM</div>
       <h1>Free AI Video Detector: check if a video is AI generated</h1>
       <p class="lead">
-        Drop an original video file to check it for AI provenance evidence: C2PA Content Credentials, generator
-        metadata from Sora, Veo, Kling and Runway, SEI markers, and known frame watermarks. Everything runs locally
-        in your browser, and every match shows the exact field it came from.
+        Drop an MP4 or MOV to see whether it carries proof of AI generation: C2PA credentials, Sora, Veo, Kling or
+        Runway metadata, and known watermarks. Your video never leaves the browser.
       </p>
       <div class="hero-cta">
         <a href="#upload-zone" class="btn-primary">Choose a video file</a>
-      </div>
-      <div class="notice warning">
-        <strong>Best with original files.</strong> Screen recordings and videos re-downloaded from social media
-        usually lose their metadata. No signal found is not the same as “not AI-generated.”
+        <button type="button" class="btn-secondary" data-file-ref="/samples/unboxing-video.mp4" data-sample-id="google-veo-sample">Try a real Veo sample</button>
       </div>
     </section>
 
     <Detector />
 
     <article class="card content-article">
+      <section class="priority-direct-answer" id="direct-answer">
+        <h2>What this detector can tell you</h2>
+        <p>
+          AICheck365 checks whether a video file still contains a record of how it was made. A valid C2PA manifest marked
+          trainedAlgorithmicMedia is strong evidence that the clip is AI-generated. Generator names in MP4 metadata, SEI
+          markers and watermarks are supporting clues. If the file contains none of these, the result is “no signal found”,
+          which is different from “not AI-generated”.
+        </p>
+      </section>
+
       <h2>What the AI video detector checks</h2>
       <table class="tool-glossary">
         <tbody>
@@ -125,20 +143,41 @@ const jsonLd = [
         container with the <a href="/en/tools/mp4-metadata-inspector/">MP4/MOV metadata inspector</a>.
       </p>
 
-      <h2>Video generators and the evidence they leave</h2>
-      <table class="tool-glossary">
-        <tbody>
-          {platforms.map(([href, label, value]) => <tr><th><a href={href}>{label}</a></th><td>{value}</td></tr>)}
-        </tbody>
-      </table>
-
-      <h2>Why this is not a “deepfake score”</h2>
+      <h2>A real result: Google Veo MP4</h2>
       <p>
-        Pixel classifiers return a probability that is hard to explain and easy to fool with re-encoding. AICheck365
-        reports only evidence stored in the file — a signed manifest, a metadata field, a known watermark — so you can
-        see why a result was reached and verify it yourself. The trade-off is honesty about gaps: when a platform strips
-        the evidence, the detector says so instead of guessing.
+        We ran an original Veo export through this page. It returned two findings: a high-confidence C2PA signal with
+        <code>digitalSourceType: trainedAlgorithmicMedia</code>, signed by Google LLC, and a medium-confidence MP4 field,
+        <code>©too: Google</code>. After a social platform re-encodes a clip, fields like these normally disappear. You can
+        load the file with the sample button above and see the raw values yourself.
       </p>
+
+      <h2>Video generators and the evidence they leave</h2>
+      <div class="table-scroll">
+        <table class="tool-glossary">
+          <thead><tr><th>Generator</th><th>What can be read</th><th>How we know</th></tr></thead>
+          <tbody>
+            {platforms.map(([href, label, value, basis]) => (
+              <tr><th>{href ? <a href={href}>{label}</a> : label}</th><td>{value}</td><td>{basis}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Four ways to check a video, and where each one fails</h2>
+      <p>
+        Most “AI video detectors” are classifiers. They look for texture and frequency artifacts left by diffusion models,
+        or for flicker and motion that does not hold together from frame to frame, then return a score. AICheck365 does
+        something else: it reports evidence stored in the file and shows you the field. The two approaches fail in
+        different places, so it is worth knowing which one you are using.
+      </p>
+      <div class="table-scroll">
+        <table class="tool-glossary">
+          <thead><tr><th>Method</th><th>What it looks at</th><th>Good at</th><th>Blind spot</th></tr></thead>
+          <tbody>
+            {methods.map(([label, ...cells]) => <tr><th>{label}</th>{cells.map((cell) => <td>{cell}</td>)}</tr>)}
+          </tbody>
+        </table>
+      </div>
 
       <h2>FAQ</h2>
       <dl class="faq-list">
@@ -152,6 +191,9 @@ const jsonLd = [
         <a href="/en/tools/c2pa-validator/">Validate a video’s C2PA manifest →</a>
         <a href="/en/tools/mp4-metadata-inspector/">Inspect MP4/MOV metadata →</a>
         <a href="/en/blog/how-to-detect-ai-videos/">How to tell if a video is AI generated →</a>
+        <a href="/en/blog/how-to-verify-deepfake-video/">How to verify a suspected deepfake video →</a>
+        <a href="/en/platforms/veo/">Google Veo video check →</a>
+        <a href="/en/blog/synthid-detector/">How SynthID Detector works →</a>
         <a href="/en/">AI image and video detector →</a>
       </div>
     </article>

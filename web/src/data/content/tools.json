@@ -187,11 +187,11 @@
     "pageType": "tool",
     "toolType": "ai-video-detector",
     "title": "Free AI Video Detector: Check MP4 & MOV Files Online | AICheck365",
-    "description": "Free AI video detector that runs in your browser: check MP4/MOV files for C2PA credentials, Sora, Veo, Kling and Runway metadata, and frame watermarks. No upload.",
+    "description": "Is this video AI? Free online AI video checker for MP4 and MOV files: reads C2PA credentials, Sora, Veo, Kling and Runway metadata and watermarks. No upload.",
     "canonical": "https://www.aicheck365.com/en/ai-video-detector/",
     "primaryKeyword": "ai video detector",
     "draft": false,
-    "updatedAt": "2026-09-24",
+    "updatedAt": "2026-12-26",
     "internalLinks": ["/en/blog/how-to-detect-ai-videos/", "/en/tools/mp4-metadata-inspector/", "/en/tools/c2pa-validator/", "/en/platforms/sora/", "/en/platforms/kling/", "/en/platforms/runway/"]
   },
   {
@@ -206,7 +206,7 @@
     "canonical": "https://www.aicheck365.com/ja/ai-illust-checker/",
     "primaryKeyword": "ai イラスト 判定",
     "draft": false,
-    "updatedAt": "2026-10-05",
+    "updatedAt": "2026-12-26",
     "internalLinks": ["/ja/tools/png-parameter-extractor/", "/ja/blog/how-to-detect-ai-images/", "/ja/platforms/stable-diffusion/", "/ja/platforms/comfyui/", "/ja/platforms/midjourney/", "/ja/platforms/firefly/", "/ja/platforms/gemini/"]
   },
   {
@@ -221,7 +221,7 @@
     "canonical": "https://www.aicheck365.com/ko/ai-image-checker/",
     "primaryKeyword": "ai 사진 판독기",
     "draft": false,
-    "updatedAt": "2026-11-01",
+    "updatedAt": "2026-12-26",
     "internalLinks": ["/ko/tools/png-parameter-extractor/", "/ko/blog/how-to-detect-ai-images/", "/ko/platforms/stable-diffusion/", "/ko/platforms/comfyui/", "/ko/platforms/midjourney/", "/ko/platforms/dall-e/", "/ko/platforms/firefly/", "/ko/platforms/gemini/"]
   },
   {
@@ -236,7 +236,7 @@
     "canonical": "https://www.aicheck365.com/zh-TW/ai-image-checker/",
     "primaryKeyword": "ai 圖片 辨識 網站",
     "draft": false,
-    "updatedAt": "2026-11-01",
+    "updatedAt": "2026-12-26",
     "internalLinks": ["/zh-TW/tools/png-parameter-extractor/", "/zh-TW/blog/how-to-detect-ai-images/", "/zh-TW/blog/what-is-c2pa/", "/zh-TW/platforms/stable-diffusion/", "/zh-TW/platforms/comfyui/", "/zh-TW/platforms/midjourney/", "/zh-TW/platforms/dall-e/", "/zh-TW/platforms/firefly/", "/zh-TW/platforms/gemini/"]
   },
   {
@@ -251,7 +251,7 @@
     "canonical": "https://www.aicheck365.com/es/detector-de-videos-ia/",
     "primaryKeyword": "detector de videos ia gratis",
     "draft": false,
-    "updatedAt": "2026-11-18",
+    "updatedAt": "2026-12-26",
     "internalLinks": ["/es/blog/how-to-detect-ai-videos/", "/es/platforms/sora/", "/es/platforms/kling/", "/es/platforms/runway/", "/es/"]
   },
   {
@@ -283,5 +283,20 @@
     "draft": false,
     "updatedAt": "2026-12-10",
     "internalLinks": ["/ja/ai-illust-checker/", "/ja/tools/c2pa-validator/", "/ja/tools/exif-xmp-reader/", "/ja/blog/how-to-detect-ai-images/", "/ja/platforms/comfyui/", "/ja/platforms/firefly/", "/ja/platforms/gemini/", "/ja/platforms/midjourney/"]
+  },
+  {
+    "id": "detector-de-imagenes-ia-es",
+    "slug": "detector-de-imagenes-ia",
+    "route": "/es/detector-de-imagenes-ia/",
+    "locale": "es",
+    "pageType": "tool",
+    "toolType": "ai-image-checker",
+    "title": "Detector de imágenes IA gratis: comprueba una foto | AICheck365",
+    "description": "Comprueba gratis si una imagen es IA: el detector lee C2PA, EXIF, XMP y parámetros PNG de ChatGPT, Gemini, Firefly o Stable Diffusion. Sin subir la foto.",
+    "canonical": "https://www.aicheck365.com/es/detector-de-imagenes-ia/",
+    "primaryKeyword": "comprobar si una imagen es ia",
+    "draft": false,
+    "updatedAt": "2026-12-26",
+    "internalLinks": ["/es/blog/how-to-detect-ai-images/", "/es/detector-de-videos-ia/", "/es/blog/how-to-verify-deepfake-video/", "/es/platforms/comfyui/", "/es/"]
   }
 ]

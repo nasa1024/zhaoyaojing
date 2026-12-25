@@ -26,6 +26,8 @@ interface Props {
   footerLinks?: NavItem[];
   footerLangs?: LangOption[];
   footerNote?: string;
+  /** Language -> path, for equivalent pages whose slugs differ per language. */
+  alternatePaths?: Record<string, string>;
 }
 
 const {
@@ -48,6 +50,7 @@ const {
   footerLinks: footerLinksProp,
   footerLangs: footerLangsProp,
   footerNote: footerNoteProp,
+  alternatePaths,
 } = Astro.props;
 
 const SITE_URL = 'https://www.aicheck365.com';
@@ -235,7 +238,8 @@ const FOOTER_LANGS = [
 ];
 const navLabels = NAV_LABELS[pageLang] ?? NAV_LABELS[DEFAULT_LANG];
 const chrome = getSiteChrome(pageLang);
-const pageAlternateLangs = (alternateLangs ?? SUPPORTED_LANGS).filter((lang) => SUPPORTED_LANGS.includes(lang));
+const pageAlternateLangs = (alternatePaths ? Object.keys(alternatePaths) : alternateLangs ?? SUPPORTED_LANGS).filter((lang) => SUPPORTED_LANGS.includes(lang));
+const alternatePath = (code: string) => alternatePaths?.[code] ?? localizedPath(canonicalPath, code);
 const defaultHeaderNavItems: NavItem[] = [
   { href: platformsHref, label: navLabels.platforms, i18n: 'nav.platforms' },
   { href: toolsHref, label: navLabels.tools, i18n: 'nav.tools', noLocalize: toolsNoLocalize },
@@ -269,7 +273,7 @@ const resolvedFooterNote = footerNoteProp ?? chrome.footerNote;
 const headerLangOptions = FOOTER_LANGS.map(([code, label]) => {
   const hasLocalizedVariant = !singleLang && pageAlternateLangs.includes(code);
   const href = hasLocalizedVariant
-    ? localizedPath(canonicalPath, code)
+    ? alternatePath(code)
     : (code === DEFAULT_LANG ? '/' : `/${code}/`);
   return { code, label, href };
 });
@@ -471,9 +475,9 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
     <link rel="canonical" href={canonicalHref} />
     {!singleLang && (
       <>
-        <link rel="alternate" hreflang="x-default" href={`${SITE_URL}${localizedPath(canonicalPath, 'en')}`} />
+        <link rel="alternate" hreflang="x-default" href={`${SITE_URL}${alternatePath('en')}`} />
         {pageAlternateLangs.map((lang) => (
-          <link rel="alternate" hreflang={lang} href={`${SITE_URL}${localizedPath(canonicalPath, lang)}`} />
+          <link rel="alternate" hreflang={lang} href={`${SITE_URL}${alternatePath(lang)}`} />
         ))}
       </>
     )}
@@ -571,7 +575,7 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
   </head>
   <body
     data-i18n-page={loadLangInit ? i18nPage : undefined}
-    data-single-lang={loadLangInit && singleLang ? 'true' : undefined}
+    data-single-lang={loadLangInit && (singleLang || alternatePaths) ? 'true' : undefined}
     data-page-type={bodyPageType}
     data-tool-type={bodyToolType}
     data-page-locale={bodyPageLocale}

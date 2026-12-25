@@ -399,3 +399,19 @@ test('marks /samples/ assets noindex and adds Cache-Control on public CSS/JS', a
   );
   assert.equal(missingWasm.headers.get('cache-control'), null);
 });
+
+test('turns the asset binding trailing-slash 307 into a 301 and leaves other redirects alone', async () => {
+  const redirectTo = (location) => ({
+    ASSETS: { fetch: async () => new Response(null, { status: 307, headers: { Location: location } }) },
+  });
+
+  const slash = await worker.fetch(
+    new Request('https://www.aicheck365.com/en/ai-video-detector?utm_source=x'),
+    redirectTo('/en/ai-video-detector/?utm_source=x'),
+  );
+  assert.equal(slash.status, 301);
+  assert.equal(slash.headers.get('location'), '/en/ai-video-detector/?utm_source=x');
+
+  const other = await worker.fetch(new Request('https://www.aicheck365.com/en/index.html'), redirectTo('/en/'));
+  assert.equal(other.status, 307);
+});

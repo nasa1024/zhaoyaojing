@@ -640,7 +640,9 @@ h2 {
 /* ── hero choreography: short, transform/opacity only, LCP-safe ── */
 @media (prefers-reduced-motion: no-preference) {
   .hero h1 { animation: pop-rise-t 640ms var(--ease) both; }
-  .hero .eyebrow, .hero .lead, .hero-actions, .trust-list { animation: pop-rise 640ms var(--ease) both; }
+  /* .lead is often the LCP element on phones: move it, never fade it in */
+  .hero .lead { animation: pop-rise-t 640ms var(--ease) both; }
+  .hero .eyebrow, .hero-actions, .trust-list { animation: pop-rise 640ms var(--ease) both; }
   .hero .lead { animation-delay: 90ms; }
   .hero-actions { animation-delay: 170ms; }
   .hero-visual { animation: pop-rise-v 800ms var(--ease) 140ms both; }
@@ -918,6 +920,7 @@ h2 {
 .priority-direct-answer p { margin-bottom: 0; font-size: 17px; }
 
 .table-scroll {
+  overflow-x: auto;
   border: 1.5px solid var(--pop-ink);
   border-radius: 12px;
   background-color: var(--surface);
@@ -1166,3 +1169,23 @@ a.tool-hub-card:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 
 
 /* Upload button in the hero of dedicated checker pages */
 .priority-seo-page .hero-cta { margin: 20px 0 6px; }
+/* Checker pages exist to be used: keep the upload zone close to the first
+   mobile screen. The jump link is redundant there because the zone follows. */
+@media (max-width: 640px) {
+  .hero.card.tool-hero { padding: 10px 0 14px; }
+  html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .tool-hero h1 { font-size: 28px; }
+  .tool-hero h1 { margin: 12px 0; }
+  .tool-hero .lead { font-size: 15px; line-height: 1.6; margin-bottom: 0; }
+  .tool-hero .hero-cta { margin: 12px 0 0; }
+  .tool-hero .hero-cta .btn-primary { display: none; }
+  .tool-hero + .primary-grid { margin-top: 12px; }
+}
+
+/* wide code samples and tables scroll or wrap inside the article on phones */
+.content-article pre, .comparison-table { max-width: 100%; overflow-x: auto; }
+.content-article :not(pre) > code, .research-meta dd { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .tool-glossary th, .tool-glossary td { padding-inline: 10px; overflow-wrap: anywhere; }
+  .table-scroll .tool-glossary { min-width: 460px; }
+  .table-scroll .tool-glossary th, .table-scroll .tool-glossary td { overflow-wrap: break-word; }
+}

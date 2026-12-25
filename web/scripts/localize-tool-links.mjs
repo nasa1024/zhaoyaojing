@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url';
 
 const SITE_URL = 'https://www.aicheck365.com';
 export const LOCALIZED_TOOL_LANGS = new Set(['zh-TW', 'ja', 'ko', 'de']);
+// These locales have no tool pages of their own. Their readers get the English
+// tools; a bare /tools/ link would drop them on the Simplified Chinese page.
+const ENGLISH_TOOL_LANGS = new Set(['fr', 'es', 'pt-BR']);
 
 function routeFromHtmlFile(filePath, distDir) {
   const relative = path.relative(distDir, filePath).split(path.sep).join('/');
@@ -16,7 +19,7 @@ function routeFromHtmlFile(filePath, distDir) {
 
 function localeFromPathname(pathname) {
   const [locale] = pathname.split('/').filter(Boolean);
-  return LOCALIZED_TOOL_LANGS.has(locale) ? locale : null;
+  return LOCALIZED_TOOL_LANGS.has(locale) || ENGLISH_TOOL_LANGS.has(locale) ? locale : null;
 }
 
 function isLocalizedToolPage(pathname, locale) {
@@ -48,11 +51,13 @@ export function rewriteLocalizedToolLinks(html, pathname) {
     return { html, replacements: 0 };
   }
 
-  const localizedRoot = `/${locale}/tools/`;
+  const usesEnglishTools = ENGLISH_TOOL_LANGS.has(locale);
+  const localizedRoot = usesEnglishTools ? '/en/tools/' : `/${locale}/tools/`;
+  const legacyRoots = usesEnglishTools ? ['/tools/'] : ['/en/tools/', '/tools/'];
   let output = html;
   let replacements = 0;
 
-  for (const legacyRoot of ['/en/tools/', '/tools/']) {
+  for (const legacyRoot of legacyRoots) {
     const result = replaceReference(output, legacyRoot, localizedRoot);
     output = result.html;
     replacements += result.replacements;
