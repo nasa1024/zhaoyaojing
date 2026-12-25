@@ -523,7 +523,12 @@ function initToolInspector() {
     window.__AICHECK_TOOL_LAST__ = report;
     outEl.innerHTML = cfg.view(report, L);
     outEl.classList.remove('hidden');
-    if (filterEl) filterEl.value = '';
+    if (filterEl) {
+      filterEl.value = '';
+      filterEl.disabled = false;
+    }
+    if (copyBtn) copyBtn.disabled = false;
+    if (exportBtn) exportBtn.disabled = false;
   }
 
   async function run(file) {
@@ -687,12 +692,20 @@ function initToolInspector() {
     run(fileInput.files[0]);
   }
 
-  mount.querySelectorAll('[data-sample-url]').forEach((btn) => {
+  const sampleBtns = [...mount.querySelectorAll('[data-sample-url]')];
+  let sampleRunning = false;
+  function setSampleButtonsDisabled(disabled) {
+    sampleBtns.forEach((b) => { b.disabled = disabled; });
+  }
+
+  sampleBtns.forEach((btn) => {
     const loadSample = async () => {
-      if (isRunning) return;
+      if (sampleRunning || isRunning) return;
       const sampleUrl = btn.getAttribute('data-sample-url');
       const sampleName = btn.getAttribute('data-sample-name') || sampleUrl?.split('/').pop() || 'sample.jpg';
       if (!sampleUrl) return;
+      sampleRunning = true;
+      setSampleButtonsDisabled(true);
       try {
         setStatus(L.loading || '正在加载样本…');
         const resp = await fetch(sampleUrl);
@@ -708,6 +721,9 @@ function initToolInspector() {
           retryLabel: L.retry || '重试',
           onRetry: loadSample,
         });
+      } finally {
+        sampleRunning = false;
+        setSampleButtonsDisabled(false);
       }
     };
     btn.addEventListener('click', loadSample);

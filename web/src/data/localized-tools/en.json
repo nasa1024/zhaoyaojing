@@ -82,6 +82,13 @@
       "unsigned": "Unsigned"
     }
   },
+  "samples": {
+    "fireflyC2pa": "Try Adobe Firefly C2PA sample →",
+    "tamperedC2pa": "Try tampered C2PA sample →",
+    "exifJpeg": "Try Adobe Firefly JPEG sample →",
+    "comfyuiPng": "Try ComfyUI / SDXL PNG sample →",
+    "veoMp4": "Try Google Veo MP4 sample →"
+  },
   "tools": {
     "c2pa-validator": {
       "title": "C2PA Validator | AICheck365",
