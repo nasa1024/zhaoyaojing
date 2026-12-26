@@ -208,6 +208,9 @@ test.describe('Inline history controls and full localization', () => {
   }) => {
     const seed = makeSeedHistory(Date.now());
     await page.addInitScript((items) => {
+      // Init scripts also run in every iframe that ad and analytics tags add,
+      // which would write the deleted entry back.
+      if (window !== window.top) return;
       localStorage.setItem('aicheck_history', JSON.stringify(items));
       localStorage.setItem('theme', 'light');
       localStorage.setItem('lang', 'en');
