@@ -62,9 +62,13 @@ const CRITICAL_KEYS = [
   'result.heuristic.state',
   'result.heuristic.level',
   'result.heuristic.note',
+  'result.expired.state',
+  'result.expired.level',
+  'result.expired.note',
   // SynthID Detector handoff
   'result.synthid.title',
   'result.synthid.partner',
+  'result.synthid.hint',
   'result.synthid.none',
   'result.synthid.note',
   'result.synthid.cta',

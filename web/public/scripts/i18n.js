@@ -1311,7 +1311,7 @@ for (const [lang, labels] of Object.entries(RESULT_LABELS)) {
   if (translations[lang]) Object.assign(translations[lang], labels);
 }
 
-// ─── Declared origin and heuristic-only labels (merged above) ──
+// ─── Declared origin, heuristic-only and expired-certificate labels ──
 const ORIGIN_LABELS = {
   'zh-CN': {
     'result.origin': '文件声明的来源',
@@ -1335,6 +1335,10 @@ const ORIGIN_LABELS = {
     'result.heuristic.level': '启发式线索（文件未声明）',
     'result.heuristic.note':
       '这些线索来自文件名、缺失的相机字段或画面统计。文件里没有写明由 AI 生成，不能据此下结论。',
+    'result.expired.state': '签名证书已过期',
+    'result.expired.level': '签名与内容一致，证书已过期',
+    'result.expired.note':
+      '签名与文件内容一致，说明签名之后没有被改动。但证书已过期，无法确认签名时证书是否有效，所以这份来源声明不能算已验证。',
   },
   'zh-TW': {
     'result.origin': '檔案聲明的來源',
@@ -1358,6 +1362,10 @@ const ORIGIN_LABELS = {
     'result.heuristic.level': '啟發式線索（檔案未聲明）',
     'result.heuristic.note':
       '這些線索來自檔名、缺少的相機欄位或畫面統計。檔案裡沒有寫明由 AI 生成，不能據此下結論。',
+    'result.expired.state': '簽章憑證已過期',
+    'result.expired.level': '簽章與內容一致，憑證已過期',
+    'result.expired.note':
+      '簽章與檔案內容一致，表示簽署之後沒有被改動。但憑證已過期，無法確認簽署時憑證是否有效，所以這份來源聲明不能算已驗證。',
   },
   en: {
     'result.origin': 'Origin declared by the file',
@@ -1381,6 +1389,10 @@ const ORIGIN_LABELS = {
     'result.heuristic.level': 'Heuristic clues (not declared by the file)',
     'result.heuristic.note':
       'These clues come from the file name, missing camera fields or image statistics. The file itself does not say it was made with AI, so they are not conclusive.',
+    'result.expired.state': 'Signing certificate has expired',
+    'result.expired.level': 'Signature matches the content, certificate expired',
+    'result.expired.note':
+      'The signature matches the file’s content, so nothing has changed since it was signed. But the certificate has expired, and we cannot confirm that it was valid at the time of signing. This origin claim does not count as verified.',
   },
   ja: {
     'result.origin': 'ファイルに記載された出所',
@@ -1404,6 +1416,10 @@ const ORIGIN_LABELS = {
     'result.heuristic.level': 'ヒューリスティックな手がかり（ファイルに記載なし）',
     'result.heuristic.note':
       'ファイル名、カメラ情報の欠落、画像の統計から得た手がかりです。AIで作成したという記載はファイルにないため、これだけでは判断できません。',
+    'result.expired.state': '署名証明書の有効期限切れ',
+    'result.expired.level': '署名は内容と一致、証明書は期限切れ',
+    'result.expired.note':
+      '署名はファイルの内容と一致しており、署名後の変更はありません。ただし証明書の有効期限が切れており、署名時点で有効だったかを確認できないため、この出所の主張は検証済みとはいえません。',
   },
   ko: {
     'result.origin': '파일에 선언된 출처',
@@ -1427,6 +1443,10 @@ const ORIGIN_LABELS = {
     'result.heuristic.level': '휴리스틱 단서(파일에 선언되지 않음)',
     'result.heuristic.note':
       '파일 이름, 누락된 카메라 필드 또는 이미지 통계에서 얻은 단서입니다. 파일 자체에는 AI로 만들었다는 기록이 없으므로 이것만으로 결론을 내릴 수 없습니다.',
+    'result.expired.state': '서명 인증서 만료됨',
+    'result.expired.level': '서명은 내용과 일치, 인증서는 만료됨',
+    'result.expired.note':
+      '서명이 파일 내용과 일치하므로 서명 후에 변경되지 않았습니다. 하지만 인증서가 만료되어 서명 당시 유효했는지 확인할 수 없으므로, 이 출처 주장은 검증된 것으로 볼 수 없습니다.',
   },
   de: {
     'result.origin': 'In der Datei angegebene Herkunft',
@@ -1451,6 +1471,10 @@ const ORIGIN_LABELS = {
     'result.heuristic.level': 'Heuristische Hinweise (nicht in der Datei angegeben)',
     'result.heuristic.note':
       'Diese Hinweise stammen aus dem Dateinamen, fehlenden Kamerafeldern oder Bildstatistiken. Die Datei selbst gibt nicht an, mit KI erstellt worden zu sein. Sie sind daher kein Beweis.',
+    'result.expired.state': 'Signaturzertifikat abgelaufen',
+    'result.expired.level': 'Signatur passt zum Inhalt, Zertifikat abgelaufen',
+    'result.expired.note':
+      'Die Signatur passt zum Inhalt der Datei, seit dem Signieren wurde also nichts verändert. Das Zertifikat ist aber abgelaufen, und wir können nicht bestätigen, dass es beim Signieren gültig war. Diese Herkunftsangabe gilt daher nicht als verifiziert.',
   },
   fr: {
     'result.origin': 'Origine déclarée par le fichier',
@@ -1475,6 +1499,10 @@ const ORIGIN_LABELS = {
     'result.heuristic.level': 'Indices heuristiques (non déclarés par le fichier)',
     'result.heuristic.note':
       'Ces indices viennent du nom du fichier, de champs d’appareil photo manquants ou de statistiques d’image. Le fichier lui-même n’indique pas avoir été créé par IA : ils ne suffisent donc pas à conclure.',
+    'result.expired.state': 'Certificat de signature expiré',
+    'result.expired.level': 'Signature conforme au contenu, certificat expiré',
+    'result.expired.note':
+      'La signature correspond au contenu du fichier : rien n’a changé depuis la signature. Mais le certificat a expiré et nous ne pouvons pas confirmer qu’il était valide au moment de la signature. Cette déclaration d’origine n’est donc pas considérée comme vérifiée.',
   },
   es: {
     'result.origin': 'Origen declarado por el archivo',
@@ -1499,6 +1527,10 @@ const ORIGIN_LABELS = {
     'result.heuristic.level': 'Pistas heurísticas (no declaradas por el archivo)',
     'result.heuristic.note':
       'Estas pistas provienen del nombre del archivo, de campos de cámara ausentes o de estadísticas de la imagen. El archivo no indica que se haya creado con IA, así que no son concluyentes.',
+    'result.expired.state': 'Certificado de firma caducado',
+    'result.expired.level': 'La firma coincide con el contenido, certificado caducado',
+    'result.expired.note':
+      'La firma coincide con el contenido del archivo, así que nada ha cambiado desde que se firmó. Pero el certificado ha caducado y no podemos confirmar que fuera válido en el momento de la firma. Esta declaración de origen no se considera verificada.',
   },
   'pt-BR': {
     'result.origin': 'Origem declarada pelo arquivo',
@@ -1523,6 +1555,10 @@ const ORIGIN_LABELS = {
     'result.heuristic.level': 'Pistas heurísticas (não declaradas pelo arquivo)',
     'result.heuristic.note':
       'Essas pistas vêm do nome do arquivo, de campos de câmera ausentes ou de estatísticas da imagem. O arquivo não informa que foi criado com IA, portanto elas não são conclusivas.',
+    'result.expired.state': 'Certificado de assinatura expirado',
+    'result.expired.level': 'A assinatura corresponde ao conteúdo, certificado expirado',
+    'result.expired.note':
+      'A assinatura corresponde ao conteúdo do arquivo, portanto nada mudou desde que ele foi assinado. Mas o certificado expirou e não podemos confirmar que era válido no momento da assinatura. Esta declaração de origem não é considerada verificada.',
   },
 };
 for (const [lang, labels] of Object.entries(ORIGIN_LABELS)) {
@@ -1535,6 +1571,8 @@ const SYNTHID_LABELS = {
     'result.synthid.title': '再查一层：SynthID 水印',
     'result.synthid.partner':
       '这个文件的来源信号指向 SynthID 合作方（Google、OpenAI、NVIDIA、Kakao）。可以把同一个原文件上传到 Google 的 SynthID Detector，确认像素里的隐形水印是否还在。',
+    'result.synthid.hint':
+      '文件名等线索提到了 SynthID 合作方（Google、OpenAI、NVIDIA、Kakao）的工具，但文件里没有写明。可以把这个文件上传到 Google 的 SynthID Detector，查一下像素里有没有隐形水印。',
     'result.synthid.none':
       '元数据可能已被截图或压缩洗掉，但 SynthID 隐形水印织在像素里，通常还在。如果文件可能来自 Google、OpenAI、NVIDIA 或 Kakao，可以用 Google 的 SynthID Detector 再查一次。',
     'result.synthid.note': 'SynthID Detector 需要登录并把文件上传给 Google；本站不会代为上传。',
@@ -1545,6 +1583,8 @@ const SYNTHID_LABELS = {
     'result.synthid.title': '再查一層：SynthID 浮水印',
     'result.synthid.partner':
       '這個檔案的來源訊號指向 SynthID 合作方（Google、OpenAI、NVIDIA、Kakao）。可以把同一個原始檔上傳到 Google 的 SynthID Detector，確認畫素裡的隱形浮水印是否還在。',
+    'result.synthid.hint':
+      '檔名等線索提到了 SynthID 合作方（Google、OpenAI、NVIDIA、Kakao）的工具，但檔案裡沒有寫明。可以把這個檔案上傳到 Google 的 SynthID Detector，查一下畫素裡有沒有隱形浮水印。',
     'result.synthid.none':
       'metadata 可能已被截圖或壓縮洗掉，但 SynthID 隱形浮水印織在畫素裡，通常還在。如果檔案可能來自 Google、OpenAI、NVIDIA 或 Kakao，可以用 Google 的 SynthID Detector 再查一次。',
     'result.synthid.note': 'SynthID Detector 需要登入並把檔案上傳給 Google；本站不會代為上傳。',
@@ -1555,6 +1595,8 @@ const SYNTHID_LABELS = {
     'result.synthid.title': 'One more layer: the SynthID watermark',
     'result.synthid.partner':
       'This file’s origin signals point to a SynthID partner (Google, OpenAI, NVIDIA or Kakao). Upload the same original file to Google’s SynthID Detector to confirm the invisible pixel watermark is still there.',
+    'result.synthid.hint':
+      'Clues such as the file name mention a tool from a SynthID partner (Google, OpenAI, NVIDIA or Kakao), but nothing in the file declares it. You can upload the file to Google’s SynthID Detector to check its pixels for an invisible watermark.',
     'result.synthid.none':
       'Screenshots and compression may have stripped the metadata, but the SynthID watermark is woven into the pixels and often survives. If the file may come from Google, OpenAI, NVIDIA or Kakao, check it with Google’s SynthID Detector.',
     'result.synthid.note':
@@ -1566,6 +1608,8 @@ const SYNTHID_LABELS = {
     'result.synthid.title': 'もう一段の確認：SynthID 透かし',
     'result.synthid.partner':
       'このファイルの出所シグナルは SynthID 提携企業（Google、OpenAI、NVIDIA、Kakao）を示しています。同じ元ファイルを Google の SynthID Detector にアップロードすると、画素内の不可視透かしが残っているか確認できます。',
+    'result.synthid.hint':
+      'ファイル名などの手がかりには SynthID 提携企業（Google、OpenAI、NVIDIA、Kakao）のツール名がありますが、ファイル自体には記載がありません。このファイルを Google の SynthID Detector にアップロードすると、画素に不可視透かしがあるか確認できます。',
     'result.synthid.none':
       'スクリーンショットや圧縮でメタデータが消えていても、SynthID 透かしは画素に埋め込まれているため残っていることがあります。Google、OpenAI、NVIDIA、Kakao 由来の可能性があるなら、Google の SynthID Detector で確認してください。',
     'result.synthid.note':
@@ -1577,6 +1621,8 @@ const SYNTHID_LABELS = {
     'result.synthid.title': '한 단계 더: SynthID 워터마크',
     'result.synthid.partner':
       '이 파일의 출처 신호는 SynthID 파트너(Google, OpenAI, NVIDIA, Kakao)를 가리킵니다. 같은 원본 파일을 Google의 SynthID Detector에 올려 픽셀 속 보이지 않는 워터마크가 남아 있는지 확인할 수 있습니다.',
+    'result.synthid.hint':
+      '파일 이름 등의 단서에 SynthID 파트너(Google, OpenAI, NVIDIA, Kakao)의 도구가 나오지만, 파일 자체에는 기록되어 있지 않습니다. 이 파일을 Google의 SynthID Detector에 올려 픽셀에 보이지 않는 워터마크가 있는지 확인할 수 있습니다.',
     'result.synthid.none':
       '스크린샷이나 압축으로 메타데이터가 지워졌더라도 SynthID 워터마크는 픽셀에 새겨져 있어 남아 있는 경우가 많습니다. Google, OpenAI, NVIDIA, Kakao에서 만든 파일일 수 있다면 Google의 SynthID Detector로 확인해 보세요.',
     'result.synthid.note':
@@ -1588,6 +1634,8 @@ const SYNTHID_LABELS = {
     'result.synthid.title': 'Eine weitere Ebene: das SynthID-Wasserzeichen',
     'result.synthid.partner':
       'Die Herkunftssignale dieser Datei deuten auf einen SynthID-Partner (Google, OpenAI, NVIDIA oder Kakao). Laden Sie dieselbe Originaldatei in Googles SynthID Detector hoch, um zu prüfen, ob das unsichtbare Pixel-Wasserzeichen noch vorhanden ist.',
+    'result.synthid.hint':
+      'Hinweise wie der Dateiname nennen ein Tool eines SynthID-Partners (Google, OpenAI, NVIDIA oder Kakao), in der Datei selbst steht davon nichts. Sie können die Datei in Googles SynthID Detector hochladen und ihre Pixel auf ein unsichtbares Wasserzeichen prüfen.',
     'result.synthid.none':
       'Screenshots und Kompression haben die Metadaten womöglich entfernt, doch das SynthID-Wasserzeichen steckt in den Pixeln und bleibt oft erhalten. Könnte die Datei von Google, OpenAI, NVIDIA oder Kakao stammen, prüfen Sie sie mit Googles SynthID Detector.',
     'result.synthid.note':
@@ -1599,6 +1647,8 @@ const SYNTHID_LABELS = {
     'result.synthid.title': 'Une vérification de plus : le filigrane SynthID',
     'result.synthid.partner':
       "Les signaux d'origine de ce fichier pointent vers un partenaire SynthID (Google, OpenAI, NVIDIA ou Kakao). Importez le même fichier original dans SynthID Detector de Google pour vérifier que le filigrane invisible est toujours présent dans les pixels.",
+    'result.synthid.hint':
+      'Des indices comme le nom du fichier mentionnent un outil d’un partenaire SynthID (Google, OpenAI, NVIDIA ou Kakao), mais rien dans le fichier ne le déclare. Vous pouvez l’importer dans SynthID Detector de Google pour chercher un filigrane invisible dans ses pixels.',
     'result.synthid.none':
       "Les captures d'écran et la compression ont peut-être effacé les métadonnées, mais le filigrane SynthID est inscrit dans les pixels et survit souvent. Si le fichier peut venir de Google, OpenAI, NVIDIA ou Kakao, vérifiez-le avec SynthID Detector de Google.",
     'result.synthid.note':
@@ -1610,6 +1660,8 @@ const SYNTHID_LABELS = {
     'result.synthid.title': 'Una capa más: la marca de agua SynthID',
     'result.synthid.partner':
       'Las señales de origen de este archivo apuntan a un socio de SynthID (Google, OpenAI, NVIDIA o Kakao). Sube el mismo archivo original a SynthID Detector de Google para confirmar que la marca de agua invisible sigue en los píxeles.',
+    'result.synthid.hint':
+      'Pistas como el nombre del archivo mencionan una herramienta de un socio de SynthID (Google, OpenAI, NVIDIA o Kakao), pero nada en el archivo lo declara. Puedes subirlo a SynthID Detector de Google para comprobar si sus píxeles contienen una marca de agua invisible.',
     'result.synthid.none':
       'Las capturas de pantalla y la compresión pueden haber borrado los metadatos, pero la marca de agua SynthID está tejida en los píxeles y suele sobrevivir. Si el archivo puede venir de Google, OpenAI, NVIDIA o Kakao, compruébalo con SynthID Detector de Google.',
     'result.synthid.note':
@@ -1621,6 +1673,8 @@ const SYNTHID_LABELS = {
     'result.synthid.title': 'Mais uma camada: a marca d’água SynthID',
     'result.synthid.partner':
       'Os sinais de origem deste arquivo apontam para um parceiro do SynthID (Google, OpenAI, NVIDIA ou Kakao). Envie o mesmo arquivo original ao SynthID Detector do Google para confirmar se a marca d’água invisível ainda está nos pixels.',
+    'result.synthid.hint':
+      'Pistas como o nome do arquivo mencionam uma ferramenta de um parceiro do SynthID (Google, OpenAI, NVIDIA ou Kakao), mas nada no arquivo declara isso. Você pode enviá-lo ao SynthID Detector do Google para verificar se há uma marca d’água invisível nos pixels.',
     'result.synthid.none':
       'Capturas de tela e compressão podem ter apagado os metadados, mas a marca d’água SynthID fica nos pixels e costuma sobreviver. Se o arquivo pode ter vindo do Google, OpenAI, NVIDIA ou Kakao, verifique-o no SynthID Detector do Google.',
     'result.synthid.note':

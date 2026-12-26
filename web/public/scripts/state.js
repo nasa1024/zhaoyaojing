@@ -72,6 +72,19 @@ export function hasFieldConflict(report) {
   return cameraLike && aiTool;
 }
 
+// The signing certificate has expired and nothing else failed, so the signature
+// still matches the file. The engine has no trust list, which makes "untrusted"
+// normal here.
+function onlyCertificateExpired(prov) {
+  const EXPIRED = 'signingCredential.expired';
+  const codes = (prov.validation_status || []).map((issue) => issue.code);
+  return (
+    prov.state === 'invalid' &&
+    codes.includes(EXPIRED) &&
+    codes.every((code) => code === EXPIRED || code === 'signingCredential.untrusted')
+  );
+}
+
 // Plain-text origin for exports, e.g. "openai / gpt-image-2".
 function originText(attribution) {
   if (!attribution) return '';
@@ -121,6 +134,8 @@ export function deriveEvidenceState(report) {
     // Nothing in the file declares an AI origin; only the file name, missing
     // camera fields or image statistics point to one.
     heuristicOnly: report.evidence_level === 'heuristic',
+    // Still state D, but without a broken signature or conflicting fields.
+    certificateExpired: onlyCertificateExpired(prov) && !hasFieldConflict(report),
     hasProvenanceAi: manifestPointsToAi(prov.manifest),
   };
 }
