@@ -6,8 +6,8 @@ Thanks for your interest in contributing! Here's how to get started.
 
 ```bash
 # Clone the repo
-git clone https://github.com/MatrixA/aicheck.git
-cd aicheck
+git clone https://github.com/nasa1024/zhaoyaojing.git
+cd zhaoyaojing
 
 # Enable repository-managed Git hooks (runs CI Rust & web checks on staged changes)
 git config core.hooksPath .githooks
@@ -16,7 +16,7 @@ git config core.hooksPath .githooks
 cargo build
 
 # Run non-LFS tests
-cargo test --lib --bins --test audio_detection --test audio_id3
+cargo test --lib --bins --test attribution --test audio_detection --test audio_id3
 
 # Run the CLI
 cargo run -- check photo.jpg
@@ -44,7 +44,7 @@ cargo fmt -- --check
 cargo clippy --all-targets -- -D warnings
 
 # Non-LFS test suite (CI: test job)
-cargo test --lib --bins --test audio_detection --test audio_id3
+cargo test --lib --bins --test attribution --test audio_detection --test audio_id3
 
 # Release build verification (CI: test job)
 cargo build --release
@@ -66,7 +66,7 @@ npm run check
 # Build site, minify public assets, localize tool links, generate llms.txt, and run SEO QA
 npm run build
 
-# Run canonical-host Worker, tool-link localization, and llms.txt unit tests
+# Run wasm engine, canonical-host Worker, tool-link localization, and llms.txt unit tests
 npm run test:worker
 
 # Run country performance report unit tests
@@ -96,7 +96,7 @@ New detectors go in `src/detector/`. Implement detection logic, then register it
 
 ## Reporting Bugs
 
-Use the [bug report template](https://github.com/MatrixA/aicheck/issues/new?template=bug_report.md) and include:
+Use the [bug report template](https://github.com/nasa1024/zhaoyaojing/issues/new?template=bug_report.md) and include:
 - The file you tested (or a description if you can't share it)
 - Expected vs actual output
 - Your OS and Rust version

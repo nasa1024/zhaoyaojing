@@ -1,4 +1,9 @@
-use crate::known_tools;
+use crate::{
+    aigc_core::{self, AigcLabel, MediaKind},
+    attribution_core::{AttributionScope, Evidence},
+    known_tools,
+    metadata_core::find_subsequence,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)]
@@ -10,9 +15,21 @@ pub(crate) enum CoreConfidence {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Mp4HitKind {
-    ToolMatch { label: String, value: String },
-    AigcLabel { produce_id: Option<String> },
-    SeiMarker { marker: String },
+    ToolMatch {
+        label: String,
+        value: String,
+    },
+    AigcLabel {
+        produce_id: Option<String>,
+    },
+    /// Vendor marker inside a video SEI unit.
+    SeiMarker {
+        marker: String,
+    },
+    /// Vendor marker that only appears as raw bytes in the media data.
+    RawMarker {
+        marker: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +37,7 @@ pub(crate) struct Mp4MetadataHit {
     pub confidence: CoreConfidence,
     pub kind: Mp4HitKind,
     pub tool: Option<String>,
+    pub evidence: Evidence,
     pub details: Vec<(String, String)>,
 }
 
@@ -47,19 +65,17 @@ pub(crate) struct Mp4Inspection {
 const MP4_TOOL_MAPPINGS: &[(&str, &str, CoreConfidence)] =
     &[("google", "google veo", CoreConfidence::Medium)];
 
-const AIGC_PRODUCER_MAPPINGS: &[(&str, &str)] = &[("001191330106MA2CFLDG4R10001", "wan")];
-
-const SEI_MARKERS: &[(&[u8], &str)] = &[
-    (b"kling-ai", "kling"),
-    (b"sora", "sora"),
-    (b"runway", "runway"),
-    (b"pika-labs", "pika"),
-    (b"luma-ai", "luma"),
-    (b"hailuo", "hailuo"),
-    (b"pixverse", "pixverse"),
-    (b"vidu-ai", "vidu"),
-    (b"genmo", "genmo"),
-    (b"haiper", "haiper"),
+const SEI_MARKERS: &[(&str, &str)] = &[
+    ("kling-ai", "kling"),
+    ("sora", "sora"),
+    ("runway", "runway"),
+    ("pika-labs", "pika"),
+    ("luma-ai", "luma"),
+    ("hailuo", "hailuo"),
+    ("pixverse", "pixverse"),
+    ("vidu-ai", "vidu"),
+    ("genmo", "genmo"),
+    ("haiper", "haiper"),
 ];
 
 #[allow(dead_code)]
@@ -95,7 +111,7 @@ pub(crate) fn detect_from_parts(
     hits.extend(detect_ilst_tools(entries));
     hits.extend(detect_aigc_label(entries));
     if let Some(scan_data) = mdat_prefix {
-        hits.extend(detect_sei_markers_in_slice(scan_data));
+        hits.extend(detect_vendor_markers(scan_data));
     }
     hits
 }
@@ -194,6 +210,16 @@ fn get_box(data: &[u8], start: usize, end: usize, box_type: &[u8; 4]) -> Option<
         .into_iter()
         .find(|b| &b.box_type == box_type)
         .map(|b| (b.content_start, b.box_end))
+}
+
+/// Contents of the top-level `uuid` boxes with this identifier.
+#[allow(dead_code)]
+pub(crate) fn uuid_boxes<'a>(data: &'a [u8], id: &[u8; 16]) -> Vec<&'a [u8]> {
+    find_boxes(data, 0, data.len())
+        .into_iter()
+        .filter(|item| &item.box_type == b"uuid")
+        .filter_map(|item| data.get(item.content_start..item.box_end)?.strip_prefix(id))
+        .collect()
 }
 
 fn box_type_to_string(box_type: &[u8; 4]) -> String {
@@ -421,6 +447,7 @@ fn detect_ilst_tools(entries: &[(String, String)]) -> Vec<Mp4MetadataHit> {
             "\u{a9}swr" => "Software",
             _ => key.as_str(),
         };
+        let evidence = Evidence::declared(AttributionScope::Provider, format!("MP4.{key}"), value);
         if let Some(tool_name) = known_tools::match_ai_tool(value) {
             hits.push(Mp4MetadataHit {
                 confidence: CoreConfidence::Medium,
@@ -429,6 +456,7 @@ fn detect_ilst_tools(entries: &[(String, String)]) -> Vec<Mp4MetadataHit> {
                     value: value.clone(),
                 },
                 tool: Some(tool_name.to_string()),
+                evidence,
                 details: vec![(key.clone(), value.clone())],
             });
             continue;
@@ -443,6 +471,7 @@ fn detect_ilst_tools(entries: &[(String, String)]) -> Vec<Mp4MetadataHit> {
                         value: value.clone(),
                     },
                     tool: Some(mapped_tool.to_string()),
+                    evidence,
                     details: vec![(key.clone(), value.clone())],
                 });
                 break;
@@ -458,54 +487,100 @@ fn detect_aigc_label(entries: &[(String, String)]) -> Vec<Mp4MetadataHit> {
         if !key.eq_ignore_ascii_case("AIGC") {
             continue;
         }
-        let has_ai_label = value.contains("\"Label\":\"1\"") || value.contains("\"Label\": \"1\"");
-        if !has_ai_label {
+        let Some(label) = aigc_core::parse(value).filter(AigcLabel::is_ai) else {
             continue;
-        }
-        let produce_id = crate::metadata_core::extract_json_field(value, "ProduceID");
-        let content_producer = crate::metadata_core::extract_json_field(value, "ContentProducer");
-        let tool = content_producer.as_deref().and_then(|cp| {
-            AIGC_PRODUCER_MAPPINGS
-                .iter()
-                .find(|(id, _)| cp == *id)
-                .map(|(_, tool)| tool.to_string())
-        });
+        };
+        let attribution = aigc_core::attribute(&label, MediaKind::Video);
         let mut details = vec![("AIGC".to_string(), value.clone())];
-        if let Some(ref pid) = produce_id {
-            details.push(("ProduceID".to_string(), pid.clone()));
+        if let Some(produce_id) = &label.produce_id {
+            details.push(("ProduceID".to_string(), produce_id.clone()));
+        }
+        if let Some(propagator) = label.content_propagator {
+            details.push(("ContentPropagator".to_string(), propagator));
         }
         hits.push(Mp4MetadataHit {
             confidence: CoreConfidence::Medium,
-            kind: Mp4HitKind::AigcLabel { produce_id },
-            tool,
+            kind: Mp4HitKind::AigcLabel {
+                produce_id: label.produce_id,
+            },
+            tool: attribution.tool.map(str::to_string),
+            evidence: attribution.evidence("MP4.AIGC"),
             details,
         });
     }
     hits
 }
 
-pub(crate) fn find_sei_markers_in_slice(scan_data: &[u8]) -> Vec<(&'static [u8], &'static str)> {
-    let mut matches = Vec::new();
-    for &(marker, tool_name) in SEI_MARKERS {
-        if scan_data.windows(marker.len()).any(|w| w == marker) {
-            matches.push((marker, tool_name));
-        }
+/// True for H.264 SEI units (type 6, whose `nal_ref_idc` is always 0) and H.265
+/// prefix / suffix SEI units (types 39 and 40, with a non-zero temporal ID + 1).
+fn is_sei_nal(nal: &[u8]) -> bool {
+    match nal {
+        [0x06, ..] => true,
+        [header, next, ..] => matches!(header >> 1, 39 | 40) && next & 0x07 != 0,
+        _ => false,
     }
-    matches
 }
 
-fn detect_sei_markers_in_slice(scan_data: &[u8]) -> Vec<Mp4MetadataHit> {
-    find_sei_markers_in_slice(scan_data)
+/// SEI units at the start of the media data. Walks NAL units with 4-byte length
+/// prefixes and stops at the first implausible one, e.g. when an interleaved
+/// audio chunk is reached.
+fn sei_units(mdat: &[u8]) -> Vec<&[u8]> {
+    let mut units = Vec::new();
+    let mut rest = mdat;
+    while let Some((len, tail)) = rest.split_first_chunk::<4>() {
+        let len = u32::from_be_bytes(*len) as usize;
+        // The top header bit of a NAL unit is always zero.
+        let Some(nal) = tail
+            .get(..len)
+            .filter(|nal| nal.first().is_some_and(|header| header & 0x80 == 0))
+        else {
+            break;
+        };
+        if is_sei_nal(nal) {
+            units.push(nal);
+        }
+        rest = &tail[len..];
+    }
+    units
+}
+
+/// Vendor markers in the leading media data: `(marker, tool, inside a SEI unit)`.
+pub(crate) fn find_vendor_markers(scan_data: &[u8]) -> Vec<(&'static str, &'static str, bool)> {
+    let units = sei_units(scan_data);
+    SEI_MARKERS
+        .iter()
+        .filter_map(|&(marker, tool)| {
+            let found_in = |data: &[u8]| find_subsequence(data, marker.as_bytes()).is_some();
+            let in_sei = units.iter().any(|unit| found_in(unit));
+            (in_sei || found_in(scan_data)).then_some((marker, tool, in_sei))
+        })
+        .collect()
+}
+
+/// Markers inside SEI units are declarations. The same bytes elsewhere in the
+/// media data can be a coincidence, so they are only a weak heuristic.
+fn detect_vendor_markers(scan_data: &[u8]) -> Vec<Mp4MetadataHit> {
+    find_vendor_markers(scan_data)
         .into_iter()
-        .map(|(marker, tool_name)| {
-            let marker_str = String::from_utf8_lossy(marker).to_string();
-            Mp4MetadataHit {
-                confidence: CoreConfidence::Medium,
-                kind: Mp4HitKind::SeiMarker {
-                    marker: marker_str.clone(),
-                },
-                tool: Some(tool_name.to_string()),
-                details: vec![("SEI marker".to_string(), marker_str)],
+        .map(|(marker, tool, in_sei)| {
+            let marker = marker.to_string();
+            let detail = |key: &str| vec![(key.to_string(), marker.clone())];
+            if in_sei {
+                Mp4MetadataHit {
+                    confidence: CoreConfidence::Medium,
+                    details: detail("SEI marker"),
+                    evidence: Evidence::declared(AttributionScope::Provider, "MP4.SEI", &marker),
+                    kind: Mp4HitKind::SeiMarker { marker },
+                    tool: Some(tool.to_string()),
+                }
+            } else {
+                Mp4MetadataHit {
+                    confidence: CoreConfidence::Low,
+                    details: detail("mdat marker (unverified)"),
+                    evidence: Evidence::heuristic(),
+                    kind: Mp4HitKind::RawMarker { marker },
+                    tool: Some(tool.to_string()),
+                }
             }
         })
         .collect()
@@ -514,33 +589,6 @@ fn detect_sei_markers_in_slice(scan_data: &[u8]) -> Vec<Mp4MetadataHit> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_extract_json_field() {
-        let json = r#"{"Label":"1","ProduceID":"abc-123","Other":"val"}"#;
-        assert_eq!(
-            crate::metadata_core::extract_json_field(json, "Label"),
-            Some("1".to_string())
-        );
-        assert_eq!(
-            crate::metadata_core::extract_json_field(json, "ProduceID"),
-            Some("abc-123".to_string())
-        );
-        assert_eq!(
-            crate::metadata_core::extract_json_field(json, "Missing"),
-            None
-        );
-
-        let json2 = r#"{"Label": "1", "ProduceID": "xyz"}"#;
-        assert_eq!(
-            crate::metadata_core::extract_json_field(json2, "Label"),
-            Some("1".to_string())
-        );
-        assert_eq!(
-            crate::metadata_core::extract_json_field(json2, "ProduceID"),
-            Some("xyz".to_string())
-        );
-    }
 
     #[test]
     fn test_detect_ilst_tools_known_tool() {
@@ -626,6 +674,58 @@ mod tests {
         let hits = detect_aigc_label(&entries);
 
         assert!(hits.is_empty());
+    }
+
+    #[test]
+    fn test_detect_aigc_label_field_order_and_whitespace() {
+        for value in [
+            r#"{"Label":"1","ContentProducer":"001191110108MACC4D63XF10306"}"#,
+            r#"{ "ContentProducer" : "001191110108MACC4D63XF10306" , "Label" : "1" }"#,
+        ] {
+            let hits = detect_aigc_label(&[("AIGC".to_string(), value.to_string())]);
+            assert_eq!(hits[0].tool.as_deref(), Some("vidu"));
+            assert_eq!(hits[0].evidence.scope, Some(AttributionScope::Provider));
+        }
+    }
+
+    #[test]
+    fn test_detect_aigc_label_minimax_and_unknown() {
+        let detect =
+            |value: &str| detect_aigc_label(&[("AIGC".to_string(), value.to_string())]).remove(0);
+        let hit = detect(r#"{"AIGC":{"Label":"1","ContentProducer":"MiniMax"}}"#);
+        assert_eq!(hit.tool.as_deref(), Some("minimax"));
+
+        let hit = detect(r#"{"Label":"1","ContentPropagator":"someone"}"#);
+        assert_eq!(hit.tool, None);
+        assert_eq!(hit.evidence.scope, Some(AttributionScope::AiOnly));
+        assert!(hit
+            .details
+            .contains(&("ContentPropagator".to_string(), "someone".to_string())));
+    }
+
+    #[test]
+    fn test_sei_marker_requires_sei_nal() {
+        let marker_in = |headers: &[&[u8]]| {
+            let mut mdat = Vec::new();
+            for header in headers {
+                let nal = [header, b"kling-ai-payload".as_slice()].concat();
+                mdat.extend_from_slice(&(nal.len() as u32).to_be_bytes());
+                mdat.extend_from_slice(&nal);
+            }
+            let hits = detect_from_parts(&[], Some(&mdat));
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].tool.as_deref(), Some("kling"));
+            (hits[0].confidence, hits[0].evidence.field.clone())
+        };
+        let declared = (CoreConfidence::Medium, Some("MP4.SEI".to_string()));
+        let unverified = (CoreConfidence::Low, None);
+
+        assert_eq!(marker_in(&[b"\x06\x05"]), declared); // H.264 SEI
+        assert_eq!(marker_in(&[b"\x4E\x01\x05"]), declared); // H.265 prefix SEI
+        assert_eq!(marker_in(&[b"\x65\x88", b"\x06\x05"]), declared); // SEI after a slice
+        assert_eq!(marker_in(&[b"\x65\x05"]), unverified); // H.264 IDR slice
+        assert_eq!(marker_in(&[b"\x26\x01"]), unverified); // H.265 IDR slice
+        assert_eq!(marker_in(&[b"\xFF\xF1", b"\x06\x05"]), unverified); // not NAL data
     }
 
     fn build_mp4_box(box_type: &[u8; 4], payload: &[u8]) -> Vec<u8> {

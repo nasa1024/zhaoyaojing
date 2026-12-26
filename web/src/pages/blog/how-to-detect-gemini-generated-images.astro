@@ -247,8 +247,8 @@ const jsonLd = [
       <p>
         视频侧的线索少一些但确实存在。部分 Veo 导出视频的 MP4 容器里，
         <code>moov/udta/meta/ilst</code> 下 <code>&#169;too</code>（编码工具）字段的值就是
-        "Google"；部分文件能扫到 C2PA 相关文本。浏览器版对视频会依次检查 C2PA 文本（前
-        2MB）、容器工具字段、码流 SEI marker 和文件名，全部落空再懒加载 ffmpeg.wasm
+        "Google"；部分文件带有 C2PA manifest。浏览器版对视频会依次检查 C2PA
+        manifest、容器工具字段、码流 SEI marker 和文件名，全部落空再懒加载 ffmpeg.wasm
         抽帧分析水印。和图片同理：转码、录屏之后容器层线索基本归零。完整流程见
         <a href="/blog/how-to-detect-ai-videos/">AI 视频检测指南</a>。
       </p>

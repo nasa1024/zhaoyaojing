@@ -373,6 +373,7 @@ export function renderProvenanceRaw(report, L = {}) {
     if (m.format) rows.push(row('format', m.format));
     if (m.claim_generator) rows.push(row('claim_generator', m.claim_generator));
     if (m.digital_source_type) rows.push(row('digitalSourceType', m.digital_source_type));
+    if (m.model) rows.push(row('model', m.model));
     if (rows.length) blocks.push(section(labels.manifest || 'Manifest', table(rows)));
     const labelsList = Array.isArray(m.assertions) ? m.assertions : [];
     if (labelsList.length) {
@@ -459,8 +460,7 @@ function renderC2paViewerRaw(report, L) {
   return `<pre class="tool-raw-json mono" data-search="${esc(raw.toLowerCase())}">${esc(raw)}</pre>`;
 }
 
-function isPngBytes(bytes, mime = '') {
-  if (mime === 'image/png') return true;
+function isPngBytes(bytes) {
   return (
     bytes?.length >= 8 &&
     bytes[0] === 0x89 &&
@@ -481,7 +481,7 @@ async function inspectAllImageMetadata(api, bytes, mime) {
         state: 'invalid',
         validation_status: [{ code: 'c2pa_error', explanation: String(err?.message || err) }],
       })),
-    isPngBytes(bytes, mime)
+    isPngBytes(bytes)
       ? Promise.resolve()
           .then(() => api.inspectPngMetadata(bytes))
           .catch((err) => ({ warnings: [String(err?.message || err)] }))

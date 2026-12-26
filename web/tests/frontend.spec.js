@@ -349,6 +349,15 @@ test('pastes an unnamed clipboard image, auto-runs on empty queue, ignores edita
   expect(pasteEvent.params.file_count).toBe(1);
 });
 
+test('ready status survives a language script that loads after the detector', async ({ page }) => {
+  await page.route('**/scripts/lang-init.js', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.continue();
+  });
+  await page.goto('/');
+  await expect(page.locator('#status')).toContainText('就绪');
+});
+
 test('auto-runs analysis when a single supported file is dropped onto an empty queue', async ({
   page,
 }) => {

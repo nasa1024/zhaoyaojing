@@ -15,6 +15,11 @@ export const CSV_COLUMNS = [
   'evidence_state',
   'signal_count',
   'signal_summaries',
+  'evidence_level',
+  'declared_tool',
+  'declared_model',
+  'attribution_scope',
+  'evidence_field',
 ];
 
 export function matchesBatchFilter(entry, filter = 'all') {
@@ -55,6 +60,7 @@ export function serializeBatchRecord(entry, deriveEvidenceState) {
   const mimeType = report.mime_type || file?.type || 'unknown';
   const mediaType = report.media_type || (mimeType.startsWith('video/') ? 'video' : 'image');
   const signals = Array.isArray(report.signals) ? report.signals : [];
+  const attribution = report.attribution || {};
   const derived =
     typeof deriveEvidenceState === 'function' ? deriveEvidenceState(report) : { state: 'C' };
 
@@ -68,6 +74,11 @@ export function serializeBatchRecord(entry, deriveEvidenceState) {
     evidence_state: derived?.state || 'C',
     signal_count: signals.length,
     signal_summaries: signals.map(formatSignalSummary),
+    evidence_level: report.evidence_level || '',
+    declared_tool: attribution.tool || '',
+    declared_model: attribution.model || '',
+    attribution_scope: attribution.scope || '',
+    evidence_field: attribution.evidence_field || '',
   };
 }
 
@@ -86,17 +97,8 @@ export function buildBatchCsv(results, deriveEvidenceState) {
   const header = CSV_COLUMNS.map(escapeCsvCell).join(',');
   const rows = (results || []).map((entry) => {
     const rec = serializeBatchRecord(entry, deriveEvidenceState);
-    return [
-      rec.file_name,
-      rec.mime_type,
-      rec.media_type,
-      rec.ai_verdict,
-      rec.overall_confidence,
-      rec.evidence_state,
-      rec.signal_count,
-      rec.signal_summaries.join('; '),
-    ]
-      .map(escapeCsvCell)
+    return CSV_COLUMNS.map((column) => rec[column])
+      .map((value) => escapeCsvCell(Array.isArray(value) ? value.join('; ') : value))
       .join(',');
   });
   return `\uFEFF${[header, ...rows].join('\r\n')}`;

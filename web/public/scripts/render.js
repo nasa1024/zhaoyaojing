@@ -21,7 +21,7 @@ const LEVEL_CLASS = {
 
 // Evidence-level human labels keyed by derived state level
 const LEVEL_LABEL = {
-  verified: { key: 'result.level.a', fallback: '已验证来源（数字签名）' },
+  verified: { key: 'result.level.a', fallback: '签名有效' },
   weak: { key: 'result.level.b', fallback: '弱信号（未签名元数据）' },
   unknown: { key: 'result.level.c', fallback: '未发现可识别信号' },
   fail: { key: 'result.level.d', fallback: '验证失败 / 字段冲突' },
@@ -85,6 +85,30 @@ const STATE_COPY = {
   C: { key: 'result.state.c', fallback: '未发现可识别的来源信号', level: 'unknown' },
   D: { key: 'result.state.d', fallback: '来源声明无法完成验证', level: 'fail' },
 };
+// State B without any declaration in the file
+const HEURISTIC_COPY = {
+  state: { key: 'result.heuristic.state', fallback: '仅有启发式线索' },
+  level: { key: 'result.heuristic.level', fallback: '启发式线索（文件未声明）' },
+  note: {
+    key: 'result.heuristic.note',
+    fallback:
+      '这些线索来自文件名、缺失的相机字段或画面统计。文件里没有写明由 AI 生成，不能据此下结论。',
+  },
+};
+const ORIGIN_SCOPE = {
+  model_id: '具体模型',
+  backend: '后端或软件版本',
+  series: '模型系列',
+  provider: '只写明工具或厂商',
+  ai_only: '只写明由 AI 生成',
+};
+const ORIGIN_SIGNATURE = {
+  trusted: '有效，签发者在信任列表内',
+  valid: '有效',
+  valid_untrusted: '有效，签发者不在本站信任列表内',
+  expired: '证书已过期',
+  invalid: '未通过校验',
+};
 const STATE_DISCLAIMER = {
   C: {
     key: 'result.state.c.note',
@@ -97,14 +121,21 @@ const STATE_DISCLAIMER = {
   },
 };
 
+// A browser can still hold an older cached i18n.js without the origin and
+// heuristic labels. Then keep the earlier layout instead of showing the Chinese
+// fallbacks on every language's page.
+const hasOriginLabels = () => tt('result.origin', '') !== '';
+
 export function renderResult(container, report, { expert = false } = {}) {
   const d = deriveEvidenceState(report);
   if (expert) ga('expert_mode_enabled', {});
   const sc = STATE_COPY[d.state];
+  const heuristicOnly = d.state === 'B' && d.heuristicOnly && hasOriginLabels();
   const sections = [];
 
   // 1. Conclusion summary (state badge + semantic color)
-  const stateLabel = tt(sc.key, sc.fallback);
+  const stateCopy = heuristicOnly ? HEURISTIC_COPY.state : sc;
+  const stateLabel = tt(stateCopy.key, stateCopy.fallback);
   // Surface the AI-detected / no-signals headline that regression tests rely on
   const hasSignals = (report.signals || []).length > 0;
   const headlineText = hasSignals
@@ -116,11 +147,10 @@ export function renderResult(container, report, { expert = false } = {}) {
     <span class="ai-verdict">${esc(headlineText)}</span>
   </div>`);
 
-  // 2. Evidence note for states C and D
-  if (STATE_DISCLAIMER[d.state]) {
-    sections.push(
-      `<p class="evidence-note">${esc(tt(STATE_DISCLAIMER[d.state].key, STATE_DISCLAIMER[d.state].fallback))}</p>`,
-    );
+  // 2. Evidence note for states C and D, and for heuristic-only results
+  const note = heuristicOnly ? HEURISTIC_COPY.note : STATE_DISCLAIMER[d.state];
+  if (note) {
+    sections.push(`<p class="evidence-note">${esc(tt(note.key, note.fallback))}</p>`);
   }
 
   // 2a. State D: surface the specific failure / conflict reasons (state.js fills d.conflicts)
@@ -142,12 +172,15 @@ export function renderResult(container, report, { expert = false } = {}) {
   }
 
   // 2b. Standalone "证据等级" (Evidence Level) block — Fix 1
-  const ll = LEVEL_LABEL[sc.level];
+  const ll = heuristicOnly ? HEURISTIC_COPY.level : LEVEL_LABEL[sc.level];
   const levelLabel = tt(ll.key, ll.fallback);
   sections.push(`<div class="evidence-level-section">
     <h4>${esc(tt('result.level', '证据等级'))}</h4>
     <div class="evidence-level"><span class="sig ${LEVEL_CLASS[sc.level]}">${esc(levelLabel)}</span> <span>${esc(levelLabel)}</span></div>
   </div>`);
+
+  // 2c. Origin the file itself declares
+  if (report.attribution && hasOriginLabels()) sections.push(renderOrigin(report.attribution));
 
   // Summary grid: mime_type, mode etc. (for regression: video/mp4 must appear)
   sections.push(`<div class="summary-grid">
@@ -247,6 +280,28 @@ export function renderResult(container, report, { expert = false } = {}) {
     .catch(() => {});
 }
 
+function renderOrigin(a) {
+  const lookup = (group, fallbacks, value) =>
+    value && tt(`result.origin.${group}.${value}`, fallbacks[value] || value);
+  const items = [
+    ['model', '模型', a.product_alias ? `${a.model} (${a.product_alias})` : a.model],
+    ['tool', '工具或厂商', a.tool],
+    ['scope', '精确程度', lookup('scope', ORIGIN_SCOPE, a.scope)],
+    ['signature', 'C2PA 签名', lookup('signature', ORIGIN_SIGNATURE, a.c2pa_validation)],
+    ['field', '依据字段', a.evidence_field],
+  ]
+    .filter(([, , value]) => value)
+    .map(
+      ([key, fallback, value]) =>
+        `<dt>${esc(tt(`result.origin.${key}`, fallback))}</dt><dd data-origin="${key}">${esc(value)}</dd>`,
+    )
+    .join('');
+  return `<div class="origin-section">
+    <h4>${esc(tt('result.origin', '文件声明的来源'))}</h4>
+    <dl class="origin-list">${items}</dl>
+  </div>`;
+}
+
 // Confidence-level → CSS class. Never maps to sig-verified (green is reserved for signature).
 // high→sig-neutral (teal/blue), medium→sig-weak (yellow), low/other→sig-unknown (grey).
 const CONF_CLASS = { high: 'sig-neutral', medium: 'sig-weak', low: 'sig-unknown' };
@@ -270,6 +325,8 @@ function renderEvidenceCard(s) {
       <span class="signal-source mono sig sig-neutral">${esc(s.source || '')}</span>
       <span class="sig ${confClass}">${esc((s.confidence || 'low').toUpperCase())}</span>
       ${s.tool ? `<span class="tag-inline">${esc(s.tool)}</span>` : ''}
+      ${s.model ? `<span class="tag-inline">${esc(s.model)}</span>` : ''}
+      ${s.evidence === 'heuristic' && hasOriginLabels() ? `<span class="tag-inline">${esc(tt('result.heuristic', '启发式线索'))}</span>` : ''}
     </summary>
     <div class="evidence-card-body">
       <div>${esc(s.description || '')}</div>
@@ -360,8 +417,10 @@ const PLATFORM_SLUGS = [
   ['adobe', 'firefly'],
   ['dall', 'dall-e'],
   ['openai', 'dall-e'],
+  ['chatgpt', 'dall-e'],
   ['gpt image', 'dall-e'],
   ['gpt-image', 'dall-e'],
+  ['gpt-4o', 'dall-e'],
   ['gemini', 'gemini'],
   ['imagen', 'imagen'],
   ['midjourney', 'midjourney'],
@@ -381,7 +440,7 @@ const PLATFORM_SLUGS = [
 // Generators that embed SynthID (synthid.com: Google, OpenAI, NVIDIA, Kakao).
 // Word-boundary match so e.g. "veo" does not fire inside another word.
 const SYNTHID_PARTNER_RE =
-  /\b(google|gemini|imagen|veo|lyria|nano banana|openai|dall-?e|gpt[- ]?image|chatgpt|sora|nvidia|cosmos|kakao)\b/;
+  /\b(google|gemini|imagen|veo|lyria|nano banana|openai|dall-?e|gpt[- ]?(?:image|4o)|chatgpt|sora|nvidia|cosmos|kakao)\b/;
 const SYNTHID_MEDIA = new Set(['image', 'video', 'audio']);
 
 function renderSynthidHandoff(report, state) {

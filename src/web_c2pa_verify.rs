@@ -32,6 +32,8 @@ pub(crate) struct ProvenanceManifest {
     pub format: Option<String>,
     pub claim_generator: Option<String>,
     pub digital_source_type: Option<String>,
+    /// Model or backend version the active manifest declares.
+    pub model: Option<String>,
     pub assertions: Vec<String>,
 }
 
@@ -70,8 +72,11 @@ fn state_for_reader_error(err: &c2pa::Error) -> ProvenanceState {
     }
 }
 
+/// Read the C2PA data of a file once, for both the provenance panel and the AI
+/// signals.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn verify_provenance(bytes: &[u8], mime: &str) -> Provenance {
+pub(crate) fn read(bytes: &[u8], mime: &str) -> (Provenance, Vec<crate::c2pa_core::C2paHit>) {
+    use crate::c2pa_core;
     use c2pa::{Context, Reader, ValidationState};
     use std::io::Cursor;
 
@@ -79,10 +84,10 @@ pub(crate) fn verify_provenance(bytes: &[u8], mime: &str) -> Provenance {
         Ok(reader) => reader,
         Err(e) => match state_for_reader_error(&e) {
             // No C2PA data present / unsupported for C2PA reading => unsigned.
-            ProvenanceState::Unsigned => return Provenance::default(),
+            ProvenanceState::Unsigned => return Default::default(),
             // C2PA data present but unparseable => invalid provenance claim (state D).
             _ => {
-                return Provenance {
+                let provenance = Provenance {
                     state: provenance_state_str(ProvenanceState::Invalid).to_string(),
                     manifest: None,
                     validation_status: vec![ValidationIssue {
@@ -94,6 +99,7 @@ pub(crate) fn verify_provenance(bytes: &[u8], mime: &str) -> Provenance {
                     }],
                     raw_json: None,
                 };
+                return (provenance, Vec::new());
             }
         },
     };
@@ -120,11 +126,16 @@ pub(crate) fn verify_provenance(bytes: &[u8], mime: &str) -> Provenance {
     // Capture raw JSON once before borrowing active_manifest
     let raw_json = reader.json();
     let digital_source_type_value = extract_digital_source_type(&raw_json);
+    let hits = c2pa_core::detect(&raw_json, c2pa_core::validation_label(&reader));
 
     // Extract manifest info from active_manifest
     let manifest = reader.active_manifest().map(|m| {
-        // claim_generator() and format() return Option<&str> in c2pa 0.82
-        let claim_generator = m.claim_generator().map(|s| s.to_string());
+        // claim_generator() and format() return Option<&str> in c2pa 0.82.
+        // Version 2 claims only fill claim_generator_info.
+        let claim_generator = m.claim_generator().map(|s| s.to_string()).or_else(|| {
+            let info = m.claim_generator_info.as_ref()?.first()?;
+            Some(info.name.clone())
+        });
 
         // Collect assertion labels
         let assertion_labels: Vec<String> = m
@@ -138,39 +149,39 @@ pub(crate) fn verify_provenance(bytes: &[u8], mime: &str) -> Provenance {
             format: m.format().map(|f| f.to_string()),
             claim_generator,
             digital_source_type: digital_source_type_value.clone(),
+            model: hits.iter().find_map(|hit| hit.evidence.model.clone()),
             assertions: assertion_labels,
         }
     });
 
-    Provenance {
+    let provenance = Provenance {
         state: provenance_state_str(state).to_string(),
         manifest,
         validation_status,
         raw_json: Some(raw_json),
-    }
+    };
+    (provenance, hits)
 }
 
-/// Extract the `digitalSourceType` **value** (an IPTC URL or bare token) from a C2PA manifest
-/// JSON string. Searches for `"digitalSourceType"` key in the JSON and returns the associated
-/// string value. Returns `None` if the key is absent or the value is not a string.
-pub(crate) fn extract_digital_source_type(manifest_json: &str) -> Option<String> {
-    // Simple scan: find the literal key, then extract the quoted string value that follows.
-    // This avoids pulling in a JSON parser dependency and works for the real c2pa JSON shape.
-    let key = "\"digitalSourceType\"";
-    let key_pos = manifest_json.find(key)?;
-    let after_key = &manifest_json[key_pos + key.len()..];
-    // Skip optional whitespace and colon
-    let after_colon = after_key
-        .trim_start_matches(|c: char| c.is_whitespace() || c == ':')
-        .trim_start();
-    if let Some(inner) = after_colon.strip_prefix('"') {
-        let end = inner.find('"')?;
-        let value = &inner[..end];
-        if !value.is_empty() {
-            return Some(value.to_string());
-        }
-    }
-    None
+/// The `digitalSourceType` value (an IPTC URL or bare token) of a manifest store. A store can
+/// hold several, e.g. a camera capture that was then edited with AI, in no fixed order. The first
+/// one that points to AI wins; otherwise the first one is returned.
+pub(crate) fn extract_digital_source_type(store_json: &str) -> Option<String> {
+    let values: Vec<&str> = store_json
+        .split("\"digitalSourceType\"")
+        .skip(1)
+        .filter_map(|rest| {
+            let value = rest
+                .trim_start_matches(|c: char| c.is_whitespace() || c == ':')
+                .strip_prefix('"')?;
+            value.split('"').next().filter(|value| !value.is_empty())
+        })
+        .collect();
+    values
+        .iter()
+        .find(|value| crate::c2pa_core::ai_source_type(value).is_some())
+        .or(values.first())
+        .map(|value| value.to_string())
 }
 
 #[cfg(test)]
@@ -216,6 +227,26 @@ mod tests {
     fn extract_digital_source_type_returns_none_when_absent() {
         let json = r#"{"assertions":[{"label":"c2pa.actions","data":{"actions":[{"action":"c2pa.created"}]}}]}"#;
         assert_eq!(extract_digital_source_type(json), None);
+    }
+
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test)]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    fn extract_digital_source_type_prefers_the_ai_value() {
+        let store = |types: [&str; 2]| {
+            types
+                .map(|t| format!(r#"{{"digitalSourceType": "http://cv.iptc.org/newscodes/digitalsourcetype/{t}"}}"#))
+                .join(",")
+        };
+        let value = extract_digital_source_type(&store([
+            "digitalCapture",
+            "compositeWithTrainedAlgorithmicMedia",
+        ]));
+        assert!(value
+            .unwrap()
+            .ends_with("/compositeWithTrainedAlgorithmicMedia"));
+
+        let value = extract_digital_source_type(&store(["digitalCapture", "screenCapture"]));
+        assert!(value.unwrap().ends_with("/digitalCapture"));
     }
 
     // The error-classification helper only exists on the wasm target (it depends on

@@ -401,3 +401,23 @@ fn ideogram_info_shows_exif() {
         .assert()
         .success();
 }
+
+// --- C2PA is read by content, not by extension ---
+
+#[test]
+fn c2pa_jpeg_renamed_to_png_still_detected() {
+    let dir = tempfile::tempdir().unwrap();
+    let renamed = dir.path().join("renamed.png");
+    std::fs::copy(
+        "tests/fixtures/image_gemini-3-pro-image-preview.jpg",
+        &renamed,
+    )
+    .unwrap();
+    cargo_bin_cmd!("aic")
+        .args(["--lang", "en", "check"])
+        .arg(&renamed)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("C2PA"))
+        .stdout(predicate::str::contains("google ai"));
+}

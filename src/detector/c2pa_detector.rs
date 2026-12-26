@@ -1,163 +1,72 @@
 use anyhow::Result;
-use c2pa::assertions::{Actions, DigitalSourceType};
-use c2pa::{Context, Reader};
+use c2pa::{Context, Error, Reader};
+use std::fs::File;
 use std::path::Path;
 
-use super::{Confidence, Signal, SignalBuilder, SignalSource};
-use crate::known_tools;
-
-/// AI-related digital source types that indicate AI generation.
-fn is_ai_source_type(dst: &DigitalSourceType) -> Option<(Confidence, &'static str)> {
-    match dst {
-        DigitalSourceType::TrainedAlgorithmicMedia => Some((
-            Confidence::High,
-            "trainedAlgorithmicMedia (fully AI-generated)",
-        )),
-        DigitalSourceType::CompositeWithTrainedAlgorithmicMedia => Some((
-            Confidence::High,
-            "compositeWithTrainedAlgorithmicMedia (AI-edited)",
-        )),
-        DigitalSourceType::CompositeSynthetic => Some((
-            Confidence::High,
-            "compositeSynthetic (includes AI elements)",
-        )),
-        DigitalSourceType::AlgorithmicMedia => Some((
-            Confidence::Medium,
-            "algorithmicMedia (algorithmic, not necessarily AI-trained)",
-        )),
-        DigitalSourceType::DataDrivenMedia => Some((
-            Confidence::Medium,
-            "dataDrivenMedia (data-driven generation)",
-        )),
-        DigitalSourceType::TrainedAlgorithmicData => Some((
-            Confidence::Medium,
-            "trainedAlgorithmicData (AI-generated data)",
-        )),
-        _ => None,
-    }
-}
+use super::{Signal, SignalBuilder, SignalSource};
+use crate::c2pa_core::{self, C2paHit, C2paHitKind};
 
 /// Detect AI signals from C2PA manifests.
 pub fn detect(path: &Path) -> Result<Vec<Signal>> {
-    let reader = match Reader::from_context(Context::new()).with_file(path) {
-        Ok(r) => r,
-        Err(c2pa::Error::JumbfNotFound) => return Ok(vec![]),
-        Err(c2pa::Error::UnsupportedType) => return Ok(vec![]),
-        Err(e) => return Err(e.into()),
+    let Some(reader) = open_reader(path)? else {
+        return Ok(vec![]);
     };
-
-    let mut signals = Vec::new();
-
-    for manifest in reader.manifests().values() {
-        check_manifest(manifest, &mut signals);
+    let store = reader.json();
+    if std::env::var("AIC_DEBUG").is_ok() {
+        eprintln!("  [debug] C2PA manifest store: {store}");
     }
-
-    Ok(signals)
+    let validation = c2pa_core::validation_label(&reader);
+    Ok(c2pa_core::detect(&store, validation)
+        .into_iter()
+        .map(signal_from_hit)
+        .collect())
 }
 
-/// Extract AI signals from a single C2PA manifest.
-fn check_manifest(manifest: &c2pa::Manifest, signals: &mut Vec<Signal>) {
-    // Check claim_generator for known AI tools
-    if let Some(cg) = manifest.claim_generator() {
-        if let Some(tool_name) = known_tools::match_ai_tool(cg) {
-            signals.push(
-                SignalBuilder::new(
-                    SignalSource::C2pa,
-                    Confidence::High,
-                    "signal_c2pa_claim_generator",
-                )
-                .param("value", cg)
-                .tool(tool_name)
-                .detail("claim_generator", cg)
-                .build(),
-            );
-        } else if cg.to_lowercase().contains("google") {
-            // Google C2PA manifests (e.g. "Google C2PA Core Generator Library")
-            // indicate AI-generated content from Google Imagen/Gemini.
-            signals.push(
-                SignalBuilder::new(
-                    SignalSource::C2pa,
-                    Confidence::Medium,
-                    "signal_c2pa_claim_generator",
-                )
-                .param("value", cg)
-                .tool("google ai")
-                .detail("claim_generator", cg)
-                .build(),
-            );
-        }
+/// Open the manifest store of a file, or `None` when it has no C2PA data.
+///
+/// The format comes from the file content, so a JPEG saved as `.png` still has
+/// its manifest read. The path-based reader is kept for formats that cannot be
+/// sniffed (e.g. SVG) and for sidecar (`.c2pa`) manifests.
+fn open_reader(path: &Path) -> Result<Option<Reader>> {
+    let mut reader = Err(Error::UnsupportedType);
+    if let Some(kind) = infer::get_from_path(path)? {
+        reader =
+            Reader::from_context(Context::new()).with_stream(kind.mime_type(), File::open(path)?);
     }
-
-    // Check claim_generator_info
-    if let Some(info_list) = &manifest.claim_generator_info {
-        for info in info_list {
-            let info_json = serde_json::to_string(info).unwrap_or_default();
-            if let Some(tool_name) = known_tools::match_ai_tool(&info_json) {
-                signals.push(
-                    SignalBuilder::new(
-                        SignalSource::C2pa,
-                        Confidence::High,
-                        "signal_c2pa_claim_generator_info",
-                    )
-                    .tool(tool_name)
-                    .detail("claim_generator_info", &info_json)
-                    .build(),
-                );
-            } else if info_json.to_lowercase().contains("google") {
-                signals.push(
-                    SignalBuilder::new(
-                        SignalSource::C2pa,
-                        Confidence::Medium,
-                        "signal_c2pa_claim_generator_info",
-                    )
-                    .tool("google ai")
-                    .detail("claim_generator_info", &info_json)
-                    .build(),
-                );
-            }
-        }
+    let try_path = match &reader {
+        Err(Error::UnsupportedType) => true,
+        Err(Error::JumbfNotFound) => path.with_extension("c2pa").exists(),
+        _ => false,
+    };
+    if try_path {
+        reader = Reader::from_context(Context::new()).with_file(path);
     }
-
-    // Check actions assertions for digitalSourceType
-    let mut checked_labels = Vec::new();
-    for label in &[Actions::LABEL, "c2pa.actions.v2"] {
-        if checked_labels.iter().any(|l: &&str| l == label) {
-            continue;
-        }
-        if let Ok(actions) = manifest.find_assertion::<Actions>(label) {
-            checked_labels.push(label);
-            for action in actions.actions() {
-                if let Some(src_type) = action.source_type() {
-                    if let Some((confidence, desc)) = is_ai_source_type(src_type) {
-                        let mut details = vec![
-                            ("action".into(), action.action().to_string()),
-                            ("digitalSourceType".into(), desc.to_string()),
-                        ];
-                        if let Some(sw) = action.software_agent() {
-                            let sw_str = serde_json::to_string(sw).unwrap_or_default();
-                            details.push(("softwareAgent".into(), sw_str));
-                        }
-
-                        signals.push(
-                            SignalBuilder::new(
-                                SignalSource::C2pa,
-                                confidence,
-                                "signal_c2pa_digital_source_type",
-                            )
-                            .param("value", desc)
-                            .tool_opt(action.software_agent().and_then(|sw| {
-                                let sw_str = serde_json::to_string(sw).unwrap_or_default();
-                                known_tools::match_ai_tool(&sw_str).map(|s| s.to_string())
-                            }))
-                            .details(details)
-                            .build(),
-                        );
-                    }
-                }
-            }
-            break;
-        }
+    match reader {
+        Ok(reader) => Ok(Some(reader)),
+        Err(Error::JumbfNotFound | Error::UnsupportedType | Error::ProvenanceMissing) => Ok(None),
+        Err(error) => Err(error.into()),
     }
+}
+
+fn signal_from_hit(hit: C2paHit) -> Signal {
+    let signal = |key| SignalBuilder::new(SignalSource::C2pa, hit.confidence.into(), key);
+    let builder = match hit.kind {
+        C2paHitKind::ClaimGenerator { value } => {
+            signal("signal_c2pa_claim_generator").param("value", value)
+        }
+        C2paHitKind::ClaimGeneratorInfo { .. } => signal("signal_c2pa_claim_generator_info"),
+        C2paHitKind::DigitalSourceType { description, .. } => {
+            signal("signal_c2pa_digital_source_type").param("value", description)
+        }
+        C2paHitKind::ModelDeclared { scope, value } => signal("signal_c2pa_model_declared")
+            .param("scope", scope.as_str())
+            .param("value", value),
+    };
+    builder
+        .tool_opt(hit.tool)
+        .details(hit.details)
+        .evidence(hit.evidence)
+        .build()
 }
 
 #[cfg(test)]

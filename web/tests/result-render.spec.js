@@ -59,6 +59,90 @@ test('expert mode reveals raw JSON', async ({ page }) => {
   expect(html).toContain('raw_json'); // expert block shows raw field identifier
 });
 
+test('declared origin shows the model, its product name and the signature check', async ({
+  page,
+}) => {
+  await render(page, {
+    evidence_level: 'declared',
+    attribution: {
+      scope: 'model_id',
+      tool: 'seedream',
+      model: 'doubao-seedream-5-0',
+      product_alias: 'Seedream 5.0 Lite',
+      evidence_field: 'c2pa.created.parameters.model_name',
+      c2pa_validation: 'valid_untrusted',
+    },
+    signals: [{ source: 'C2PA', confidence: 'high', tool: 'seedream', description: 'x' }],
+    provenance: {
+      state: 'valid',
+      manifest: { digital_source_type: 'trainedAlgorithmicMedia' },
+    },
+    limitations: [],
+    file_name: 'x.png',
+  });
+  const value = (key) => page.locator(`.origin-list [data-origin="${key}"]`);
+  await expect(value('model')).toHaveText('doubao-seedream-5-0 (Seedream 5.0 Lite)');
+  await expect(value('tool')).toHaveText('seedream');
+  await expect(value('scope')).toHaveText('具体模型');
+  await expect(value('signature')).toHaveText('有效，签发者不在本站信任列表内');
+  await expect(value('field')).toHaveText('c2pa.created.parameters.model_name');
+});
+
+test('heuristic-only result is not described as metadata found in the file', async ({ page }) => {
+  const html = await render(page, {
+    evidence_level: 'heuristic',
+    signals: [
+      {
+        source: 'FILENAME',
+        confidence: 'low',
+        tool: 'sora',
+        description: 'x',
+        evidence: 'heuristic',
+      },
+    ],
+    provenance: { state: 'unsigned', manifest: null },
+    limitations: [],
+    file_name: 'sora.mp4',
+  });
+  await expect(page.locator('.evidence-summary .sig')).toHaveText('仅有启发式线索');
+  await expect(page.locator('.evidence-card')).toContainText('启发式线索');
+  await expect(page.locator('.origin-section')).toHaveCount(0);
+  expect(html).not.toContain('未签名元数据');
+});
+
+test('labels missing from an older cached i18n.js do not show up in Chinese', async ({ page }) => {
+  // /scripts/*.js are cached for a day or more, so render.js can be newer than i18n.js.
+  await page.route('**/scripts/i18n.js', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replaceAll(/result\.(origin|heuristic)/g, 'missing');
+    await route.fulfill({ response, body });
+  });
+  await page.goto('/en/');
+  const text = await page.evaluate(async () => {
+    const { renderResult } = await import('/scripts/render.js');
+    const el = document.getElementById('report');
+    const shown = (report) => {
+      renderResult(el, {
+        file_name: 'x.png',
+        limitations: [],
+        provenance: { state: 'unsigned', manifest: null },
+        ...report,
+      });
+      return el.textContent;
+    };
+    const signal = { source: 'FILE', confidence: 'low', tool: 'sora', description: 'x' };
+    return (
+      shown({
+        evidence_level: 'declared',
+        attribution: { scope: 'provider', tool: 'sora' },
+        signals: [{ ...signal, evidence: 'declaration' }],
+      }) + shown({ evidence_level: 'heuristic', signals: [{ ...signal, evidence: 'heuristic' }] })
+    );
+  });
+  expect(text).toContain('sora');
+  expect(text).not.toMatch(/[\u4e00-\u9fff]/);
+});
+
 test('C state renders evidence-level label and propagation-clues heading', async ({ page }) => {
   const html = await render(page, {
     signals: [],

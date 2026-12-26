@@ -49,11 +49,12 @@ fn large_mp4_regression_detects_signals_and_software_fast() {
         let mut f = File::create(&mp4_path).unwrap();
         f.write_all(&mp4_box(b"ftyp", b"isom\0\0\0\0isommp42"))
             .unwrap();
-        // Write mdat header + 1 MiB prefix with SEI marker + 23 MiB zeroes
+        // Write mdat header + 1 MiB prefix with a SEI unit (length, NAL header,
+        // payload type, marker) + 23 MiB zeroes
         f.write_all(&(8 + mdat_payload_len).to_be_bytes()).unwrap();
         f.write_all(b"mdat").unwrap();
         let mut first_chunk = vec![0u8; 1_048_576];
-        first_chunk[512..520].copy_from_slice(b"kling-ai");
+        first_chunk[..14].copy_from_slice(b"\0\0\0\x0a\x06\x05kling-ai");
         f.write_all(&first_chunk).unwrap();
         let zero_chunk = vec![0u8; 1_048_576];
         for _ in 0..23 {

@@ -1,109 +1,27 @@
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+//! Last resort for files whose C2PA data exists but cannot be parsed: look for
+//! an AI source type in the raw bytes of the C2PA container. Files that parse
+//! are handled by `c2pa_core`.
 
-use crate::known_tools;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct C2paBrowserSignal {
-    pub source: &'static str,
-    pub confidence: &'static str,
-    pub description: String,
-    pub tool: Option<String>,
-    pub details: Vec<(String, String)>,
-}
+use crate::{c2pa_core::AI_SOURCE_TYPES, metadata_core::find_subsequence, mp4_metadata_core};
 
 const PNG_SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 const PNG_C2PA_CHUNKS: [&[u8; 4]; 2] = [b"caBX", b"caBI"];
 const JPEG_APP11: u8 = 0xEB;
-const MAX_DETAIL_LEN: usize = 240;
-
-const AI_SOURCE_TYPES: &[(&str, &str, &str)] = &[
-    (
-        "trainedAlgorithmicMedia",
-        "high",
-        "trainedAlgorithmicMedia (fully AI-generated)",
-    ),
-    (
-        "compositeWithTrainedAlgorithmicMedia",
-        "high",
-        "compositeWithTrainedAlgorithmicMedia (AI-edited)",
-    ),
-    (
-        "compositeSynthetic",
-        "high",
-        "compositeSynthetic (includes AI elements)",
-    ),
-    (
-        "algorithmicMedia",
-        "medium",
-        "algorithmicMedia (algorithmic media)",
-    ),
-    (
-        "dataDrivenMedia",
-        "medium",
-        "dataDrivenMedia (data-driven generation)",
-    ),
-    (
-        "trainedAlgorithmicData",
-        "medium",
-        "trainedAlgorithmicData (AI-generated data)",
-    ),
+const MP4_C2PA_UUID: [u8; 16] = [
+    0xD8, 0xFE, 0xC3, 0xD6, 0x1B, 0x0E, 0x48, 0x3C, 0x92, 0x97, 0x58, 0x28, 0x87, 0x7E, 0xC4, 0x81,
 ];
 
-pub(crate) fn detect(bytes: &[u8]) -> Vec<C2paBrowserSignal> {
-    let manifest_blocks = extract_manifest_blocks(bytes);
-    if manifest_blocks.is_empty() {
-        return Vec::new();
-    }
-
-    let mut signals = Vec::new();
-    for block in manifest_blocks {
-        append_manifest_signals(&block, &mut signals);
-    }
-
-    signals
-}
-
-fn append_manifest_signals(block: &[u8], signals: &mut Vec<C2paBrowserSignal>) {
-    let text = String::from_utf8_lossy(block);
-    let lower = text.to_lowercase();
-    let sample = compact_text_sample(&text);
-
-    for (source_type, confidence, description) in AI_SOURCE_TYPES {
-        if lower.contains(&source_type.to_lowercase()) {
-            signals.push(C2paBrowserSignal {
-                source: "C2PA",
-                confidence,
-                description: format!("C2PA digitalSourceType 指向 AI 来源：{source_type}"),
-                tool: known_tools::match_ai_tool(&text).map(str::to_string),
-                details: vec![
-                    ("digitalSourceType".to_string(), description.to_string()),
-                    ("manifest_sample".to_string(), sample.clone()),
-                ],
-            });
-            return;
-        }
-    }
-
-    if let Some(tool_name) = known_tools::match_ai_tool(&text) {
-        signals.push(C2paBrowserSignal {
-            source: "C2PA",
-            confidence: "high",
-            description: format!("C2PA manifest 命中已知 AI 工具：{tool_name}"),
-            tool: Some(tool_name.to_string()),
-            details: vec![("manifest_sample".to_string(), sample)],
-        });
-        return;
-    }
-
-    if lower.contains("google") && (lower.contains("c2pa") || lower.contains("contentauth")) {
-        signals.push(C2paBrowserSignal {
-            source: "C2PA",
-            confidence: "medium",
-            description: "C2PA manifest 引用了 Google 内容凭证生成链路。".to_string(),
-            tool: Some("google ai".to_string()),
-            details: vec![("manifest_sample".to_string(), sample)],
-        });
-    }
+/// AI source type named in the C2PA container of a file. The names are long
+/// and case-sensitive, and only the container is searched, so media data cannot
+/// match by chance.
+pub(crate) fn find_ai_source_type(bytes: &[u8]) -> Option<&'static str> {
+    let blocks = extract_manifest_blocks(bytes);
+    AI_SOURCE_TYPES.iter().map(|(name, ..)| *name).find(|name| {
+        blocks
+            .iter()
+            .any(|block| find_subsequence(block, name.as_bytes()).is_some())
+    })
 }
 
 fn extract_manifest_blocks(bytes: &[u8]) -> Vec<Vec<u8>> {
@@ -111,24 +29,11 @@ fn extract_manifest_blocks(bytes: &[u8]) -> Vec<Vec<u8>> {
         extract_png_c2pa_chunks(bytes)
     } else if bytes.starts_with(&[0xFF, 0xD8]) {
         extract_jpeg_c2pa_segments(bytes)
-    } else if crate::mp4_metadata_core::is_mp4_like(bytes) {
-        extract_mp4_c2pa_blocks(bytes)
-    } else {
-        Vec::new()
-    }
-}
-
-fn extract_mp4_c2pa_blocks(bytes: &[u8]) -> Vec<Vec<u8>> {
-    let scan_end = bytes.len().min(2 * 1_048_576);
-    let scan = &bytes[..scan_end];
-    let lower = String::from_utf8_lossy(scan).to_lowercase();
-    let has_c2pa_text = lower.contains("c2pa")
-        || lower.contains("digital sourcetype")
-        || lower.contains("digitalsourcetype")
-        || lower.contains("claim_generator")
-        || lower.contains("contentauth");
-    if has_c2pa_text {
-        vec![scan.to_vec()]
+    } else if mp4_metadata_core::is_mp4_like(bytes) {
+        mp4_metadata_core::uuid_boxes(bytes, &MP4_C2PA_UUID)
+            .into_iter()
+            .map(<[u8]>::to_vec)
+            .collect()
     } else {
         Vec::new()
     }
@@ -248,145 +153,87 @@ fn parse_jpeg_c2pa_payload(payload: &[u8]) -> Option<([u8; 2], &[u8], bool)> {
     }
 }
 
-fn compact_text_sample(text: &str) -> String {
-    let compact = text
-        .chars()
-        .map(|ch| {
-            if ch.is_ascii_graphic() || ch == ' ' {
-                ch
-            } else {
-                ' '
-            }
-        })
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    truncate(&compact, MAX_DETAIL_LEN)
-}
-
-fn truncate(text: &str, max: usize) -> String {
-    let mut chars = text.chars();
-    let truncated: String = chars.by_ref().take(max).collect();
-    if chars.next().is_none() {
-        text.to_string()
-    } else {
-        format!("{}...", truncated)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const MANIFEST: &[u8] =
+        b"digitalSourceType http://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia";
+    const FOUND: Option<&str> = Some("compositeWithTrainedAlgorithmicMedia");
+
     fn png_with_chunk(chunk_type: &[u8; 4], data: &[u8]) -> Vec<u8> {
-        let mut png = Vec::new();
-        png.extend_from_slice(PNG_SIGNATURE);
-        append_png_chunk(&mut png, b"IHDR", &[0; 13]);
-        append_png_chunk(&mut png, chunk_type, data);
-        append_png_chunk(&mut png, b"IEND", &[]);
+        let mut png = PNG_SIGNATURE.to_vec();
+        for (chunk_type, data) in [
+            (b"IHDR", [0; 13].as_slice()),
+            (chunk_type, data),
+            (b"IEND", &[]),
+        ] {
+            png.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            png.extend_from_slice(chunk_type);
+            png.extend_from_slice(data);
+            png.extend_from_slice(&0u32.to_be_bytes());
+        }
         png
     }
 
-    fn append_png_chunk(png: &mut Vec<u8>, chunk_type: &[u8; 4], data: &[u8]) {
-        png.extend_from_slice(&(data.len() as u32).to_be_bytes());
-        png.extend_from_slice(chunk_type);
-        png.extend_from_slice(data);
-        png.extend_from_slice(&0u32.to_be_bytes());
-    }
-
+    /// JPEG whose manifest is split over two APP11 segments.
     fn jpeg_with_app11_manifest(manifest: &[u8]) -> Vec<u8> {
         let mut jumbf = vec![0u8; 28];
         jumbf[4..8].copy_from_slice(b"jumb");
         jumbf[16..20].copy_from_slice(b"c2pa");
-        jumbf.extend_from_slice(manifest);
+        let (first, second) = manifest.split_at(manifest.len() - 10);
+        jumbf.extend_from_slice(first);
 
-        let mut payload = Vec::new();
-        payload.extend_from_slice(b"JP");
-        payload.extend_from_slice(&[0x02, 0x11]);
-        payload.extend_from_slice(&1u32.to_be_bytes());
-        payload.extend_from_slice(&jumbf);
-
-        let mut jpeg = vec![0xFF, 0xD8, 0xFF, JPEG_APP11];
-        jpeg.extend_from_slice(&((payload.len() + 2) as u16).to_be_bytes());
-        jpeg.extend_from_slice(&payload);
+        let mut jpeg = vec![0xFF, 0xD8];
+        // Later segments repeat the 8-byte box header before their data.
+        for (sequence, body) in [(1u32, jumbf), (2, [&[0; 8], second].concat())] {
+            let mut payload = b"JP\x02\x11".to_vec();
+            payload.extend_from_slice(&sequence.to_be_bytes());
+            payload.extend_from_slice(&body);
+            jpeg.extend_from_slice(&[0xFF, JPEG_APP11]);
+            jpeg.extend_from_slice(&((payload.len() + 2) as u16).to_be_bytes());
+            jpeg.extend_from_slice(&payload);
+        }
         jpeg.extend_from_slice(&[0xFF, 0xD9]);
         jpeg
     }
 
-    #[test]
-    fn detects_google_ai_from_png_c2pa_manifest_chunk() {
-        let png = png_with_chunk(
-            b"caBX",
-            br#"claim_generator Google C2PA Core Generator Library c2pa.actions.v2"#,
-        );
-
-        let signals = detect(&png);
-
-        assert_eq!(signals.len(), 1);
-        assert_eq!(signals[0].source, "C2PA");
-        assert_eq!(signals[0].confidence, "medium");
-        assert_eq!(signals[0].tool.as_deref(), Some("google ai"));
-    }
-
-    #[test]
-    fn detects_digital_source_type_from_png_c2pa_manifest_chunk() {
-        let png = png_with_chunk(
-            b"caBX",
-            br#"c2pa.actions.v2 digitalSourceType trainedAlgorithmicMedia"#,
-        );
-
-        let signals = detect(&png);
-
-        assert_eq!(signals.len(), 1);
-        assert_eq!(signals[0].confidence, "high");
-        assert!(signals[0]
-            .details
-            .iter()
-            .any(|(key, value)| key == "digitalSourceType" && value.contains("fully AI")));
-    }
-
-    #[test]
-    fn detects_imagen_from_jpeg_app11_c2pa_manifest() {
-        let jpeg = jpeg_with_app11_manifest(
-            br#"claim_generator_info Google Imagen digitalSourceType trainedAlgorithmicMedia"#,
-        );
-
-        let signals = detect(&jpeg);
-
-        assert_eq!(signals.len(), 1);
-        assert_eq!(signals[0].confidence, "high");
-        assert_eq!(signals[0].tool.as_deref(), Some("imagen"));
-    }
-
-    #[test]
-    fn ignores_git_lfs_pointer_text() {
-        let pointer = b"version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 1202004\n";
-        assert!(detect(pointer).is_empty());
-    }
-
     fn mp4_box(box_type: &[u8; 4], payload: &[u8]) -> Vec<u8> {
-        let mut out = Vec::new();
-        let size = (8 + payload.len()) as u32;
-        out.extend_from_slice(&size.to_be_bytes());
+        let mut out = ((8 + payload.len()) as u32).to_be_bytes().to_vec();
         out.extend_from_slice(box_type);
         out.extend_from_slice(payload);
         out
     }
 
     #[test]
-    fn detects_video_c2pa_text_in_mp4_container() {
+    fn finds_the_source_type_inside_c2pa_containers() {
+        assert_eq!(
+            find_ai_source_type(&png_with_chunk(b"caBX", MANIFEST)),
+            FOUND
+        );
+        assert_eq!(
+            find_ai_source_type(&jpeg_with_app11_manifest(MANIFEST)),
+            FOUND
+        );
+
         let mut mp4 = mp4_box(b"ftyp", b"isom\0\0\0\0isommp42");
-        mp4.extend_from_slice(&mp4_box(
-            b"uuid",
-            br#"c2pa.actions.v2 digitalSourceType trainedAlgorithmicMedia claim_generator Sora"#,
-        ));
+        mp4.extend_from_slice(&mp4_box(b"uuid", &[&MP4_C2PA_UUID, MANIFEST].concat()));
+        assert_eq!(find_ai_source_type(&mp4), FOUND);
+    }
 
-        let signals = detect(&mp4);
+    #[test]
+    fn ignores_the_same_text_outside_the_container() {
+        assert_eq!(
+            find_ai_source_type(&png_with_chunk(b"tEXt", MANIFEST)),
+            None
+        );
 
-        assert_eq!(signals.len(), 1);
-        assert_eq!(signals[0].source, "C2PA");
-        assert_eq!(signals[0].confidence, "high");
-        assert_eq!(signals[0].tool.as_deref(), Some("sora"));
+        let mut mp4 = mp4_box(b"ftyp", b"isom\0\0\0\0isommp42");
+        mp4.extend_from_slice(&mp4_box(b"uuid", &[&[0u8; 16], MANIFEST].concat()));
+        mp4.extend_from_slice(&mp4_box(b"mdat", MANIFEST));
+        assert_eq!(find_ai_source_type(&mp4), None);
+
+        let pointer = b"version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 1202004\n";
+        assert_eq!(find_ai_source_type(pointer), None);
     }
 }

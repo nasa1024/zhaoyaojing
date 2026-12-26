@@ -54,13 +54,30 @@ function aiSignals(report) {
   return (report.signals || []).filter((s) => (s.confidence || 'none') !== 'none');
 }
 
+// The "no camera fields" hint also mentions cameras, but it supports an AI origin
+// instead of contradicting one.
+function reportsMissingCamera(signal) {
+  return (signal.details || []).some((d) => d.key === 'camera_tags_present' && d.value === '0');
+}
+
 export function hasFieldConflict(report) {
   const signals = report.signals || [];
   const cameraLike = signals.some(
-    (s) => CAMERA_HINTS.some((h) => (s.description || '').toLowerCase().includes(h)) && !s.tool,
+    (s) =>
+      CAMERA_HINTS.some((h) => (s.description || '').toLowerCase().includes(h)) &&
+      !s.tool &&
+      !reportsMissingCamera(s),
   );
   const aiTool = signals.some((s) => Boolean(s.tool));
   return cameraLike && aiTool;
+}
+
+// Plain-text origin for exports, e.g. "openai / gpt-image-2".
+function originText(attribution) {
+  if (!attribution) return '';
+  const { tool, model, product_alias: alias } = attribution;
+  const named = [tool, model && alias ? `${model} (${alias})` : model].filter(Boolean);
+  return named.join(' / ') || 'AI-generated (no tool named)';
 }
 
 export function deriveEvidenceState(report) {
@@ -100,6 +117,10 @@ export function deriveEvidenceState(report) {
     signature,
     conflicts,
     aiSignals: ai,
+    origin: originText(report.attribution),
+    // Nothing in the file declares an AI origin; only the file name, missing
+    // camera fields or image statistics point to one.
+    heuristicOnly: report.evidence_level === 'heuristic',
     hasProvenanceAi: manifestPointsToAi(prov.manifest),
   };
 }

@@ -24,6 +24,8 @@ const CONCLUSION = {
   C: 'No recognizable origin signals were found. This is not proof of human creation.',
   D: 'A provenance claim exists but could not be verified, or fields conflict.',
 };
+const HEURISTIC_CONCLUSION =
+  'Only heuristic clues were found (file name, missing camera fields or image statistics). The file itself does not declare an AI origin.';
 const DISCLAIMER = 'This is a provenance reading, not a legal authenticity verdict.';
 
 export function buildReceiptModel(report) {
@@ -42,6 +44,7 @@ export function buildReceiptModel(report) {
     { label: 'Signature', value: prov.state || 'unsigned' },
     { label: 'Claim Generator', value: m.claim_generator || '—' },
     { label: 'AI Source Type', value: m.digital_source_type || '—' },
+    { label: 'Declared Origin', value: d.origin || '—' },
     { label: 'Signals', value: String((report.signals || []).length) },
   ];
   return {
@@ -50,7 +53,7 @@ export function buildReceiptModel(report) {
     processing: 'Local browser only',
     state: d.state,
     lines,
-    conclusion: CONCLUSION[d.state],
+    conclusion: d.state === 'B' && d.heuristicOnly ? HEURISTIC_CONCLUSION : CONCLUSION[d.state],
     disclaimer: DISCLAIMER,
   };
 }

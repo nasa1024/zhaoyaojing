@@ -2,17 +2,24 @@
 
 use exif::Reader;
 use serde::Serialize;
+use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::io::Cursor;
 use wasm_bindgen::prelude::*;
 
 use crate::{
+    attribution_core::{
+        self, Attribution, AttributionScope, Evidence, EvidenceKind, EvidenceLevel, SignalView,
+        DETAIL_C2PA_VALIDATION, DETAIL_PRODUCT_ALIAS,
+    },
+    c2pa_core::{C2paHit, C2paHitKind},
     known_tools,
     metadata_core::{self, ExifHit, XmpHit},
     mp4_metadata_core::{self, CoreConfidence, Mp4HitKind, Mp4MetadataHit},
     png_text_core::{self, PngTextChunk},
     watermark_core::{self, InvisibleWatermarkHit, VisibleWatermarkHit, WatermarkConfidence},
     web_c2pa,
+    web_c2pa_verify::{self, Provenance},
 };
 
 const IMAGE_PLATFORMS: &[&str] = &[
@@ -44,6 +51,7 @@ const IMAGE_PLATFORMS: &[&str] = &[
     "Fooocus",
     "Seedream",
     "Recraft",
+    "MiniMax",
 ];
 
 const VIDEO_PLATFORMS: &[&str] = &[
@@ -78,10 +86,14 @@ const SUPPORTED_VIDEO_FORMATS: &[&str] = &[
     "video/x-msvideo",
 ];
 
+/// Matched as whole words, so "taiwan", "sparkling" or "individual" do not hit
+/// a short tool name. An "ai" suffix ("KlingAI") is always accepted; other
+/// compounds in common use are listed.
 const FILENAME_PATTERNS: &[(&str, &str)] = &[
     ("dall-e", "dall-e"),
     ("dalle", "dall-e"),
     ("midjourney", "midjourney"),
+    ("midjourneyv", "midjourney"),
     ("comfyui", "comfyui"),
     ("stability_", "stable diffusion"),
     ("novelai", "novelai"),
@@ -92,11 +104,17 @@ const FILENAME_PATTERNS: &[(&str, &str)] = &[
     ("dreamina", "dreamina"),
     ("jimeng", "jimeng"),
     ("qwen", "qwen"),
+    ("qwenimage", "qwen"),
     ("sora", "sora"),
     ("kling", "kling"),
     ("wan", "wan"),
+    ("wanx", "wan"),
+    ("wanvideo", "wan"),
     ("runway", "runway"),
+    ("runwayml", "runway"),
+    ("runwaygen", "runway"),
     ("pika", "pika"),
+    ("pikalabs", "pika"),
     ("veo", "veo"),
     ("vidu", "vidu"),
     ("luma", "luma"),
@@ -118,7 +136,58 @@ struct BrowserSignal {
     confidence: String,
     description: String,
     tool: Option<String>,
+    /// Same meaning as in the CLI's `Signal`.
+    model: Option<String>,
+    scope: Option<AttributionScope>,
+    evidence_field: Option<String>,
+    raw_value: Option<String>,
+    evidence: EvidenceKind,
     details: Vec<Detail>,
+}
+
+impl BrowserSignal {
+    fn view(&self) -> SignalView<'_> {
+        let detail = |name: &str| {
+            self.details
+                .iter()
+                .find(|detail| detail.key == name)
+                .map(|detail| detail.value.as_str())
+        };
+        SignalView {
+            kind: self.evidence,
+            scope: self.scope,
+            tool: self.tool.as_deref(),
+            model: self.model.as_deref(),
+            field: self.evidence_field.as_deref(),
+            raw_value: self.raw_value.as_deref(),
+            validation: detail(DETAIL_C2PA_VALIDATION),
+            product_alias: detail(DETAIL_PRODUCT_ALIAS),
+        }
+    }
+}
+
+/// Signals in display order and the file-level results derived from them.
+struct Findings {
+    signals: Vec<BrowserSignal>,
+    overall_confidence: String,
+    evidence_level: EvidenceLevel,
+    attribution: Option<Attribution>,
+}
+
+impl Findings {
+    fn new(mut signals: Vec<BrowserSignal>) -> Self {
+        dedupe_signals(&mut signals);
+        // Attribution ties go to the first detector, so this runs before sorting.
+        let (evidence_level, attribution) =
+            attribution_core::summarize(signals.iter().map(BrowserSignal::view));
+        signals.sort_by_key(|signal| Reverse(confidence_rank(&signal.confidence)));
+        Findings {
+            overall_confidence: overall_confidence(&signals),
+            evidence_level,
+            attribution,
+            signals,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -130,12 +199,16 @@ struct BrowserReport {
     supported: bool,
     ai_generated: bool,
     overall_confidence: String,
+    /// `declared`, `heuristic` or `none`.
+    evidence_level: EvidenceLevel,
+    /// Finest-grained origin the file declares.
+    attribution: Option<Attribution>,
     signals: Vec<BrowserSignal>,
     supported_platforms: Vec<String>,
     supported_formats: Vec<String>,
     supported_signal_types: Vec<String>,
     limitations: Vec<String>,
-    provenance: crate::web_c2pa_verify::Provenance,
+    provenance: Provenance,
 }
 
 #[derive(Serialize)]
@@ -243,7 +316,12 @@ pub fn analyze_media(bytes: &[u8], file_name: Option<String>) -> Result<JsValue,
 
 #[wasm_bindgen(js_name = verifyC2pa)]
 pub fn verify_c2pa(bytes: &[u8], mime: &str) -> Result<JsValue, JsValue> {
-    let provenance = crate::web_c2pa_verify::verify_provenance(bytes, mime);
+    // The declared type comes from the file name, so trust the content first: a
+    // JPEG saved as `.png` would otherwise fail to parse.
+    let mime = detect_image_mime(bytes)
+        .or_else(|| detect_video_mime(bytes, None))
+        .unwrap_or(mime);
+    let (provenance, _) = web_c2pa_verify::read(bytes, mime);
     serde_wasm_bindgen::to_value(&provenance).map_err(js_err)
 }
 
@@ -280,10 +358,7 @@ pub fn analyze_video_frame_rgba(
         Some(timestamp_seconds),
     ));
     signals.extend(detect_visible_watermark_rgba(rgba, width, height));
-
-    dedupe_signals(&mut signals);
-    signals.sort_by(|a, b| confidence_rank(&b.confidence).cmp(&confidence_rank(&a.confidence)));
-    let overall_confidence = overall_confidence(&signals);
+    let findings = Findings::new(signals);
 
     let report = BrowserReport {
         mode: "browser-video-frame".to_string(),
@@ -291,9 +366,11 @@ pub fn analyze_video_frame_rgba(
         mime_type: "video/frame-rgba".to_string(),
         media_type: "video-frame".to_string(),
         supported: true,
-        ai_generated: overall_confidence != "none",
-        overall_confidence,
-        signals,
+        ai_generated: findings.overall_confidence != "none",
+        overall_confidence: findings.overall_confidence,
+        evidence_level: findings.evidence_level,
+        attribution: findings.attribution,
+        signals: findings.signals,
         supported_platforms: VIDEO_PLATFORMS.iter().map(|s| s.to_string()).collect(),
         supported_formats: vec!["video/frame-rgba".to_string()],
         supported_signal_types: vec![
@@ -317,8 +394,7 @@ fn analyze_image_report(bytes: &[u8], file_name: Option<String>) -> Result<Brows
         ));
     };
 
-    let mut signals = Vec::new();
-    signals.extend(detect_c2pa(bytes));
+    let (provenance, mut signals) = detect_c2pa(bytes, mime_type);
     signals.extend(detect_xmp(bytes));
     signals.extend(detect_exif(bytes));
 
@@ -329,11 +405,7 @@ fn analyze_image_report(bytes: &[u8], file_name: Option<String>) -> Result<Brows
     if let Some(name) = file_name.as_deref() {
         signals.extend(detect_filename(name));
     }
-
-    dedupe_signals(&mut signals);
-    signals.sort_by(|a, b| confidence_rank(&b.confidence).cmp(&confidence_rank(&a.confidence)));
-
-    let overall_confidence = overall_confidence(&signals);
+    let findings = Findings::new(signals);
 
     Ok(BrowserReport {
         mode: "browser-image-alpha".to_string(),
@@ -341,9 +413,11 @@ fn analyze_image_report(bytes: &[u8], file_name: Option<String>) -> Result<Brows
         mime_type: mime_type.to_string(),
         media_type: "image".to_string(),
         supported: true,
-        ai_generated: overall_confidence != "none",
-        overall_confidence,
-        signals,
+        ai_generated: findings.overall_confidence != "none",
+        overall_confidence: findings.overall_confidence,
+        evidence_level: findings.evidence_level,
+        attribution: findings.attribution,
+        signals: findings.signals,
         supported_platforms: IMAGE_PLATFORMS.iter().map(|s| s.to_string()).collect(),
         supported_formats: SUPPORTED_IMAGE_FORMATS
             .iter()
@@ -351,7 +425,7 @@ fn analyze_image_report(bytes: &[u8], file_name: Option<String>) -> Result<Brows
             .collect(),
         supported_signal_types: supported_signal_types(),
         limitations: media_limitations("image"),
-        provenance: crate::web_c2pa_verify::verify_provenance(bytes, mime_type),
+        provenance,
     })
 }
 
@@ -360,17 +434,14 @@ fn analyze_video_report(
     file_name: Option<String>,
     mime_type: &'static str,
 ) -> BrowserReport {
-    let mut signals = Vec::new();
-    signals.extend(detect_c2pa(bytes));
+    let (provenance, mut signals) = detect_c2pa(bytes, mime_type);
     signals.extend(detect_mp4_metadata(bytes));
+    signals.extend(detect_xmp(bytes));
 
     if let Some(name) = file_name.as_deref() {
         signals.extend(detect_filename(name));
     }
-
-    dedupe_signals(&mut signals);
-    signals.sort_by(|a, b| confidence_rank(&b.confidence).cmp(&confidence_rank(&a.confidence)));
-    let overall_confidence = overall_confidence(&signals);
+    let findings = Findings::new(signals);
 
     BrowserReport {
         mode: "browser-video-alpha".to_string(),
@@ -378,9 +449,11 @@ fn analyze_video_report(
         mime_type: mime_type.to_string(),
         media_type: "video".to_string(),
         supported: true,
-        ai_generated: overall_confidence != "none",
-        overall_confidence,
-        signals,
+        ai_generated: findings.overall_confidence != "none",
+        overall_confidence: findings.overall_confidence,
+        evidence_level: findings.evidence_level,
+        attribution: findings.attribution,
+        signals: findings.signals,
         supported_platforms: VIDEO_PLATFORMS.iter().map(|s| s.to_string()).collect(),
         supported_formats: SUPPORTED_VIDEO_FORMATS
             .iter()
@@ -388,7 +461,7 @@ fn analyze_video_report(
             .collect(),
         supported_signal_types: supported_signal_types(),
         limitations: media_limitations("video"),
-        provenance: crate::web_c2pa_verify::verify_provenance(bytes, mime_type),
+        provenance,
     }
 }
 
@@ -740,7 +813,7 @@ fn media_limitations(media_type: &str) -> Vec<String> {
     let mut limitations = vec![
         "这不是万能 AI 鉴定器，只基于元数据、水印和启发式信号判断。".to_string(),
         "如果文件经过平台压缩、截图、转存、转码或清洗元数据，很多信号会消失。".to_string(),
-        "浏览器版会读取 C2PA Content Credentials / JUMBF 中的来源文本，但不做完整签名和证书链验证。".to_string(),
+        "浏览器版会校验 C2PA 签名，但没有内置信任列表，无法确认签发者身份；声明内容由签发者自己填写。".to_string(),
         "未检测到 AI 信号，不等于文件一定不是 AI 生成。".to_string(),
         "当前仅支持检测上方列出的平台/工具相关来源信号，不应外推到所有生成模型。".to_string(),
     ];
@@ -942,53 +1015,96 @@ fn make_signal(
     description: impl Into<String>,
     tool: Option<String>,
     details: Vec<(String, String)>,
+    evidence: Evidence,
 ) -> BrowserSignal {
     BrowserSignal {
         source: source.to_string(),
         confidence: confidence.to_string(),
         description: description.into(),
         tool,
+        model: evidence.model,
+        scope: evidence.scope,
+        evidence_field: evidence.field,
+        raw_value: evidence.raw_value,
+        evidence: evidence.kind,
         details: details
             .into_iter()
-            .map(|(key, value)| Detail {
-                key: key.into(),
-                value: value.into(),
-            })
+            .map(|(key, value)| Detail { key, value })
             .collect(),
+    }
+}
+
+fn core_confidence_str(confidence: CoreConfidence) -> &'static str {
+    match confidence {
+        CoreConfidence::Low => "low",
+        CoreConfidence::Medium => "medium",
+        CoreConfidence::High => "high",
     }
 }
 
 fn detect_filename(file_name: &str) -> Vec<BrowserSignal> {
     let lower = file_name.to_lowercase();
     for &(pattern, tool_name) in FILENAME_PATTERNS {
-        if lower.contains(pattern) {
+        if known_tools::contains_word(&lower, pattern)
+            || known_tools::contains_word(&lower, &format!("{pattern}ai"))
+        {
             return vec![make_signal(
                 "FILE",
                 "low",
                 format!("文件名命中已知 AI 工具模式：{pattern}"),
                 Some(tool_name.to_string()),
                 vec![detail("filename", file_name.to_string())],
+                Evidence::heuristic(),
             )];
         }
     }
     Vec::new()
 }
 
-fn detect_c2pa(bytes: &[u8]) -> Vec<BrowserSignal> {
-    web_c2pa::detect(bytes)
-        .into_iter()
-        .map(|signal| BrowserSignal {
-            source: signal.source.to_string(),
-            confidence: signal.confidence.to_string(),
-            description: signal.description,
-            tool: signal.tool,
-            details: signal
-                .details
-                .into_iter()
-                .map(|(key, value)| Detail { key, value })
-                .collect(),
-        })
-        .collect()
+fn detect_c2pa(bytes: &[u8], mime_type: &str) -> (Provenance, Vec<BrowserSignal>) {
+    let (provenance, hits) = web_c2pa_verify::read(bytes, mime_type);
+    let mut signals: Vec<BrowserSignal> =
+        hits.into_iter().map(browser_signal_from_c2pa_hit).collect();
+    let unparsed = provenance.raw_json.is_none() && !provenance.validation_status.is_empty();
+    if unparsed {
+        signals.extend(web_c2pa::find_ai_source_type(bytes).map(|source_type| {
+            make_signal(
+                "C2PA",
+                "medium",
+                format!("C2PA 数据无法解析，但其中含有 AI 来源标记：{source_type}"),
+                None,
+                vec![detail("digitalSourceType", source_type)],
+                Evidence::heuristic(),
+            )
+        }));
+    }
+    (provenance, signals)
+}
+
+fn browser_signal_from_c2pa_hit(hit: C2paHit) -> BrowserSignal {
+    let description = match &hit.kind {
+        C2paHitKind::ClaimGenerator { value } | C2paHitKind::ClaimGeneratorInfo { value } => {
+            format!("C2PA manifest 命中已知 AI 工具：{value}")
+        }
+        C2paHitKind::DigitalSourceType { source_type, .. } => {
+            format!("C2PA digitalSourceType 指向 AI 来源：{source_type}")
+        }
+        C2paHitKind::ModelDeclared {
+            scope: AttributionScope::Provider,
+            value,
+        } => format!("C2PA manifest 声明的生成服务：{value}"),
+        C2paHitKind::ModelDeclared { value, .. } => {
+            format!("C2PA manifest 声明的模型或版本：{value}")
+        }
+    };
+    make_signal(
+        "C2PA",
+        core_confidence_str(hit.confidence),
+        description,
+        hit.tool,
+        hit.details,
+        hit.evidence,
+    )
 }
 
 fn detect_mp4_metadata(bytes: &[u8]) -> Vec<BrowserSignal> {
@@ -999,11 +1115,6 @@ fn detect_mp4_metadata(bytes: &[u8]) -> Vec<BrowserSignal> {
 }
 
 fn browser_signal_from_mp4_hit(hit: Mp4MetadataHit) -> BrowserSignal {
-    let confidence = match hit.confidence {
-        CoreConfidence::Low => "low",
-        CoreConfidence::Medium => "medium",
-        CoreConfidence::High => "high",
-    };
     let description = match &hit.kind {
         Mp4HitKind::ToolMatch { label, value } => {
             format!("MP4 {label} 命中已知 AI 视频工具：{value}")
@@ -1015,18 +1126,18 @@ fn browser_signal_from_mp4_hit(hit: Mp4MetadataHit) -> BrowserSignal {
         Mp4HitKind::SeiMarker { marker } => {
             format!("MP4 SEI marker 命中已知 AI 视频工具：{marker}")
         }
+        Mp4HitKind::RawMarker { marker } => {
+            format!("MP4 媒体数据中出现字节标记 {marker}，但不在 SEI 内，无法确认来源。")
+        }
     };
-    BrowserSignal {
-        source: "MP4".to_string(),
-        confidence: confidence.to_string(),
+    make_signal(
+        "MP4",
+        core_confidence_str(hit.confidence),
         description,
-        tool: hit.tool,
-        details: hit
-            .details
-            .into_iter()
-            .map(|(key, value)| Detail { key, value })
-            .collect(),
-    }
+        hit.tool,
+        hit.details,
+        hit.evidence,
+    )
 }
 
 fn watermark_confidence_str(confidence: WatermarkConfidence) -> &'static str {
@@ -1097,16 +1208,9 @@ fn browser_signal_from_invisible_watermark(
     hit: InvisibleWatermarkHit,
     timestamp_seconds: Option<f64>,
 ) -> BrowserSignal {
-    let mut details: Vec<Detail> = hit
-        .details
-        .into_iter()
-        .map(|(key, value)| Detail { key, value })
-        .collect();
+    let mut details = hit.details;
     if let Some(ts) = timestamp_seconds {
-        details.push(Detail {
-            key: "frame_timestamp".to_string(),
-            value: format!("{:.1}s", ts),
-        });
+        details.push(detail("frame_timestamp", format!("{:.1}s", ts)));
     }
     let description = if let Some(ts) = timestamp_seconds {
         format!("视频帧 {:.1}s 命中隐形水印信号。", ts)
@@ -1114,48 +1218,38 @@ fn browser_signal_from_invisible_watermark(
         "发现疑似隐形水印信号。".to_string()
     };
 
-    BrowserSignal {
-        source: "WATERMARK".to_string(),
-        confidence: watermark_confidence_str(hit.confidence).to_string(),
+    make_signal(
+        "WATERMARK",
+        watermark_confidence_str(hit.confidence),
         description,
-        tool: None,
+        None,
         details,
-    }
+        Evidence::heuristic(),
+    )
 }
 
 fn browser_signal_from_visible_watermark(hit: VisibleWatermarkHit) -> BrowserSignal {
-    BrowserSignal {
-        source: "WATERMARK".to_string(),
-        confidence: watermark_confidence_str(hit.confidence).to_string(),
-        description: format!("视频帧角落发现疑似可见 AI 水印：{}。", hit.corner.name()),
-        tool: None,
-        details: vec![
-            Detail {
-                key: "corner".to_string(),
-                value: hit.corner.name().to_string(),
-            },
-            Detail {
-                key: "region_mean_luminance".to_string(),
-                value: format!("{:.1}", hit.region_mean_luminance),
-            },
-            Detail {
-                key: "bright_pixel_ratio".to_string(),
-                value: format!("{:.3}", hit.bright_pixel_ratio),
-            },
-            Detail {
-                key: "text_row_fraction".to_string(),
-                value: format!("{:.3}", hit.text_row_fraction),
-            },
-            Detail {
-                key: "indicator_count".to_string(),
-                value: hit.indicator_count.to_string(),
-            },
-            Detail {
-                key: "indicators".to_string(),
-                value: hit.indicators.join("; "),
-            },
+    make_signal(
+        "WATERMARK",
+        watermark_confidence_str(hit.confidence),
+        format!("视频帧角落发现疑似可见 AI 水印：{}。", hit.corner.name()),
+        None,
+        vec![
+            detail("corner", hit.corner.name()),
+            detail(
+                "region_mean_luminance",
+                format!("{:.1}", hit.region_mean_luminance),
+            ),
+            detail(
+                "bright_pixel_ratio",
+                format!("{:.3}", hit.bright_pixel_ratio),
+            ),
+            detail("text_row_fraction", format!("{:.3}", hit.text_row_fraction)),
+            detail("indicator_count", hit.indicator_count.to_string()),
+            detail("indicators", hit.indicators.join("; ")),
         ],
-    }
+        Evidence::heuristic(),
+    )
 }
 
 fn downscale_nearest_rgba(
@@ -1197,13 +1291,33 @@ fn detect_xmp(bytes: &[u8]) -> Vec<BrowserSignal> {
 }
 
 fn browser_signal_from_xmp_hit(hit: XmpHit) -> BrowserSignal {
+    let evidence = hit.evidence();
     match hit {
+        XmpHit::AigcLabel {
+            value,
+            produce_id,
+            attribution,
+        } => make_signal(
+            "XMP",
+            "medium",
+            match produce_id {
+                Some(id) => format!("XMP TC260 AIGC 标签标记为 AI 生成，ProduceID：{id}"),
+                None => "XMP TC260 AIGC 标签标记为 AI 生成。".to_string(),
+            },
+            attribution.tool.map(str::to_string),
+            vec![detail(
+                "TC260 AIGC",
+                metadata_core::truncate_chars(&value, 240),
+            )],
+            evidence,
+        ),
         XmpHit::DigitalSourceType { source_type, value } => make_signal(
             "XMP",
             "medium",
             format!("XMP DigitalSourceType 指向 AI 来源：{source_type}"),
             None,
             vec![detail("DigitalSourceType", value)],
+            evidence,
         ),
         XmpHit::AiSystemUsed { value, tool } => make_signal(
             "XMP",
@@ -1211,6 +1325,7 @@ fn browser_signal_from_xmp_hit(hit: XmpHit) -> BrowserSignal {
             format!("XMP AISystemUsed 记录了生成系统：{value}"),
             tool,
             vec![detail("AISystemUsed", value)],
+            evidence,
         ),
         XmpHit::AiPromptInformation { value } => make_signal(
             "XMP",
@@ -1221,6 +1336,7 @@ fn browser_signal_from_xmp_hit(hit: XmpHit) -> BrowserSignal {
                 "AIPromptInformation",
                 metadata_core::truncate_chars(&value, 240),
             )],
+            evidence,
         ),
         XmpHit::CreatorTool { value, tool } => make_signal(
             "XMP",
@@ -1228,6 +1344,7 @@ fn browser_signal_from_xmp_hit(hit: XmpHit) -> BrowserSignal {
             format!("XMP CreatorTool 命中已知 AI 工具：{value}"),
             Some(tool),
             vec![detail("CreatorTool", value)],
+            evidence,
         ),
         XmpHit::Credit { value, tool } => make_signal(
             "XMP",
@@ -1235,6 +1352,7 @@ fn browser_signal_from_xmp_hit(hit: XmpHit) -> BrowserSignal {
             format!("XMP Credit 命中已知 AI 平台：{value}"),
             Some(tool),
             vec![detail("Credit", value)],
+            evidence,
         ),
     }
 }
@@ -1247,6 +1365,7 @@ fn detect_exif(bytes: &[u8]) -> Vec<BrowserSignal> {
 }
 
 fn browser_signal_from_exif_hit(hit: ExifHit) -> BrowserSignal {
+    let evidence = hit.evidence();
     match hit {
         ExifHit::Software { value, tool } => make_signal(
             "EXIF",
@@ -1254,6 +1373,7 @@ fn browser_signal_from_exif_hit(hit: ExifHit) -> BrowserSignal {
             format!("EXIF Software 命中已知 AI 工具：{value}"),
             Some(tool),
             vec![detail("Software", value)],
+            evidence,
         ),
         ExifHit::MakeOrModel { tag, value, tool } => make_signal(
             "EXIF",
@@ -1261,6 +1381,7 @@ fn browser_signal_from_exif_hit(hit: ExifHit) -> BrowserSignal {
             format!("EXIF {tag} 字段命中 AI 工具：{value}"),
             Some(tool),
             vec![detail(tag, value)],
+            evidence,
         ),
         ExifHit::TextReferencesAi { tag, value, tool } => make_signal(
             "EXIF",
@@ -1268,13 +1389,19 @@ fn browser_signal_from_exif_hit(hit: ExifHit) -> BrowserSignal {
             format!("EXIF {tag} 字段引用了 AI 工具。"),
             Some(tool),
             vec![detail(tag, metadata_core::truncate_chars(&value, 240))],
+            evidence,
         ),
-        ExifHit::AigcLabel { tag, value, tool } => make_signal(
+        ExifHit::AigcLabel {
+            tag,
+            value,
+            attribution,
+        } => make_signal(
             "EXIF",
             "medium",
-            "EXIF UserComment 中发现 AIGC 标签。".to_string(),
-            tool,
+            format!("EXIF {tag} 中发现 AIGC 标签。"),
+            attribution.tool.map(str::to_string),
             vec![detail(tag, metadata_core::truncate_chars(&value, 240))],
+            evidence,
         ),
         ExifHit::ArtistHash { value } => make_signal(
             "EXIF",
@@ -1282,6 +1409,7 @@ fn browser_signal_from_exif_hit(hit: ExifHit) -> BrowserSignal {
             "EXIF Artist 字段看起来像生成链路留下的哈希值。".to_string(),
             None,
             vec![detail("Artist", value)],
+            evidence,
         ),
         ExifHit::NoCameraTags => make_signal(
             "EXIF",
@@ -1289,6 +1417,7 @@ fn browser_signal_from_exif_hit(hit: ExifHit) -> BrowserSignal {
             "EXIF 中缺少典型相机字段，和 AI 输出更一致。".to_string(),
             None,
             vec![detail("camera_tags_present", "0")],
+            evidence,
         ),
     }
 }
@@ -1306,6 +1435,7 @@ fn detect_png_text(bytes: &[u8]) -> Vec<BrowserSignal> {
                     hit.keyword,
                     metadata_core::truncate_chars(&hit.value, 240),
                 )],
+                Evidence::unattributed(),
             )
         })
         .collect()
@@ -1334,6 +1464,13 @@ fn looks_like_json(value: &str) -> bool {
     trimmed.starts_with('{') || trimmed.starts_with('[')
 }
 
+fn extract_json_field(json: &str, field: &str) -> Option<String> {
+    let (_, after) = json.split_once(&format!("\"{field}\""))?;
+    let after = after.trim_start().strip_prefix(':')?;
+    let value = after.trim_start().strip_prefix('"')?;
+    value.split_once('"').map(|(value, _)| value.to_string())
+}
+
 fn append_png_parameter_fields(chunk: &PngTextChunk, fields: &mut Vec<InspectorField>) {
     let lower_key = chunk.keyword.to_lowercase();
     if lower_key == "parameters" {
@@ -1350,7 +1487,7 @@ fn append_png_parameter_fields(chunk: &PngTextChunk, fields: &mut Vec<InspectorF
                 ai_related: true,
             });
         }
-        if let Some(first_node) = metadata_core::extract_json_field(&chunk.value, "class_type") {
+        if let Some(first_node) = extract_json_field(&chunk.value, "class_type") {
             fields.push(InspectorField {
                 group: "ComfyUI 工作流".to_string(),
                 key: "first_class_type".to_string(),
@@ -1456,6 +1593,9 @@ fn extract_xmp_fields_for_inspector(xml: &str) -> Vec<InspectorField> {
     let mut fields = Vec::new();
     let mut seen = HashSet::new();
 
+    if let Some(value) = metadata_core::extract_tc260_aigc(xml) {
+        push_xmp_field("TC260:AIGC", &value, &mut seen, &mut fields);
+    }
     for prop_name in metadata_core::XMP_AI_PROPERTIES {
         if let Some(value) = metadata_core::extract_xmp_property(xml, prop_name) {
             push_xmp_field(prop_name, &value, &mut seen, &mut fields);

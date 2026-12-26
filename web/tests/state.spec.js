@@ -72,6 +72,27 @@ test.describe('deriveEvidenceState', () => {
     expect(r.state).toBe('D');
   });
 
+  test('B: missing camera fields support an AI tool instead of conflicting with it', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const r = await derive(page, {
+      signals: [
+        { source: 'EXIF', confidence: 'medium', description: 'AIGC label', tool: 'minimax' },
+        {
+          source: 'EXIF',
+          confidence: 'low',
+          description: 'EXIF 中缺少典型相机字段，和 AI 输出更一致。',
+          details: [{ key: 'camera_tags_present', value: '0' }],
+        },
+      ],
+      provenance: { state: 'unsigned', manifest: null },
+      limitations: [],
+    });
+    expect(r.state).toBe('B');
+    expect(r.conflicts).toEqual([]);
+  });
+
   test('A: valid (not trusted) signature + AI digital_source_type', async ({ page }) => {
     await page.goto('/');
     const r = await derive(page, {

@@ -35,16 +35,16 @@ const LIMITATIONS = [
     ),
   ],
   [
-    '浏览器版会读取 C2PA Content Credentials / JUMBF 中的来源文本，但不做完整签名和证书链验证。',
+    '浏览器版会校验 C2PA 签名，但没有内置信任列表，无法确认签发者身份；声明内容由签发者自己填写。',
     table(
-      'A C2PA text match is a lead on its own. Rely on the evidence level above, which reports the signature state, and note that a signer may be missing from this engine’s trust list.',
-      'C2PA 文字命中本身只是線索，請以上方的證據等級（含簽章狀態）為準；簽署者也可能不在本引擎的信任清單中。',
-      'C2PA の文字列一致だけでは手がかりにとどまります。署名の状態を示す上の証拠レベルを確認してください。署名者がこのエンジンの信頼リストにない場合もあります。',
-      'C2PA 텍스트 일치만으로는 단서에 불과합니다. 서명 상태를 보여주는 위의 증거 수준을 기준으로 보세요. 서명자가 이 엔진의 신뢰 목록에 없을 수도 있습니다.',
-      'Ein C2PA-Texttreffer allein ist nur ein Hinweis. Maßgeblich ist die Beweisstufe oben mit dem Signaturstatus; der Unterzeichner kann in der Vertrauensliste dieser Engine fehlen.',
-      'Une correspondance de texte C2PA n’est qu’un indice. Fiez-vous au niveau de preuve ci-dessus, qui donne l’état de la signature ; le signataire peut être absent de la liste de confiance de ce moteur.',
-      'Una coincidencia de texto C2PA es solo una pista. Guíate por el nivel de evidencia de arriba, que indica el estado de la firma; el firmante puede no figurar en la lista de confianza de este motor.',
-      'Uma correspondência de texto C2PA é apenas uma pista. Considere o nível de evidência acima, que mostra o estado da assinatura; o signatário pode não constar da lista de confiança deste motor.',
+      'The browser version checks C2PA signatures but ships no trust list, so it cannot confirm who the signer is. The signer writes the claims.',
+      '瀏覽器版會驗證 C2PA 簽章，但沒有內建信任清單，無法確認簽署者身分；聲明內容由簽署者自行填寫。',
+      'ブラウザ版は C2PA 署名を検証しますが、信頼リストを内蔵していないため、署名者が誰かは確認できません。記載内容は署名者自身が書いたものです。',
+      '브라우저 버전은 C2PA 서명을 검증하지만 신뢰 목록이 없어 서명자가 누구인지는 확인할 수 없습니다. 선언 내용은 서명자가 직접 작성한 것입니다.',
+      'Die Browser-Version prüft C2PA-Signaturen, enthält aber keine Vertrauensliste und kann die Identität des Unterzeichners nicht bestätigen. Die Angaben stammen vom Unterzeichner selbst.',
+      'La version navigateur vérifie les signatures C2PA, mais n’intègre aucune liste de confiance et ne peut donc pas confirmer l’identité du signataire. Les déclarations sont rédigées par le signataire.',
+      'La versión del navegador verifica las firmas C2PA, pero no incluye una lista de confianza, así que no puede confirmar quién es el firmante. Las declaraciones las escribe el propio firmante.',
+      'A versão do navegador verifica as assinaturas C2PA, mas não inclui uma lista de confiança e por isso não confirma quem é o signatário. As declarações são escritas pelo próprio signatário.',
     ),
   ],
   [
@@ -156,15 +156,45 @@ const SIGNAL_TEMPLATES = {
     'El nombre del archivo coincide con el patrón de una herramienta de IA conocida: {0}',
     'O nome do arquivo corresponde ao padrão de uma ferramenta de IA conhecida: {0}',
   ),
-  googleC2pa: table(
-    'The C2PA manifest references Google’s Content Credentials generation chain.',
-    'C2PA manifest 引用了 Google 內容憑證的生成鏈路。',
-    'C2PA マニフェストに Google のコンテンツクレデンシャル生成チェーンへの参照があります。',
-    'C2PA 매니페스트가 Google 콘텐츠 자격 증명 생성 체인을 참조합니다.',
-    'Das C2PA-Manifest verweist auf Googles Content-Credentials-Kette.',
-    'Le manifeste C2PA fait référence à la chaîne Content Credentials de Google.',
-    'El manifiesto C2PA hace referencia a la cadena de Content Credentials de Google.',
-    'O manifesto C2PA faz referência à cadeia de Content Credentials do Google.',
+  c2paModel: table(
+    'Model or version declared in the C2PA manifest: {0}',
+    'C2PA manifest 聲明的模型或版本：{0}',
+    'C2PA マニフェストに記載されたモデルまたはバージョン：{0}',
+    'C2PA 매니페스트에 선언된 모델 또는 버전: {0}',
+    'Im C2PA-Manifest angegebenes Modell oder angegebene Version: {0}',
+    'Modèle ou version déclaré dans le manifeste C2PA : {0}',
+    'Modelo o versión declarado en el manifiesto C2PA: {0}',
+    'Modelo ou versão declarado no manifesto C2PA: {0}',
+  ),
+  c2paService: table(
+    'Generation service declared in the C2PA manifest: {0}',
+    'C2PA manifest 聲明的生成服務：{0}',
+    'C2PA マニフェストに記載された生成サービス：{0}',
+    'C2PA 매니페스트에 선언된 생성 서비스: {0}',
+    'Im C2PA-Manifest angegebener Generierungsdienst: {0}',
+    'Service de génération déclaré dans le manifeste C2PA : {0}',
+    'Servicio de generación declarado en el manifiesto C2PA: {0}',
+    'Serviço de geração declarado no manifesto C2PA: {0}',
+  ),
+  c2paUnparsed: table(
+    'The C2PA data could not be parsed, but it contains an AI source marker: {0}',
+    'C2PA 資料無法解析，但其中含有 AI 來源標記：{0}',
+    'C2PA データを解析できませんでしたが、AI による生成を示す記録があります：{0}',
+    'C2PA 데이터를 해석할 수 없지만 AI 출처 표시가 들어 있습니다: {0}',
+    'Die C2PA-Daten ließen sich nicht auswerten, enthalten aber eine KI-Quellenangabe: {0}',
+    'Les données C2PA sont illisibles, mais elles contiennent un marqueur de source IA : {0}',
+    'No se pudieron interpretar los datos C2PA, pero contienen un marcador de origen de IA: {0}',
+    'Não foi possível interpretar os dados C2PA, mas eles contêm um marcador de origem de IA: {0}',
+  ),
+  rawMarker: table(
+    'The bytes “{0}” appear in the MP4 media data, but outside the SEI, so the origin cannot be confirmed.',
+    'MP4 媒體資料中出現位元組標記 {0}，但不在 SEI 內，無法確認來源。',
+    'MP4 のメディアデータに「{0}」というバイト列がありますが、SEI の外にあるため出所は確認できません。',
+    'MP4 미디어 데이터에 “{0}” 바이트가 있지만 SEI 밖에 있어 출처를 확인할 수 없습니다.',
+    'In den MP4-Mediendaten kommt die Bytefolge „{0}“ vor, aber außerhalb der SEI. Die Herkunft lässt sich daher nicht bestätigen.',
+    'La suite d’octets « {0} » figure dans les données MP4, mais hors du SEI : l’origine ne peut pas être confirmée.',
+    'Los bytes «{0}» aparecen en los datos del MP4, pero fuera del SEI, por lo que no se puede confirmar el origen.',
+    'Os bytes “{0}” aparecem nos dados do MP4, mas fora do SEI, então não é possível confirmar a origem.',
   ),
   aigc: table(
     'An AIGC label in {0} marks the file as AI-generated.',
@@ -261,10 +291,15 @@ const SIGNAL_TEMPLATES = {
 const SIGNAL_RULES = [
   [/^(C2PA digitalSourceType|XMP DigitalSourceType) 指向 AI 来源：(.+)$/s, 'source'],
   [/^文件名命中已知 AI 工具模式：(.+)$/s, 'fileName'],
-  [/^C2PA manifest 引用了 Google 内容凭证生成链路。$/, 'googleC2pa'],
-  [/^(MP4) AIGC 标签标记为 AI 生成，ProduceID：(.+)$/s, 'aigcId'],
-  [/^(MP4) AIGC 标签标记为 AI 生成。$/, 'aigc'],
-  [/^(EXIF UserComment) 中发现 AIGC 标签。$/, 'aigc'],
+  [/^C2PA manifest 声明的模型或版本：(.+)$/s, 'c2paModel'],
+  [/^C2PA manifest 声明的生成服务：(.+)$/s, 'c2paService'],
+  [/^C2PA 数据无法解析，但其中含有 AI 来源标记：(.+)$/s, 'c2paUnparsed'],
+  [/^MP4 媒体数据中出现字节标记 (.+)，但不在 SEI 内，无法确认来源。$/s, 'rawMarker'],
+  // Sent by engine builds from before 2026-12, which browsers may keep cached for days.
+  [/^(C2PA manifest) 引用了 (Google) 内容凭证生成链路。$/, 'tool'],
+  [/^(MP4|XMP)(?: TC260)? AIGC 标签标记为 AI 生成，ProduceID：(.+)$/s, 'aigcId'],
+  [/^(MP4|XMP)(?: TC260)? AIGC 标签标记为 AI 生成。$/, 'aigc'],
+  [/^(EXIF \S+) 中发现 AIGC 标签。$/, 'aigc'],
   [/^视频帧 ([\d.]+)s 命中隐形水印信号。$/, 'invisibleFrame'],
   [/^发现疑似隐形水印信号。$/, 'invisible'],
   [/^视频帧角落发现疑似可见 AI 水印：(.+)。$/, 'visible'],
@@ -278,6 +313,13 @@ const SIGNAL_RULES = [
 const PNG_CHUNK_RULE = /^PNG 文本块 (.+) 命中 AI 工具。$/s;
 
 const limitationMap = new Map(LIMITATIONS);
+// Earlier wording of the C2PA note, sent by the same cached builds.
+limitationMap.set(
+  '浏览器版会读取 C2PA Content Credentials / JUMBF 中的来源文本，但不做完整签名和证书链验证。',
+  limitationMap.get(
+    '浏览器版会校验 C2PA 签名，但没有内置信任列表，无法确认签发者身份；声明内容由签发者自己填写。',
+  ),
+);
 
 export function translateLimitation(message, lang) {
   return limitationMap.get(message)?.[lang] ?? message;

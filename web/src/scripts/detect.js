@@ -716,6 +716,9 @@ export function initDetector() {
       limitations: dedupe(limitations),
       ai_generated: true,
       overall_confidence: strongestConfidence(signals),
+      // Frame watermarks are heuristics, so they never raise this to "declared".
+      evidence_level:
+        baseReport.evidence_level === 'none' ? 'heuristic' : baseReport.evidence_level,
     };
   }
 
@@ -928,10 +931,15 @@ export function initDetector() {
         const signals = (report.signals || [])
           .map((s) => `  • [${s.confidence?.toUpperCase()}] ${s.description}`)
           .join('\n');
+        const { origin } = deriveEvidenceState(report);
         return [
           `File: ${report.file_name || file?.name || '—'}`,
           `Result: ${report.ai_generated ? 'AI signals detected' : 'No AI signals found'}`,
           `Confidence: ${(report.overall_confidence || 'none').toUpperCase()}`,
+          origin ? `Declared origin: ${origin}` : '',
+          report.evidence_level === 'heuristic'
+            ? 'Evidence: heuristic clues only, not declared by the file'
+            : '',
           `Signals: ${(report.signals || []).length}`,
           signals ? `\nSignals:\n${signals}` : '',
           `\nAnalyzed by AICheck365 (aicheck365.com)`,
@@ -1046,6 +1054,9 @@ export function initDetector() {
     const isError = Boolean(opts.isError);
     lastStatusSpec = opts.messageKey ? { ...opts, message } : null;
 
+    // lang-init.js can load after this module. Its translation pass would put
+    // the "initializing" text from the markup back.
+    delete statusEl.dataset.i18n;
     statusEl.replaceChildren();
     const textSpan = document.createElement('span');
     textSpan.className = 'status-text';
