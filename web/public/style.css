@@ -1555,7 +1555,6 @@ body[data-theme="light"] .theme-btn {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  flex-shrink: 0;
 }
 
 .history-toggle {

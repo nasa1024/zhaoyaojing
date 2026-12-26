@@ -274,7 +274,12 @@ const HOME_I18N = {
     },
   },
   ja: {
-    anatomy: { caption: 'AICheck365 は画面から推測するのではなく、ファイルの内部を検査します。' },
+    // Headings use word-break: keep-all, which leaves Japanese nowhere to wrap except
+    // punctuation, so \u200b marks the phrase boundaries (auto-phrase is Chromium-only).
+    anatomy: {
+      caption:
+        'AICheck365\u00a0は\u200b画面から\u200b推測するのではなく、\u200bファイルの\u200b内部を\u200b検査します。',
+    },
     platforms: {
       title: '調査済みプラットフォーム',
       subtitle:
