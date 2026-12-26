@@ -12,7 +12,7 @@ const faq = [
   },
   {
     q: '如何查看一个文件的 C2PA 信息？',
-    a: '完整验证用 Adobe 的 contentcredentials.org/verify 或官方命令行工具 c2patool，它们会解析整个 manifest store 并校验签名链。AICheck365 的浏览器版做的是轻量扫描：在本地提取 manifest 字节、匹配 digitalSourceType 和已知工具名，速度快、不上传文件，但不做签名链验证，定位是快速筛查而非法证审计。',
+    a: '完整验证用 Adobe 的 contentcredentials.org/verify 或官方命令行工具 c2patool，它们会解析整个 manifest store 并校验签名链。AICheck365 的浏览器版在本地解析 manifest，并校验签名和内容哈希，不上传文件；但它没有内置信任列表，不能确认签发者身份，定位是快速筛查而非法证审计。',
   },
   {
     q: 'C2PA 只用于 AI 图片吗？',
@@ -282,7 +282,7 @@ const jsonLd = [
         </table>
       </div>
 
-      <h2>完整验证 vs 快速扫描：一个该说清楚的区别</h2>
+      <h2>完整验证 vs 浏览器内校验：一个该说清楚的区别</h2>
       <p>"检测 C2PA"其实有两个深度档位，混为一谈容易产生误解：</p>
       <p>
         <strong>完整验证</strong>解析整个 manifest store，校验 COSE
@@ -290,12 +290,12 @@ const jsonLd = [
         和 contentcredentials.org/verify 做的是这个。
       </p>
       <p>
-        <strong>快速扫描</strong>（AICheck365 浏览器版的做法）是在本地定位 JUMBF 块后，在 manifest
-        字节里做文本级匹配：找 <code>digitalSourceType</code> 的六个 AI
-        取值、匹配已知工具名清单、识别 Google 凭证链路的特征字符串。命中{' '}
-        <code>trainedAlgorithmicMedia</code> 记高置信度，命中已知工具名记高置信度，只命中 Google +
-        C2PA 关联特征记中等。这个档位足够回答"这文件有没有 AI
-        来源声明"，但它不验证签名——如果你需要法律或新闻场景的可信结论，请走完整验证。
+        <strong>浏览器内校验</strong>（AICheck365 的做法）同样解析 manifest store，读取{' '}
+        <code>digitalSourceType</code> 的六个 AI 取值、生成工具和写明的模型，并校验签名和内容哈希。
+        它能回答"这文件有没有 AI
+        来源声明、签发后有没有被改动"。区别在于它没有内置信任列表：签名没问题也只显示
+        valid，不会显示
+        trusted，因此不能证明签发者的真实身份——如果你需要法律或新闻场景的可信结论，请走完整验证。
       </p>
 
       <h2>局限性：C2PA 不能做什么</h2>

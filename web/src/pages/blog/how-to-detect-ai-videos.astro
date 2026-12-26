@@ -20,7 +20,7 @@ const faq = [
   },
   {
     q: '浏览器版的 C2PA 检测和完整验证一样吗？',
-    a: "不一样。浏览器版扫描容器中的 C2PA/JUMBF 来源文本（digitalSourceType、claim_generator 等）并匹配已知工具，不校验签名链和证书链。它回答'有没有 AI 来源声明'，不出具'记录可信且未被篡改'的结论，后者请用 c2patool 做完整验证。",
+    a: '不完全一样。浏览器版会解析 C2PA manifest，读取 digitalSourceType、claim_generator 和写明的模型，并校验签名和内容哈希，能告诉你声明签发后有没有被改动。但它没有内置信任列表，不能确认签发者是谁，这一步请用 c2patool 做完整验证。',
   },
 ];
 
@@ -136,6 +136,7 @@ const jsonLd = [
         1MB 做字节扫描，可能找到这些字符串：<code>kling-ai</code>、<code>sora</code>、
         <code>runway</code>、<code>pika-labs</code>、<code>luma-ai</code>、<code>hailuo</code>、
         <code>pixverse</code>、<code>vidu-ai</code>、<code>genmo</code>、<code>haiper</code>。
+        找到后还要确认它确实位于 SEI 单元内；如果只是碰巧出现在画面数据里，就只算低置信度线索。
       </p>
       <p>
         SEI 的价值在于它的位置：嵌在码流里而不是容器里。"重新封装但不重新编码"的操作（比如用 ffmpeg{' '}
@@ -146,11 +147,10 @@ const jsonLd = [
       <h2>第三层：C2PA / Content Credentials</h2>
       <p>
         Sora 等平台的部分导出带 C2PA manifest（JUMBF 容器，存放在 MP4 的 uuid box
-        中，一般在文件头部区域）。浏览器版的做法是扫描文件前 2MB，找 <code>c2pa</code>、
-        <code>digitalSourceType</code>、<code>claim_generator</code>、<code>contentauth</code>{' '}
-        这些特征文本，再对命中区域做工具名匹配和来源类型判断：<code>trainedAlgorithmicMedia</code>{' '}
-        记高置信度。注意这是快速扫描而非签名验证，区别在 <a href="/blog/what-is-c2pa/">C2PA 文章</a>
-        里有完整说明。
+        中，一般在文件头部区域）。浏览器版会解析这份 manifest，读取 <code>digitalSourceType</code>、
+        <code>claim_generator</code> 和写明的模型，并校验签名和内容哈希：
+        <code>trainedAlgorithmicMedia</code> 记高置信度。它不核实签发者的身份，区别在{' '}
+        <a href="/blog/what-is-c2pa/">C2PA 文章</a>里有完整说明。
       </p>
 
       <h2>第四层：文件名和帧水印</h2>

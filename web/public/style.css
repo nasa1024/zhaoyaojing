@@ -916,6 +916,27 @@ h3 {
   margin-top: 8px;
   color: var(--text);
   line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.origin-list {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0 0 20px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgb(var(--overlay-rgb) / 0.04);
+}
+
+.origin-list dt {
+  color: var(--muted);
+}
+
+.origin-list dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .summary-grid {
