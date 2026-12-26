@@ -96,15 +96,14 @@ pub fn match_ai_tool(text: &str) -> Option<&'static str> {
 /// "individual" or "particle". Digits, punctuation, underscores and CJK text
 /// still count as boundaries, which keeps "wan2.6", "dall-e3" and
 /// "gemini_generated_image" matching.
-fn contains_word(haystack: &str, pattern: &str) -> bool {
+pub(crate) fn contains_word(haystack: &str, pattern: &str) -> bool {
     let is_letter = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphabetic());
     haystack.match_indices(pattern).any(|(start, matched)| {
         let before = haystack[..start].chars().next_back();
         let after = haystack[start + matched.len()..].chars().next();
-        let pattern_starts_with_letter = is_letter(pattern.chars().next());
-        let pattern_ends_with_letter = is_letter(pattern.chars().next_back());
-        !(pattern_starts_with_letter && is_letter(before))
-            && !(pattern_ends_with_letter && is_letter(after))
+        let joins_before = is_letter(pattern.chars().next()) && is_letter(before);
+        let joins_after = is_letter(pattern.chars().next_back()) && is_letter(after);
+        !(joins_before || joins_after)
     })
 }
 
@@ -126,6 +125,10 @@ mod tests {
         assert_eq!(match_ai_tool("wan2.6_t2v"), Some("wan"));
         assert_eq!(match_ai_tool("Gemini_Generated_Image_x1"), Some("gemini"));
         assert_eq!(match_ai_tool("即梦AI"), Some("即梦"));
+        assert_eq!(match_ai_tool("Adobe_Firefly"), Some("firefly"));
+        assert_eq!(match_ai_tool("doubao-seedream-4-0"), Some("seedream"));
+        assert_eq!(match_ai_tool("kling-ai"), Some("kling"));
+        assert_eq!(match_ai_tool("gpt-4o-audio-preview"), Some("gpt-4o"));
     }
 
     #[test]
@@ -133,5 +136,7 @@ mod tests {
         assert_eq!(match_ai_tool("SoundHandler audio track"), None);
         assert_eq!(match_ai_tool("individual particle influx"), None);
         assert_eq!(match_ai_tool("swan lake"), None);
+        assert_eq!(match_ai_tool("Lavf60 audio"), None);
+        assert_eq!(match_ai_tool("Museum guide"), None);
     }
 }

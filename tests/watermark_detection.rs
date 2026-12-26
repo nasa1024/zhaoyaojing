@@ -141,3 +141,41 @@ fn visible_watermark_not_on_invisible_watermarked() {
         .assert()
         .stdout(predicate::str::contains("Visible").not());
 }
+
+// --- Heuristic-only results ---
+
+#[test]
+fn watermark_only_result_is_heuristic_without_attribution() {
+    let out = cargo_bin_cmd!("aic")
+        .args([
+            "--lang",
+            "en",
+            "--json",
+            "check",
+            "tests/fixtures/watermarked_dwtdct.png",
+        ])
+        .output()
+        .unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let f = &v["files"][0];
+    // Backwards compatible boolean is unchanged.
+    assert_eq!(f["ai_generated"], true);
+    assert_eq!(f["evidence_level"], "heuristic");
+    assert!(f.get("attribution").is_none());
+    assert_eq!(v["summary"]["heuristic_only"], 1);
+    assert_eq!(v["summary"]["declared"], 0);
+}
+
+#[test]
+fn heuristic_only_verdict_is_labelled() {
+    cargo_bin_cmd!("aic")
+        .args([
+            "--lang",
+            "en",
+            "check",
+            "tests/fixtures/watermarked_dwtdct.png",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("heuristic signals only"));
+}

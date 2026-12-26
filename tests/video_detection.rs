@@ -248,3 +248,35 @@ fn kling_deep_detection() {
         .assert()
         .success();
 }
+
+// --- Declared origin ---
+
+fn first_file(args: &[&str]) -> serde_json::Value {
+    let out = cargo_bin_cmd!("aic")
+        .args(["--lang", "en", "--json", "check"])
+        .args(args)
+        .output()
+        .expect("run aic");
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).expect("valid JSON");
+    report["files"][0].clone()
+}
+
+#[test]
+fn producer_codes_name_the_vendor() {
+    for (path, tool, code) in [
+        ("ai_wan.mp4", "wan", "001191330106MA2CFLDG4R10001"),
+        ("ai_vidu.mp4", "vidu", "001191110108MACC4D63XF10306"),
+    ] {
+        let file = first_file(&[&format!("tests/fixtures/{path}")]);
+        assert_eq!(file["attribution"]["tool"], tool);
+        assert_eq!(file["attribution"]["raw_value"], code);
+    }
+}
+
+#[test]
+fn kling_sei_marker_is_a_declaration() {
+    let file = first_file(&["tests/fixtures/ai_kling.mp4"]);
+    assert_eq!(file["evidence_level"], "declared");
+    assert_eq!(file["attribution"]["evidence_field"], "MP4.SEI");
+    assert_eq!(file["attribution"]["tool"], "kling");
+}

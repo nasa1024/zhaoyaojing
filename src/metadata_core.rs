@@ -1,7 +1,11 @@
 use exif::{In, Reader, Tag, Value};
 use std::io::{BufRead, Cursor, Seek};
 
-use crate::{known_tools, png_text_core};
+use crate::{
+    aigc_core::{self, AigcLabel, LabelAttribution, MediaKind},
+    attribution_core::{AttributionScope, Evidence},
+    known_tools, png_text_core,
+};
 
 const XMP_SCAN_LIMIT: usize = 10 * 1_048_576;
 
@@ -28,10 +32,8 @@ pub(crate) const XMP_AI_PROPERTIES: &[&str] = &[
     "Credit",
 ];
 
-/// AIGC ContentProducer ID prefixes mapped to tool names (from EXIF UserComment).
-/// These are empirically observed enterprise registration numbers.
-pub(crate) const EXIF_AIGC_PRODUCER_PREFIXES: &[(&str, &str)] =
-    &[("001191110000802100433B", "qwen")];
+/// TC260 AIGC implicit-label namespace (GB 45438-2025).
+const TC260_AIGC_NS: &str = "http://www.tc260.org.cn/ns/AIGC/1.0/";
 
 /// Camera-specific EXIF tags that real photos typically have.
 pub(crate) const CAMERA_TAGS: &[Tag] = &[
@@ -60,6 +62,11 @@ pub(crate) const PNG_RELEVANT_KEYWORDS: &[&str] = &[
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum XmpHit {
+    AigcLabel {
+        value: String,
+        produce_id: Option<String>,
+        attribution: LabelAttribution,
+    },
     DigitalSourceType {
         source_type: &'static str,
         value: String,
@@ -81,6 +88,26 @@ pub(crate) enum XmpHit {
     },
 }
 
+impl XmpHit {
+    pub(crate) fn evidence(&self) -> Evidence {
+        let provider =
+            |field: &str, value: &str| Evidence::declared(AttributionScope::Provider, field, value);
+        match self {
+            XmpHit::AigcLabel { attribution, .. } => attribution.evidence("XMP.TC260.AIGC"),
+            XmpHit::DigitalSourceType { value, .. } => {
+                Evidence::declared(AttributionScope::AiOnly, "XMP.DigitalSourceType", value)
+            }
+            XmpHit::AiSystemUsed { value, tool } => Evidence {
+                scope: tool.as_ref().map(|_| AttributionScope::Provider),
+                ..provider("XMP.AISystemUsed", value)
+            },
+            XmpHit::AiPromptInformation { .. } => Evidence::unattributed(),
+            XmpHit::CreatorTool { value, .. } => provider("XMP.CreatorTool", value),
+            XmpHit::Credit { value, .. } => provider("XMP.Credit", value),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ExifHit {
     Software {
@@ -100,12 +127,31 @@ pub(crate) enum ExifHit {
     AigcLabel {
         tag: String,
         value: String,
-        tool: Option<String>,
+        attribution: LabelAttribution,
     },
     ArtistHash {
         value: String,
     },
     NoCameraTags,
+}
+
+impl ExifHit {
+    pub(crate) fn evidence(&self) -> Evidence {
+        match self {
+            ExifHit::Software { value, .. } => {
+                Evidence::declared(AttributionScope::Provider, "EXIF.Software", value)
+            }
+            ExifHit::MakeOrModel { tag, value, .. } => {
+                Evidence::declared(AttributionScope::Provider, format!("EXIF.{tag}"), value)
+            }
+            // Free text may mention a tool without having been made by it.
+            ExifHit::TextReferencesAi { .. } => Evidence::unattributed(),
+            ExifHit::AigcLabel {
+                tag, attribution, ..
+            } => attribution.evidence(&format!("EXIF.{tag}.AIGC")),
+            ExifHit::ArtistHash { .. } | ExifHit::NoCameraTags => Evidence::heuristic(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,18 +168,6 @@ pub(crate) fn find_subsequence(haystack: &[u8], needle: &[u8]) -> Option<usize> 
     haystack
         .windows(needle.len())
         .position(|window| window == needle)
-}
-
-pub(crate) fn extract_json_field(json: &str, field: &str) -> Option<String> {
-    let pattern = format!("\"{}\"", field);
-    let idx = json.find(&pattern)?;
-    let after = &json[idx + pattern.len()..];
-    let after = after.trim_start();
-    let after = after.strip_prefix(':')?;
-    let after = after.trim_start();
-    let after = after.strip_prefix('"')?;
-    let end = after.find('"')?;
-    Some(after[..end].to_string())
 }
 
 pub(crate) fn truncate_chars(text: &str, max: usize) -> String {
@@ -204,6 +238,109 @@ pub(crate) fn extract_xmp_property(xml: &str, prop_name: &str) -> Option<String>
     None
 }
 
+/// Prefixes bound to `namespace` through `xmlns:prefix="namespace"`.
+fn namespace_prefixes<'a>(xml: &'a str, namespace: &str) -> Vec<&'a str> {
+    let mut prefixes = Vec::new();
+    for declaration in xml.split("xmlns:").skip(1) {
+        let Some((prefix, value)) = declaration.split_once('=') else {
+            continue;
+        };
+        let (prefix, value) = (prefix.trim(), value.trim_start());
+        let bound = value.strip_prefix(['"', '\'']).is_some_and(|rest| {
+            rest.strip_prefix(namespace)
+                .is_some_and(|end| end.starts_with(&value[..1]))
+        });
+        if bound && !prefix.is_empty() && !prefixes.contains(&prefix) {
+            prefixes.push(prefix);
+            // Real packets bind it once.
+            if prefixes.len() == 4 {
+                break;
+            }
+        }
+    }
+    prefixes
+}
+
+/// Read the TC260 `AIGC` property, as element text or attribute, for any prefix
+/// bound to the TC260 namespace.
+pub(crate) fn extract_tc260_aigc(xml: &str) -> Option<String> {
+    namespace_prefixes(xml, TC260_AIGC_NS)
+        .into_iter()
+        .find_map(|prefix| {
+            let element = xml_element_text(xml, &format!("{prefix}:AIGC"));
+            let attribute = || {
+                ['"', '\''].into_iter().find_map(|quote| {
+                    let (_, value) = xml.split_once(&format!("{prefix}:AIGC={quote}"))?;
+                    value.split_once(quote).map(|(value, _)| value)
+                })
+            };
+            element.or_else(attribute)
+        })
+        .map(unescape_xml)
+}
+
+/// Text of the first non-empty `<name>` element.
+fn xml_element_text<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
+    let (open, close) = (format!("<{name}"), format!("</{name}>"));
+    let mut rest = xml;
+    while let Some((_, after)) = rest.split_once(&open) {
+        if after.starts_with(|c: char| c == '>' || c.is_whitespace()) {
+            let (_, content) = after.split_once('>')?;
+            let (text, _) = content.split_once(&close)?;
+            if !text.trim().is_empty() {
+                return Some(text.trim());
+            }
+        }
+        rest = after;
+    }
+    None
+}
+
+/// Decode XML character references and the five predefined entities.
+fn unescape_xml(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once('&') {
+        out.push_str(before);
+        // The longest valid reference is `#x10FFFF;`.
+        let reference = after
+            .char_indices()
+            .take(9)
+            .find(|(_, c)| *c == ';')
+            .and_then(|(end, _)| Some((decode_xml_reference(&after[..end])?, end + 1)));
+        match reference {
+            Some((c, len)) => {
+                out.push(c);
+                rest = &after[len..];
+            }
+            None => {
+                out.push('&');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn decode_xml_reference(name: &str) -> Option<char> {
+    Some(match name {
+        "quot" => '"',
+        "apos" => '\'',
+        "amp" => '&',
+        "lt" => '<',
+        "gt" => '>',
+        _ => {
+            let digits = name.strip_prefix('#')?;
+            let code = match digits.strip_prefix(['x', 'X']) {
+                Some(hex) => u32::from_str_radix(hex, 16),
+                None => digits.parse(),
+            };
+            char::from_u32(code.ok()?)?
+        }
+    })
+}
+
 /// Detect AI signals from XMP/IPTC metadata embedded in raw bytes.
 pub(crate) fn detect_xmp(data: &[u8]) -> Vec<XmpHit> {
     let search_data = if data.len() > XMP_SCAN_LIMIT {
@@ -217,6 +354,16 @@ pub(crate) fn detect_xmp(data: &[u8]) -> Vec<XmpHit> {
     };
 
     let mut hits = Vec::new();
+
+    if let Some(value) = extract_tc260_aigc(&xml) {
+        if let Some(label) = aigc_core::parse(&value).filter(AigcLabel::is_ai) {
+            hits.push(XmpHit::AigcLabel {
+                value,
+                attribution: aigc_core::attribute(&label, MediaKind::sniff(data)),
+                produce_id: label.produce_id,
+            });
+        }
+    }
 
     if let Some(value) = extract_xmp_property(&xml, "DigitalSourceType") {
         for &(name, pattern) in AI_SOURCE_TYPES {
@@ -274,6 +421,9 @@ pub(crate) fn dump_xmp_properties(data: &[u8]) -> Vec<(String, String)> {
     };
 
     let mut props = Vec::new();
+    if let Some(value) = extract_tc260_aigc(&xml) {
+        props.push(("TC260 AIGC".to_string(), value));
+    }
     for &prop_name in XMP_AI_PROPERTIES {
         if let Some(value) = extract_xmp_property(&xml, prop_name) {
             props.push((prop_name.to_string(), value));
@@ -282,18 +432,20 @@ pub(crate) fn dump_xmp_properties(data: &[u8]) -> Vec<(String, String)> {
     props
 }
 
-/// Decode an EXIF field to text. For UserComment (Undefined type),
-/// the first 8 bytes are a character code identifier; skip them and
-/// decode the remainder as UTF-8.
+/// Decode an EXIF field to text. ASCII values are decoded here because their
+/// display form escapes quotes and non-ASCII bytes, which breaks JSON labels
+/// and Chinese tool names. For UserComment (Undefined type), the first 8 bytes
+/// are a character code identifier and are skipped.
 pub(crate) fn decode_exif_field_text(field: &exif::Field) -> String {
-    if let Value::Undefined(ref bytes, _) = field.value {
-        if bytes.len() > 8 {
-            if let Ok(text) = std::str::from_utf8(&bytes[8..]) {
-                return text.trim_end_matches('\0').to_string();
-            }
-        }
+    let bytes = match field.value {
+        Value::Ascii(ref parts) => parts.join(b", ".as_slice()),
+        Value::Undefined(ref bytes, _) if bytes.len() > 8 => bytes[8..].to_vec(),
+        _ => return field.display_value().to_string(),
+    };
+    match String::from_utf8(bytes) {
+        Ok(text) => text.trim_end_matches('\0').to_string(),
+        Err(_) => field.display_value().to_string(),
     }
-    field.display_value().to_string()
 }
 
 /// Detect AI signals from EXIF metadata in raw bytes.
@@ -314,7 +466,7 @@ pub(crate) fn detect_exif_from_reader<R: BufRead + Seek>(reader: &mut R) -> Vec<
     let mut software_matched = false;
 
     if let Some(field) = exif.get_field(Tag::Software, In::PRIMARY) {
-        let value = field.display_value().to_string().replace('"', "");
+        let value = decode_exif_field_text(field);
         if let Some(tool_name) = known_tools::match_ai_tool(&value) {
             hits.push(ExifHit::Software {
                 value,
@@ -326,7 +478,7 @@ pub(crate) fn detect_exif_from_reader<R: BufRead + Seek>(reader: &mut R) -> Vec<
 
     for tag in [Tag::Make, Tag::Model] {
         if let Some(field) = exif.get_field(tag, In::PRIMARY) {
-            let value = field.display_value().to_string().replace('"', "");
+            let value = decode_exif_field_text(field);
             if let Some(tool_name) = known_tools::match_ai_tool(&value) {
                 hits.push(ExifHit::MakeOrModel {
                     tag: tag.to_string(),
@@ -342,26 +494,20 @@ pub(crate) fn detect_exif_from_reader<R: BufRead + Seek>(reader: &mut R) -> Vec<
         if let Some(field) = exif.get_field(tag, In::PRIMARY) {
             let raw_val = decode_exif_field_text(field);
             let value = raw_val.replace('"', "");
-            if let Some(tool_name) = known_tools::match_ai_tool(&value) {
+            // Labels first: they are structured, and a producer or ID in them
+            // may contain a tool name.
+            if let Some(label) = aigc_core::parse(&raw_val).filter(AigcLabel::is_ai) {
+                hits.push(ExifHit::AigcLabel {
+                    tag: tag.to_string(),
+                    value,
+                    attribution: aigc_core::attribute(&label, MediaKind::Image),
+                });
+                software_matched = true;
+            } else if let Some(tool_name) = known_tools::match_ai_tool(&value) {
                 hits.push(ExifHit::TextReferencesAi {
                     tag: tag.to_string(),
                     value,
                     tool: tool_name.to_string(),
-                });
-                software_matched = true;
-            } else if raw_val.contains("\"AIGC\"")
-                && (raw_val.contains("\"Label\":\"1\"") || raw_val.contains("\"Label\": \"1\""))
-            {
-                let tool = extract_json_field(&raw_val, "ContentProducer").and_then(|cp| {
-                    EXIF_AIGC_PRODUCER_PREFIXES
-                        .iter()
-                        .find(|(prefix, _)| cp.starts_with(prefix))
-                        .map(|(_, tool)| tool.to_string())
-                });
-                hits.push(ExifHit::AigcLabel {
-                    tag: tag.to_string(),
-                    value,
-                    tool,
                 });
                 software_matched = true;
             }
@@ -369,7 +515,7 @@ pub(crate) fn detect_exif_from_reader<R: BufRead + Seek>(reader: &mut R) -> Vec<
     }
 
     if let Some(field) = exif.get_field(Tag::Artist, In::PRIMARY) {
-        let value = field.display_value().to_string().replace('"', "");
+        let value = decode_exif_field_text(field);
         let is_hex_hash =
             value.len() >= 32 && value.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
         if is_hex_hash {
@@ -447,6 +593,32 @@ mod tests {
         encoder.finish().unwrap()
     }
 
+    /// JPEG with one ASCII ImageDescription in IFD0.
+    fn build_minimal_jpeg_with_image_description(text: &str) -> Vec<u8> {
+        let mut tiff = b"II".to_vec();
+        tiff.extend_from_slice(&42u16.to_le_bytes());
+        tiff.extend_from_slice(&8u32.to_le_bytes()); // IFD0 offset
+        tiff.extend_from_slice(&1u16.to_le_bytes());
+        tiff.extend_from_slice(&0x010Eu16.to_le_bytes()); // ImageDescription
+        tiff.extend_from_slice(&2u16.to_le_bytes()); // ASCII
+        tiff.extend_from_slice(&(text.len() as u32 + 1).to_le_bytes());
+        tiff.extend_from_slice(&26u32.to_le_bytes()); // value offset
+        tiff.extend_from_slice(&0u32.to_le_bytes()); // next IFD
+        tiff.extend_from_slice(text.as_bytes());
+        tiff.push(0);
+        jpeg_with_tiff(&tiff)
+    }
+
+    fn jpeg_with_tiff(tiff: &[u8]) -> Vec<u8> {
+        let mut app1_body = b"Exif\0\0".to_vec();
+        app1_body.extend_from_slice(tiff);
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        jpeg.extend_from_slice(&((app1_body.len() + 2) as u16).to_be_bytes());
+        jpeg.extend_from_slice(&app1_body);
+        jpeg.extend_from_slice(&[0xFF, 0xD9]);
+        jpeg
+    }
+
     fn build_minimal_jpeg_with_exif_user_comment(comment_payload: &[u8]) -> Vec<u8> {
         // Build a minimal TIFF little-endian structure inside JPEG APP1 Exif segment:
         // IFD0: 1 entry (ExifIFDPointer = 0x8769) -> offset 26
@@ -474,16 +646,7 @@ mod tests {
 
         // UserComment bytes at offset 44
         tiff.extend_from_slice(comment_payload);
-
-        let mut app1_body = b"Exif\0\0".to_vec();
-        app1_body.extend_from_slice(&tiff);
-        let seg_len = (app1_body.len() + 2) as u16;
-
-        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1];
-        jpeg.extend_from_slice(&seg_len.to_be_bytes());
-        jpeg.extend_from_slice(&app1_body);
-        jpeg.extend_from_slice(&[0xFF, 0xD9]);
-        jpeg
+        jpeg_with_tiff(&tiff)
     }
 
     #[test]
@@ -542,30 +705,89 @@ mod tests {
     }
 
     #[test]
-    fn test_extract_json_field_and_exif_aigc() {
-        let json = r#"{"AIGC":{"Label":"1","ContentProducer":"001191110000802100433B999","ProduceID":"abc-123"}}"#;
-        assert_eq!(extract_json_field(json, "Label"), Some("1".to_string()));
-        assert_eq!(
-            extract_json_field(json, "ContentProducer"),
-            Some("001191110000802100433B999".to_string())
-        );
-        assert_eq!(extract_json_field(json, "Missing"), None);
-
+    fn test_exif_aigc_label() {
+        let json = r#"{"AIGC":{"Label":"1","ContentProducer":"001191110000802100433B999","ProduceID":"kling-abc"}}"#;
         let mut payload = b"ASCII\0\0\0".to_vec();
         payload.extend_from_slice(json.as_bytes());
-        let jpeg = build_minimal_jpeg_with_exif_user_comment(&payload);
 
-        let hits = detect_exif(&jpeg);
-        assert_eq!(hits.len(), 2);
-        assert!(matches!(
-            &hits[0],
-            ExifHit::AigcLabel {
-                tag,
-                tool: Some(tool),
-                ..
-            } if tag == "UserComment" && tool == "qwen"
-        ));
-        assert_eq!(hits[1], ExifHit::NoCameraTags);
+        // The label wins over the tool name inside its ProduceID, and is read
+        // from the ASCII ImageDescription as well.
+        for (tag, jpeg) in [
+            (
+                "UserComment",
+                build_minimal_jpeg_with_exif_user_comment(&payload),
+            ),
+            (
+                "ImageDescription",
+                build_minimal_jpeg_with_image_description(json),
+            ),
+        ] {
+            let hits = detect_exif(&jpeg);
+            assert_eq!(hits.len(), 2, "{tag}");
+            assert!(matches!(
+                &hits[0],
+                ExifHit::AigcLabel { attribution, .. } if attribution.tool == Some("qwen")
+            ));
+            let evidence = hits[0].evidence();
+            assert_eq!(
+                evidence.field,
+                Some(format!("EXIF.{tag}.AIGC.ContentProducer"))
+            );
+            assert_eq!(evidence.scope, Some(AttributionScope::Provider));
+            assert_eq!(hits[1], ExifHit::NoCameraTags);
+            assert_eq!(hits[1].evidence(), Evidence::heuristic());
+        }
+    }
+
+    const QWEN_LIKE: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:TC260="http://www.tc260.org.cn/ns/AIGC/1.0/"><TC260:AIGC>{&quot;Label&quot;:&quot;1&quot;,&quot;ContentProducer&quot;:&quot;001191330106MA2CFLDG4R10001&quot;,&quot;ProduceID&quot;:&quot;p1&quot;}</TC260:AIGC></rdf:Description></rdf:RDF></x:xmpmeta>"#;
+
+    #[test]
+    fn tc260_label_tool_depends_on_the_media_kind() {
+        let image = [b"\x89PNG\r\n\x1a\n".as_slice(), QWEN_LIKE.as_bytes()].concat();
+        let video = [
+            b"\0\0\0\x10ftypisom\0\0\0\0".as_slice(),
+            QWEN_LIKE.as_bytes(),
+        ]
+        .concat();
+        let avif = [
+            b"\0\0\0\x10ftypavif\0\0\0\0".as_slice(),
+            QWEN_LIKE.as_bytes(),
+        ]
+        .concat();
+        for (bytes, expected) in [(image, "qwen/wan"), (video, "wan"), (avif, "qwen/wan")] {
+            let hits = detect_xmp(&bytes);
+            assert_eq!(hits.len(), 1);
+            assert!(matches!(
+                &hits[0],
+                XmpHit::AigcLabel { produce_id: Some(id), attribution, .. }
+                    if id == "p1" && attribution.tool == Some(expected)
+            ));
+            assert_eq!(
+                hits[0].evidence().field.as_deref(),
+                Some("XMP.TC260.AIGC.ContentProducer")
+            );
+        }
+    }
+
+    #[test]
+    fn tc260_attribute_form_with_other_prefix() {
+        let xml = r#"<rdf:RDF><rdf:Description xmlns:aigc='http://www.tc260.org.cn/ns/AIGC/1.0/' aigc:AIGC="{&#34;Label&#x22;: &quot;1&quot;}"/></rdf:RDF>"#;
+        let value = extract_tc260_aigc(xml).unwrap();
+        assert!(aigc_core::parse(&value).unwrap().is_ai());
+    }
+
+    #[test]
+    fn tc260_requires_namespace() {
+        let xml = r#"<rdf:RDF><rdf:Description xmlns:TC260="http://example.com/other/"><TC260:AIGC>{"Label":"1"}</TC260:AIGC></rdf:Description></rdf:RDF>"#;
+        assert!(extract_tc260_aigc(xml).is_none());
+    }
+
+    #[test]
+    fn unescape_xml_keeps_unknown_references() {
+        assert_eq!(
+            unescape_xml("a &amp;lt; b & c &nope; &#xZZ;"),
+            "a &lt; b & c &nope; &#xZZ;"
+        );
     }
 
     #[test]

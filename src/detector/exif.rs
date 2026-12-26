@@ -18,57 +18,42 @@ pub fn detect(path: &Path) -> Result<Vec<Signal>> {
 }
 
 fn signal_from_hit(hit: ExifHit) -> Signal {
-    match hit {
-        ExifHit::Software { value, tool } => {
-            SignalBuilder::new(SignalSource::Exif, Confidence::Low, "signal_exif_software")
-                .param("value", &value)
-                .tool(tool)
-                .detail("Software", value)
-                .build()
-        }
+    let evidence = hit.evidence();
+    let signal = |confidence, key| SignalBuilder::new(SignalSource::Exif, confidence, key);
+    let builder = match hit {
+        ExifHit::Software { value, tool } => signal(Confidence::Low, "signal_exif_software")
+            .param("value", &value)
+            .tool(tool)
+            .detail("Software", value),
         ExifHit::MakeOrModel { tag, value, tool } => {
-            SignalBuilder::new(SignalSource::Exif, Confidence::Low, "signal_exif_tag_value")
+            signal(Confidence::Low, "signal_exif_tag_value")
                 .param("tag", &tag)
                 .param("value", &value)
                 .tool(tool)
                 .detail(tag, value)
-                .build()
         }
-        ExifHit::TextReferencesAi { tag, value, tool } => SignalBuilder::new(
-            SignalSource::Exif,
-            Confidence::Low,
-            "signal_exif_tag_references_ai",
-        )
-        .param("tag", &tag)
-        .tool(tool)
-        .detail(tag, value)
-        .build(),
-        ExifHit::AigcLabel { tag, value, tool } => SignalBuilder::new(
-            SignalSource::Exif,
-            Confidence::Medium,
-            "signal_exif_aigc_label",
-        )
-        .param("tag", &tag)
-        .tool_opt(tool)
-        .detail(tag, value)
-        .build(),
-        ExifHit::ArtistHash { value } => {
-            let prefix = &value[..value.len().min(16)];
-            SignalBuilder::new(
-                SignalSource::Exif,
-                Confidence::Low,
-                "signal_exif_artist_hash",
-            )
-            .param("value", prefix)
-            .detail("Artist", &value)
-            .build()
+        ExifHit::TextReferencesAi { tag, value, tool } => {
+            signal(Confidence::Low, "signal_exif_tag_references_ai")
+                .param("tag", &tag)
+                .tool(tool)
+                .detail(tag, value)
         }
+        ExifHit::AigcLabel {
+            tag,
+            value,
+            attribution,
+        } => signal(Confidence::Medium, "signal_exif_aigc_label")
+            .param("tag", &tag)
+            .tool_opt(attribution.tool.map(str::to_string))
+            .detail(tag, value),
+        ExifHit::ArtistHash { value } => signal(Confidence::Low, "signal_exif_artist_hash")
+            .param("value", &value[..value.len().min(16)])
+            .detail("Artist", &value),
         ExifHit::NoCameraTags => {
-            SignalBuilder::new(SignalSource::Exif, Confidence::Low, "signal_exif_no_camera")
-                .detail("camera_tags_present", "0")
-                .build()
+            signal(Confidence::Low, "signal_exif_no_camera").detail("camera_tags_present", "0")
         }
-    }
+    };
+    builder.evidence(evidence).build()
 }
 
 /// Dump all EXIF fields for the `info` subcommand.

@@ -26,7 +26,7 @@ cargo clippy --all-targets -- -D warnings
 # Non-LFS test suite (CI: test (ubuntu-latest) job on PRs/pushes, test-macos on main pushes/weekly schedule)
 # Git LFS fixtures (videos and most AI images) are not present on the remote,
 # so CI runs only targets that use non-LFS fixtures.
-cargo test --lib --bins --test audio_detection --test audio_id3
+cargo test --lib --bins --test attribution --test audio_detection --test audio_id3
 
 # Release build verification (CI: test (ubuntu-latest) job)
 cargo build --release
@@ -50,7 +50,7 @@ npm run check
 # Build site, minify public assets, localize tool links, generate llms.txt, and run SEO QA
 npm run build
 
-# Run canonical-host Worker, tool-link localization, and llms.txt unit tests
+# Run wasm engine, canonical-host Worker, tool-link localization, and llms.txt unit tests
 npm run test:worker
 
 # Run country performance report unit tests

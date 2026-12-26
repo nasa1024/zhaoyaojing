@@ -26,6 +26,9 @@
 //! }
 //! ```
 
+mod aigc_core;
+mod attribution_core;
+mod c2pa_core;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod detector;
 #[cfg(not(target_arch = "wasm32"))]
@@ -39,7 +42,6 @@ pub mod scanner;
 mod watermark_core;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
-#[cfg(target_arch = "wasm32")]
 mod web_c2pa;
 pub mod web_c2pa_verify;
 

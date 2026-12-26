@@ -3,8 +3,8 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
-use super::{Confidence, Signal, SignalBuilder, SignalSource};
-use crate::mp4_metadata_core::{self, CoreConfidence, Mp4HitKind, Mp4MetadataHit};
+use super::{Signal, SignalBuilder, SignalSource};
+use crate::mp4_metadata_core::{self, Mp4HitKind, Mp4MetadataHit};
 
 const MAX_MDAT_SCAN_BYTES: u64 = 1_048_576;
 const MAX_MOOV_BYTES: u64 = 64 * 1_048_576;
@@ -253,55 +253,25 @@ pub fn detect(path: &Path) -> Result<Vec<Signal>> {
 }
 
 fn signal_from_hit(hit: Mp4MetadataHit) -> Signal {
-    let confidence = match hit.confidence {
-        CoreConfidence::Low => Confidence::Low,
-        CoreConfidence::Medium => Confidence::Medium,
-        CoreConfidence::High => Confidence::High,
-    };
-
-    match hit.kind {
-        Mp4HitKind::ToolMatch { label, value } => SignalBuilder::new(
-            SignalSource::Mp4Metadata,
-            confidence,
-            "signal_mp4_tool_match",
-        )
-        .param("label", label)
-        .param("value", value)
-        .tool_opt(hit.tool)
-        .details(hit.details)
-        .build(),
-        Mp4HitKind::AigcLabel { produce_id } => {
-            if let Some(pid) = produce_id {
-                SignalBuilder::new(
-                    SignalSource::Mp4Metadata,
-                    confidence,
-                    "signal_mp4_aigc_label_id",
-                )
-                .param("id", pid)
-                .tool_opt(hit.tool)
-                .details(hit.details)
-                .build()
-            } else {
-                SignalBuilder::new(
-                    SignalSource::Mp4Metadata,
-                    confidence,
-                    "signal_mp4_aigc_label",
-                )
-                .tool_opt(hit.tool)
-                .details(hit.details)
-                .build()
-            }
+    let signal = |key| SignalBuilder::new(SignalSource::Mp4Metadata, hit.confidence.into(), key);
+    let builder = match hit.kind {
+        Mp4HitKind::ToolMatch { label, value } => signal("signal_mp4_tool_match")
+            .param("label", label)
+            .param("value", value),
+        Mp4HitKind::AigcLabel {
+            produce_id: Some(id),
+        } => signal("signal_mp4_aigc_label_id").param("id", id),
+        Mp4HitKind::AigcLabel { produce_id: None } => signal("signal_mp4_aigc_label"),
+        Mp4HitKind::SeiMarker { marker } => {
+            signal("signal_mp4_sei_watermark").param("marker", marker)
         }
-        Mp4HitKind::SeiMarker { marker } => SignalBuilder::new(
-            SignalSource::Mp4Metadata,
-            confidence,
-            "signal_mp4_sei_watermark",
-        )
-        .param("marker", marker)
+        Mp4HitKind::RawMarker { marker } => signal("signal_mp4_raw_marker").param("marker", marker),
+    };
+    builder
         .tool_opt(hit.tool)
         .details(hit.details)
-        .build(),
-    }
+        .evidence(hit.evidence)
+        .build()
 }
 
 /// Known non-AI creation software patterns for informational reporting.
@@ -371,11 +341,13 @@ pub fn dump_info(path: &Path) -> Result<Vec<(String, String)>> {
     }
     let mut props = parsed.ilst_entries;
     if let Some(scan_data) = parsed.mdat_prefix.as_deref() {
-        for (marker, tool_name) in mp4_metadata_core::find_sei_markers_in_slice(scan_data) {
-            props.push((
-                "SEI watermark".to_string(),
-                format!("{} ({})", String::from_utf8_lossy(marker), tool_name),
-            ));
+        for (marker, tool_name, in_sei) in mp4_metadata_core::find_vendor_markers(scan_data) {
+            let label = if in_sei {
+                "SEI watermark"
+            } else {
+                "mdat marker (unverified)"
+            };
+            props.push((label.to_string(), format!("{marker} ({tool_name})")));
         }
     }
     Ok(props)
@@ -384,6 +356,7 @@ pub fn dump_info(path: &Path) -> Result<Vec<(String, String)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::detector::{Confidence, EvidenceKind};
 
     #[test]
     fn test_parse_standard_ilst() {
@@ -423,12 +396,13 @@ mod tests {
     }
 
     #[test]
-    fn test_detect_bytes_sei_marker_for_wasm() {
+    fn test_detect_bytes_reports_a_raw_marker_as_a_heuristic() {
         let data = minimal_mp4_with_mdat(b"prefix kling-ai suffix");
         let signals = detect_bytes(&data);
         assert_eq!(signals.len(), 1);
         assert_eq!(signals[0].tool.as_deref(), Some("kling"));
-        assert_eq!(signals[0].confidence, Confidence::Medium);
+        assert_eq!(signals[0].confidence, Confidence::Low);
+        assert_eq!(signals[0].evidence, EvidenceKind::Heuristic);
     }
 
     struct CountingReader<R> {

@@ -33,48 +33,44 @@ pub fn detect(path: &Path) -> Result<Vec<Signal>> {
 }
 
 fn signal_from_hit(hit: XmpHit) -> Signal {
-    match hit {
-        XmpHit::DigitalSourceType { source_type, value } => SignalBuilder::new(
-            SignalSource::Xmp,
-            Confidence::Medium,
-            "signal_xmp_digital_source_type",
-        )
-        .param("value", source_type)
-        .detail("DigitalSourceType", value)
-        .build(),
-        XmpHit::AiSystemUsed { value, tool } => SignalBuilder::new(
-            SignalSource::Xmp,
-            Confidence::Medium,
-            "signal_xmp_ai_system_used",
-        )
-        .param("value", &value)
-        .tool_opt(tool)
-        .detail("AISystemUsed", value)
-        .build(),
-        XmpHit::AiPromptInformation { value } => SignalBuilder::new(
-            SignalSource::Xmp,
-            Confidence::Medium,
-            "signal_xmp_ai_prompt",
-        )
-        .detail("AIPromptInformation", value)
-        .build(),
-        XmpHit::CreatorTool { value, tool } => SignalBuilder::new(
-            SignalSource::Xmp,
-            Confidence::Medium,
-            "signal_xmp_creator_tool",
-        )
-        .param("value", &value)
-        .tool(tool)
-        .detail("CreatorTool", value)
-        .build(),
-        XmpHit::Credit { value, tool } => {
-            SignalBuilder::new(SignalSource::Xmp, Confidence::Medium, "signal_xmp_credit")
-                .param("value", &value)
-                .tool(tool)
-                .detail("Credit", value)
-                .build()
+    let evidence = hit.evidence();
+    let signal = |key| SignalBuilder::new(SignalSource::Xmp, Confidence::Medium, key);
+    let builder = match hit {
+        XmpHit::AigcLabel {
+            value,
+            produce_id,
+            attribution,
+        } => {
+            let builder = signal("signal_xmp_aigc_label")
+                .tool_opt(attribution.tool.map(str::to_string))
+                .detail("TC260 AIGC", value);
+            match produce_id {
+                Some(id) => builder.detail("ProduceID", id),
+                None => builder,
+            }
         }
-    }
+        XmpHit::DigitalSourceType { source_type, value } => {
+            signal("signal_xmp_digital_source_type")
+                .param("value", source_type)
+                .detail("DigitalSourceType", value)
+        }
+        XmpHit::AiSystemUsed { value, tool } => signal("signal_xmp_ai_system_used")
+            .param("value", &value)
+            .tool_opt(tool)
+            .detail("AISystemUsed", value),
+        XmpHit::AiPromptInformation { value } => {
+            signal("signal_xmp_ai_prompt").detail("AIPromptInformation", value)
+        }
+        XmpHit::CreatorTool { value, tool } => signal("signal_xmp_creator_tool")
+            .param("value", &value)
+            .tool(tool)
+            .detail("CreatorTool", value),
+        XmpHit::Credit { value, tool } => signal("signal_xmp_credit")
+            .param("value", &value)
+            .tool(tool)
+            .detail("Credit", value),
+    };
+    builder.evidence(evidence).build()
 }
 
 /// Dump all XMP properties for the `info` subcommand.

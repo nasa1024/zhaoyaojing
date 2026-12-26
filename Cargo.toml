@@ -5,9 +5,8 @@ edition = "2021"
 rust-version = "1.86"
 description = "Detect AI-generated content via metadata and watermarks (C2PA, XMP, EXIF, MP4, ID3, WAV, PNG, filename, spectral, watermark)"
 license = "AGPL-3.0-or-later"
-repository = "https://github.com/MatrixA/aicheck"
+repository = "https://github.com/nasa1024/zhaoyaojing"
 homepage = "https://www.aicheck365.com/"
-documentation = "https://matrixa.github.io/aicheck/"
 keywords = ["ai-detection", "c2pa", "watermark", "metadata", "forensics"]
 categories = ["command-line-utilities", "multimedia"]
 exclude = [".github/", ".context/", "docs/", "tests/fixtures/"]
@@ -34,6 +33,7 @@ path = "src/main.rs"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 kamadak-exif = "0.6"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 anyhow = "1"
@@ -42,7 +42,6 @@ clap = { version = "4", features = ["derive"] }
 colored = "2"
 image = { version = "0.24", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
 infer = "0.19"
-serde_json = "1"
 walkdir = "2"
 id3 = "1"
 rustfft = "6"

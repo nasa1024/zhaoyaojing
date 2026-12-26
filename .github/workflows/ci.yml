@@ -95,7 +95,7 @@ jobs:
       # The Git LFS fixtures (videos, most AI images) are missing from the remote,
       # so only run test targets that use non-LFS fixtures. Restore the full
       # `cargo test` (and `cargo test -- --ignored`) once the fixtures are re-pushed.
-      - run: cargo test --lib --bins --test audio_detection --test audio_id3
+      - run: cargo test --lib --bins --test attribution --test audio_detection --test audio_id3
       - run: cargo build --release
 
   test-macos:
@@ -106,5 +106,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --lib --bins --test audio_detection --test audio_id3
+      - run: cargo test --lib --bins --test attribution --test audio_detection --test audio_id3
       - run: cargo build --release

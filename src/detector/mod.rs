@@ -13,7 +13,12 @@ pub mod xmp;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
+use crate::attribution_core::{
+    self, Evidence, SignalView, DETAIL_C2PA_VALIDATION, DETAIL_PRODUCT_ALIAS,
+};
+pub use crate::attribution_core::{Attribution, AttributionScope, EvidenceKind, EvidenceLevel};
 use crate::i18n;
+use crate::mp4_metadata_core::CoreConfidence;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -32,6 +37,16 @@ impl Confidence {
             Confidence::Low => i18n::t("confidence_low", &[]),
             Confidence::Medium => i18n::t("confidence_medium", &[]),
             Confidence::High => i18n::t("confidence_high", &[]),
+        }
+    }
+}
+
+impl From<CoreConfidence> for Confidence {
+    fn from(confidence: CoreConfidence) -> Self {
+        match confidence {
+            CoreConfidence::Low => Confidence::Low,
+            CoreConfidence::Medium => Confidence::Medium,
+            CoreConfidence::High => Confidence::High,
         }
     }
 }
@@ -55,6 +70,19 @@ pub enum SignalSource {
     Mp4Metadata,
     PngText,
     WavMetadata,
+}
+
+impl SignalSource {
+    /// Pixel statistics, spectral analysis and file names are heuristics;
+    /// everything else reads declared metadata.
+    fn default_evidence(self) -> Evidence {
+        match self {
+            SignalSource::Watermark | SignalSource::AudioSpectral | SignalSource::Filename => {
+                Evidence::heuristic()
+            }
+            _ => Evidence::unattributed(),
+        }
+    }
 }
 
 impl std::fmt::Display for SignalSource {
@@ -82,6 +110,20 @@ pub struct Signal {
     pub description: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool: Option<String>,
+    /// Specific model / version / series value declared by the file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Attribution granularity supported by this signal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scope: Option<AttributionScope>,
+    /// Where the evidence was read from (e.g. `c2pa.created.parameters.model_name`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evidence_field: Option<String>,
+    /// The raw value of `evidence_field`, unmodified.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub raw_value: Option<String>,
+    /// Declaration vs heuristic.
+    pub evidence: EvidenceKind,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub details: Vec<(String, String)>,
     /// Translation key for localized output.
@@ -105,6 +147,25 @@ impl Signal {
             .collect();
         i18n::t(&self.msg_key, &params)
     }
+
+    fn view(&self) -> SignalView<'_> {
+        let detail = |name: &str| {
+            self.details
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.as_str())
+        };
+        SignalView {
+            kind: self.evidence,
+            scope: self.scope,
+            tool: self.tool.as_deref(),
+            model: self.model.as_deref(),
+            field: self.evidence_field.as_deref(),
+            raw_value: self.raw_value.as_deref(),
+            validation: detail(DETAIL_C2PA_VALIDATION),
+            product_alias: detail(DETAIL_PRODUCT_ALIAS),
+        }
+    }
 }
 
 /// Builder for creating Signal with both English description and i18n key.
@@ -114,6 +175,7 @@ pub struct SignalBuilder {
     msg_key: String,
     msg_params: Vec<(String, String)>,
     tool: Option<String>,
+    evidence: Evidence,
     details: Vec<(String, String)>,
 }
 
@@ -125,8 +187,20 @@ impl SignalBuilder {
             msg_key: key.to_string(),
             msg_params: Vec::new(),
             tool: None,
+            evidence: source.default_evidence(),
             details: Vec::new(),
         }
+    }
+
+    /// Record what this signal proves and where it was read from.
+    pub(crate) fn evidence(mut self, evidence: Evidence) -> Self {
+        self.evidence = evidence;
+        self
+    }
+
+    /// Mark this signal as a heuristic (not a structured declaration).
+    pub fn heuristic(self) -> Self {
+        self.evidence(Evidence::heuristic())
     }
 
     pub fn param(mut self, name: &str, value: impl Into<String>) -> Self {
@@ -166,6 +240,11 @@ impl SignalBuilder {
             confidence: self.confidence,
             description,
             tool: self.tool,
+            model: self.evidence.model,
+            scope: self.evidence.scope,
+            evidence_field: self.evidence.field,
+            raw_value: self.evidence.raw_value,
+            evidence: self.evidence.kind,
             details: self.details,
             msg_key: self.msg_key,
             msg_params: self.msg_params,
@@ -180,7 +259,14 @@ pub struct FileReport {
     pub mime_type: Option<String>,
     pub signals: Vec<Signal>,
     pub overall_confidence: Confidence,
+    /// True when any signal is present. Use `evidence_level` to tell structured
+    /// declarations from heuristics.
     pub ai_generated: bool,
+    /// Strongest kind of evidence: `declared`, `heuristic` or `none`.
+    pub evidence_level: EvidenceLevel,
+    /// Finest-grained attribution declared by the file, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attribution: Option<Attribution>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     /// Detected creation software (informational, not AI-related).
@@ -190,21 +276,32 @@ pub struct FileReport {
 
 impl FileReport {
     pub fn from_signals(path: PathBuf, mime_type: Option<String>, signals: Vec<Signal>) -> Self {
-        let overall_confidence = signals
+        let mut report = FileReport {
+            path,
+            mime_type,
+            signals,
+            overall_confidence: Confidence::None,
+            ai_generated: false,
+            evidence_level: EvidenceLevel::None,
+            attribution: None,
+            error: None,
+            software_info: Vec::new(),
+        };
+        report.recompute();
+        report
+    }
+
+    /// Recompute the derived fields from `signals` (call after filtering).
+    pub fn recompute(&mut self) {
+        self.overall_confidence = self
+            .signals
             .iter()
             .map(|s| s.confidence)
             .max()
             .unwrap_or(Confidence::None);
-        let ai_generated = overall_confidence > Confidence::None;
-        FileReport {
-            path,
-            mime_type,
-            signals,
-            overall_confidence,
-            ai_generated,
-            error: None,
-            software_info: Vec::new(),
-        }
+        self.ai_generated = self.overall_confidence > Confidence::None;
+        (self.evidence_level, self.attribution) =
+            attribution_core::summarize(self.signals.iter().map(Signal::view));
     }
 
     #[allow(dead_code)]
@@ -215,6 +312,8 @@ impl FileReport {
             signals: vec![],
             overall_confidence: Confidence::None,
             ai_generated: false,
+            evidence_level: EvidenceLevel::None,
+            attribution: None,
             error: Some(error),
             software_info: Vec::new(),
         }

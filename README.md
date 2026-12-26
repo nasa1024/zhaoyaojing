@@ -68,10 +68,10 @@ real_photo.jpg
 - 只做**前端本地分析**，不上传图片或视频到服务器
 - 当前优先支持这些信号类型：
   - EXIF metadata
-  - XMP / IPTC metadata
+  - XMP / IPTC metadata（含 TC260 AIGC 标签）
   - PNG `tEXt` / `iTXt` 文本块
   - MP4 / MOV / M4V 容器元数据与 SEI 标记
-  - C2PA-lite 文本 / JUMBF 扫描（不做完整签名链验证）
+  - C2PA 清单：解析来源声明和具体模型，并校验签名（没有内置信任列表，无法确认签发者身份）
   - 文件名启发式
   - 视频无元数据信号时，懒加载 `ffmpeg.wasm` 抽帧做隐形/可见水印分析
 - 当前版本**不是完整 CLI 等价移植**，视频帧分析可能较慢
@@ -108,6 +108,7 @@ real_photo.jpg
 - Fooocus
 - Seedream
 - Recraft
+- MiniMax
 - Sora / Kling / Runway / Pika / Veo / Vidu / Luma / Hailuo / Pixverse / Wan（视频容器/文件名/帧水印线索）
 
 ### 本地运行浏览器版
@@ -155,9 +156,13 @@ python3 -m http.server 4173 -d dist
 
 **C2PA 清单（HIGH 置信度）**— 经过加密签名的来源证明。如果 C2PA 清单写着「由 DALL-E 生成」，这就是元数据能提供的最权威证据。读取 `digitalSourceType`、`claim_generator` 和 `claim_generator_info` 字段。能通过 `claim_generator` 中的厂商标识（如 Google）推断具体 AI 工具。支持图片、视频和音频（如 ElevenLabs）。
 
-**XMP/IPTC 元数据（MEDIUM 置信度）**— 标准照片元数据：`DigitalSourceType`、`AISystemUsed`、`AIPromptInformation`、`CreatorTool`、`Credit`（如 Google AI 的 `photoshop:Credit`）。可靠但没有签名——可以伪造或删除。
+**模型归因** — C2PA 按文件内容嗅探出的格式读取，不依赖后缀，因此后缀写成 `.png` 的 JPEG 也能读到清单。从当前清单的 `c2pa.created` 动作中提取厂商字段：火山引擎 `parameters.model_name`（如 `doubao-seedream-5-0`）、OpenAI `softwareAgent.version`（如 `gpt-image-2`）、BFL 系列（`FLUX.2`）、Luma 后端（`Uni-1.1`）、Ideogram 后端（`V_4_0`）和 Kling 厂商。每份报告带有 `attribution`：`scope`（`model_id` › `backend` › `series` › `provider` › `ai_only`）、证据位置 `evidence_field`、原值 `raw_value`，以及来自 C2PA 时该清单的 `c2pa_validation`（人类可读输出中显示在模型名旁，避免把未受信签名者声明的模型当成已验证来源）。C2PA 信号附带 `c2pa_validation`（`invalid`、`expired`、`valid_untrusted`、`valid`、`trusted`）。内容与签名一致、只是签名证书过期的清单标为 `expired`，照常给出模型；其他签名无效的清单不产生模型归因。素材（ingredient）清单不决定当前文件的归因粒度。
 
-**MP4 容器元数据（MEDIUM 置信度）**— 解析 iTunes 风格原子（`©too`、`©swr`）、AIGC 标签（中国标准，含 JSON `ProduceID` 和 `ContentProducer` 企业 ID → 工具映射，如 Wan 视频）和 H.264 SEI 水印标记（Kling、Sora、Runway、Pika、Luma、Hailuo、Pixverse、Vidu、Genmo、Haiper）。同时检测非 AI 创作软件（FFmpeg、Remotion、Premiere 等）作为信息展示。能捕获嵌入视频容器中的 AI 信号。
+**证据等级** — 每个信号标注 `evidence: declaration`（结构化元数据）或 `evidence: heuristic`（像素水印统计、角标、频谱、文件名、未经结构验证的字节标记）。报告新增 `evidence_level`（`declared` / `heuristic` / `none`）；仅有启发式线索的结果会在输出中注明，且不给出厂商归因。`ai_generated` 保持原含义以兼容旧客户端。
+
+**XMP/IPTC 元数据（MEDIUM 置信度）**— 标准照片元数据：TC260 AIGC 标签（`http://www.tc260.org.cn/ns/AIGC/1.0/`，如 Qwen Image 的 PNG）、`DigitalSourceType`、`AISystemUsed`、`AIPromptInformation`、`CreatorTool`、`Credit`（如 Google AI 的 `photoshop:Credit`）。可靠但没有签名——可以伪造或删除。
+
+**MP4 容器元数据（MEDIUM 置信度）**— 解析 iTunes 风格原子（`©too`、`©swr`）、AIGC 标签（中国标准，按 JSON 结构解析；`ContentProducer` → 厂商映射覆盖 Wan、Kling、Vidu、MiniMax/海螺）和 H.264/H.265 SEI 水印标记（在 SEI NAL 单元内验证；仅字节命中时作为低置信启发式线索）（Kling、Sora、Runway、Pika、Luma、Hailuo、Pixverse、Vidu、Genmo、Haiper）。同时检测非 AI 创作软件（FFmpeg、Remotion、Premiere 等）作为信息展示。能捕获嵌入视频容器中的 AI 信号。
 
 **ID3 音频元数据（MEDIUM 置信度）**— 读取 MP3 文件的 ID3v2 标签：注释帧（COMM）、URL 帧（WOAS/WOAF/WXXX）和文本帧（TENC/TPUB/TXXX）。可检测 Suno 等 AI 音频平台（通过嵌入的 URL 和「made with suno」注释）。
 
