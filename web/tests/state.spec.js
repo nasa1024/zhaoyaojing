@@ -37,6 +37,27 @@ test.describe('deriveEvidenceState', () => {
     expect(r.state).toBe('D');
   });
 
+  test('D: an expired certificate is told apart from a broken signature', async ({ page }) => {
+    await page.goto('/');
+    const expired = ['signingCredential.expired', 'signingCredential.untrusted'];
+    const camera = { source: 'EXIF', confidence: 'low', description: 'EXIF Make = Canon' };
+    const aiTool = { source: 'C2PA', confidence: 'high', description: 'x', tool: 'flux' };
+    for (const [codes, signals, certificateExpired] of [
+      [[...expired, ...expired], [aiTool], true], // active manifest and ingredient
+      [expired, [], true],
+      [[...expired, 'assertion.dataHash.mismatch'], [aiTool], false],
+      [['manifest.parseError'], [], false],
+      [expired, [camera, aiTool], false],
+    ]) {
+      const r = await derive(page, {
+        signals,
+        provenance: { state: 'invalid', validation_status: codes.map((code) => ({ code })) },
+        limitations: [],
+      });
+      expect(r, codes.join()).toMatchObject({ state: 'D', certificateExpired });
+    }
+  });
+
   test('B: unsigned AI metadata', async ({ page }) => {
     await page.goto('/');
     const r = await derive(page, {

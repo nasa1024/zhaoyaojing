@@ -26,6 +26,8 @@ const CONCLUSION = {
 };
 const HEURISTIC_CONCLUSION =
   'Only heuristic clues were found (file name, missing camera fields or image statistics). The file itself does not declare an AI origin.';
+const EXPIRED_CONCLUSION =
+  'The signature matches the file, but the signing certificate has expired. The provenance claim does not count as verified.';
 const DISCLAIMER = 'This is a provenance reading, not a legal authenticity verdict.';
 
 export function buildReceiptModel(report) {
@@ -33,6 +35,9 @@ export function buildReceiptModel(report) {
   const prov = report.provenance || {};
   const m = prov.manifest || {};
   const checked = new Date().toISOString().slice(0, 10);
+  let conclusion = CONCLUSION[d.state];
+  if (d.state === 'B' && d.heuristicOnly) conclusion = HEURISTIC_CONCLUSION;
+  if (d.certificateExpired) conclusion = EXPIRED_CONCLUSION;
   const lines = [
     { label: 'File', value: report.file_name || '—' },
     // Spec §7 field order: File / Checked / Processing / signal statuses.
@@ -41,7 +46,10 @@ export function buildReceiptModel(report) {
     { label: 'Checked', value: checked },
     { label: 'Processing', value: 'Local browser only' },
     { label: 'Evidence State', value: d.state },
-    { label: 'Signature', value: prov.state || 'unsigned' },
+    {
+      label: 'Signature',
+      value: d.certificateExpired ? 'certificate expired' : prov.state || 'unsigned',
+    },
     { label: 'Claim Generator', value: m.claim_generator || '—' },
     { label: 'AI Source Type', value: m.digital_source_type || '—' },
     { label: 'Declared Origin', value: d.origin || '—' },
@@ -53,7 +61,7 @@ export function buildReceiptModel(report) {
     processing: 'Local browser only',
     state: d.state,
     lines,
-    conclusion: d.state === 'B' && d.heuristicOnly ? HEURISTIC_CONCLUSION : CONCLUSION[d.state],
+    conclusion,
     disclaimer: DISCLAIMER,
   };
 }

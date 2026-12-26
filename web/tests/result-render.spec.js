@@ -110,11 +110,40 @@ test('heuristic-only result is not described as metadata found in the file', asy
   expect(html).not.toContain('未签名元数据');
 });
 
+test('an expired certificate is not presented as a failed signature', async ({ page }) => {
+  const report = (...codes) => ({
+    signals: [{ source: 'C2PA', confidence: 'high', tool: 'flux', description: 'x' }],
+    provenance: {
+      state: 'invalid',
+      manifest: { digital_source_type: 'trainedAlgorithmicMedia' },
+      validation_status: codes.map((code) => ({ code })),
+    },
+    limitations: [],
+    file_name: 'x.jpeg',
+  });
+  const expired = ['signingCredential.expired', 'signingCredential.untrusted'];
+  const headline = page.locator('.evidence-summary .sig');
+
+  const html = await render(page, report(...expired));
+  await expect(headline).toHaveText('签名证书已过期');
+  await expect(page.locator('.evidence-note')).toContainText('不能算已验证');
+  await expect(page.locator('.conflict-block')).toHaveCount(0);
+  expect(html).not.toContain('sig-fail');
+
+  await render(page, report(...expired, 'assertion.dataHash.mismatch'));
+  await expect(headline).toHaveText('来源声明无法完成验证');
+  await expect(headline).toHaveClass(/sig-fail/);
+  await expect(page.locator('.conflict-block')).toContainText('数字签名验证失败');
+});
+
 test('labels missing from an older cached i18n.js do not show up in Chinese', async ({ page }) => {
   // /scripts/*.js are cached for a day or more, so render.js can be newer than i18n.js.
   await page.route('**/scripts/i18n.js', async (route) => {
     const response = await route.fetch();
-    const body = (await response.text()).replaceAll(/result\.(origin|heuristic)/g, 'missing');
+    const body = (await response.text()).replaceAll(
+      /result\.(origin|heuristic|expired|synthid\.hint)/g,
+      'missing',
+    );
     await route.fulfill({ response, body });
   });
   await page.goto('/en/');
@@ -136,7 +165,14 @@ test('labels missing from an older cached i18n.js do not show up in Chinese', as
         evidence_level: 'declared',
         attribution: { scope: 'provider', tool: 'sora' },
         signals: [{ ...signal, evidence: 'declaration' }],
-      }) + shown({ evidence_level: 'heuristic', signals: [{ ...signal, evidence: 'heuristic' }] })
+      }) +
+      shown({ evidence_level: 'heuristic', signals: [{ ...signal, evidence: 'heuristic' }] }) +
+      shown({
+        provenance: {
+          state: 'invalid',
+          validation_status: [{ code: 'signingCredential.expired' }],
+        },
+      })
     );
   });
   expect(text).toContain('sora');
@@ -204,7 +240,26 @@ test('SynthID handoff appears for empty results and SynthID partners only', asyn
     file_name: 'x.png',
   });
   expect(gemini).toContain('id="synthid-handoff"');
-  expect(gemini).toContain('SynthID 合作方');
+  expect(gemini).toContain('来源信号指向 SynthID 合作方');
+
+  // The same tool, but only the file name mentions it.
+  const named = await render(page, {
+    evidence_level: 'heuristic',
+    signals: [
+      {
+        source: 'FILE',
+        confidence: 'low',
+        tool: 'gemini',
+        description: 'x',
+        evidence: 'heuristic',
+      },
+    ],
+    provenance: { state: 'unsigned', manifest: null },
+    limitations: [],
+    file_name: 'gemini.png',
+  });
+  expect(named).toContain('文件名等线索提到了 SynthID 合作方');
+  expect(named).not.toContain('来源信号指向');
 
   const midjourney = await render(page, {
     signals: [

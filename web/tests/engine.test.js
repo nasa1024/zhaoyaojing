@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import test, { mock } from 'node:test';
 
 import init, { analyzeMedia, verifyC2pa } from '../public/pkg/aicheck.js';
+import { deriveEvidenceState } from '../public/scripts/state.js';
 
 // The engine reads the clock from JS. The signing certificates in the fixtures
 // expire from 2027 on.
@@ -89,10 +90,12 @@ test('keeps the declared model when only the certificate has expired', async (t)
     assert.equal(intact.provenance.state, 'invalid', name);
     assert.equal(intact.attribution.c2pa_validation, 'expired', name);
     assert.equal(intact.attribution.model, model);
+    assert.equal(deriveEvidenceState(intact).certificateExpired, true, name);
 
     bytes[bytes.length - 2000] ^= 1; // image data
     const changed = analyzeMedia(bytes, 'a');
     assert.equal(changed.attribution.c2pa_validation, 'invalid', name);
     assert.equal(changed.attribution.model, undefined, name);
+    assert.equal(deriveEvidenceState(changed).certificateExpired, false, name);
   }
 });

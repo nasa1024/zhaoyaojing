@@ -23,6 +23,8 @@ Detection changes marked (upstream) are ported from
 
 - A file whose only C2PA failure is an expired signing certificate is reported as `expired` and keeps its declared model. Upstream reports it as `invalid` and drops the model.
 - Website: the evidence level of signed files reads "Valid digital signature" instead of "Verified origin", since the browser engine cannot confirm the signer.
+- Website: a file whose only C2PA failure is an expired signing certificate is shown as "Signing certificate has expired" instead of a failed verification, also in the receipt. It stays in evidence state D, and changed files are still reported as failed.
+- Website: when only a clue such as the file name mentions a SynthID partner, the SynthID section says so instead of "origin signals point to a SynthID partner".
 - The CLI and the browser engine share the C2PA, AIGC and attribution code (`src/c2pa_core.rs`, `src/aigc_core.rs`, `src/attribution_core.rs`).
 - The browser engine reads AI signals from the parsed C2PA manifest instead of searching the file's bytes for tool names. A byte search inside the C2PA container remains as a low-weight fallback for manifests that cannot be parsed.
 - `repository` in `Cargo.toml`, the contributing guide and the security policy point to this repository.

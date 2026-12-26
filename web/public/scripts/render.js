@@ -95,6 +95,16 @@ const HEURISTIC_COPY = {
       '这些线索来自文件名、缺失的相机字段或画面统计。文件里没有写明由 AI 生成，不能据此下结论。',
   },
 };
+// State D when the signing certificate has expired but the signature matches
+const EXPIRED_COPY = {
+  state: { key: 'result.expired.state', fallback: '签名证书已过期' },
+  level: { key: 'result.expired.level', fallback: '签名与内容一致，证书已过期' },
+  note: {
+    key: 'result.expired.note',
+    fallback:
+      '签名与文件内容一致，说明签名之后没有被改动。但证书已过期，无法确认签名时证书是否有效，所以这份来源声明不能算已验证。',
+  },
+};
 const ORIGIN_SCOPE = {
   model_id: '具体模型',
   backend: '后端或软件版本',
@@ -121,20 +131,30 @@ const STATE_DISCLAIMER = {
   },
 };
 
-// A browser can still hold an older cached i18n.js without the origin and
-// heuristic labels. Then keep the earlier layout instead of showing the Chinese
-// fallbacks on every language's page.
+// A browser can still hold an older cached i18n.js without some of these labels.
+// Then keep the earlier layout instead of showing the Chinese fallbacks on every
+// language's page.
 const hasOriginLabels = () => tt('result.origin', '') !== '';
+
+// Copy that replaces the default text of the state, if this result needs any.
+function specialCopy(d) {
+  let copy = null;
+  if (d.state === 'B' && d.heuristicOnly) copy = HEURISTIC_COPY;
+  if (d.certificateExpired) copy = EXPIRED_COPY;
+  return copy && tt(copy.state.key, '') ? copy : null;
+}
 
 export function renderResult(container, report, { expert = false } = {}) {
   const d = deriveEvidenceState(report);
   if (expert) ga('expert_mode_enabled', {});
   const sc = STATE_COPY[d.state];
-  const heuristicOnly = d.state === 'B' && d.heuristicOnly && hasOriginLabels();
+  const special = specialCopy(d);
+  const expired = special === EXPIRED_COPY;
+  const levelClass = LEVEL_CLASS[special ? 'weak' : sc.level];
   const sections = [];
 
   // 1. Conclusion summary (state badge + semantic color)
-  const stateCopy = heuristicOnly ? HEURISTIC_COPY.state : sc;
+  const stateCopy = special?.state || sc;
   const stateLabel = tt(stateCopy.key, stateCopy.fallback);
   // Surface the AI-detected / no-signals headline that regression tests rely on
   const hasSignals = (report.signals || []).length > 0;
@@ -142,19 +162,19 @@ export function renderResult(container, report, { expert = false } = {}) {
     ? tt('report.ai_yes', '检测到 AI 来源信号')
     : tt('report.ai_no', '未检测到 AI 来源信号');
   sections.push(`<div class="evidence-summary">
-    <span class="sig ${LEVEL_CLASS[sc.level]}">${esc(stateLabel)}</span>
+    <span class="sig ${levelClass}">${esc(stateLabel)}</span>
     <strong class="case-file-name">${esc(report.file_name || '—')}</strong>
     <span class="ai-verdict">${esc(headlineText)}</span>
   </div>`);
 
-  // 2. Evidence note for states C and D, and for heuristic-only results
-  const note = heuristicOnly ? HEURISTIC_COPY.note : STATE_DISCLAIMER[d.state];
+  // 2. Evidence note for states C and D, and for results with their own copy
+  const note = special?.note || STATE_DISCLAIMER[d.state];
   if (note) {
     sections.push(`<p class="evidence-note">${esc(tt(note.key, note.fallback))}</p>`);
   }
 
   // 2a. State D: surface the specific failure / conflict reasons (state.js fills d.conflicts)
-  if (d.state === 'D' && (d.conflicts || []).length) {
+  if (d.state === 'D' && !expired && (d.conflicts || []).length) {
     const CONFLICT_LABEL = {
       'signature-invalid': tt(
         'result.conflict.signature',
@@ -172,11 +192,11 @@ export function renderResult(container, report, { expert = false } = {}) {
   }
 
   // 2b. Standalone "证据等级" (Evidence Level) block — Fix 1
-  const ll = heuristicOnly ? HEURISTIC_COPY.level : LEVEL_LABEL[sc.level];
+  const ll = special?.level || LEVEL_LABEL[sc.level];
   const levelLabel = tt(ll.key, ll.fallback);
   sections.push(`<div class="evidence-level-section">
     <h4>${esc(tt('result.level', '证据等级'))}</h4>
-    <div class="evidence-level"><span class="sig ${LEVEL_CLASS[sc.level]}">${esc(levelLabel)}</span> <span>${esc(levelLabel)}</span></div>
+    <div class="evidence-level"><span class="sig ${levelClass}">${esc(levelLabel)}</span> <span>${esc(levelLabel)}</span></div>
   </div>`);
 
   // 2c. Origin the file itself declares
@@ -232,8 +252,11 @@ export function renderResult(container, report, { expert = false } = {}) {
     }</ul>`,
   );
 
-  // 8. Next-steps decision tree
-  sections.push(`<h3>${esc(tt('result.next', '下一步建议'))}</h3>${renderNextSteps(d.state)}`);
+  // 8. Next-steps decision tree. The C/D steps look for screenshots and
+  // recompression, which a matching signature rules out.
+  sections.push(
+    `<h3>${esc(tt('result.next', '下一步建议'))}</h3>${renderNextSteps(expired ? 'A' : d.state)}`,
+  );
 
   // 8b. SynthID Detector handoff: the pixel watermark survives the metadata
   // stripping that empties state C, and it cross-checks SynthID partners.
@@ -448,23 +471,34 @@ function renderSynthidHandoff(report, state) {
   const media = report.media_type || mime.split('/')[0] || 'image';
   if (!SYNTHID_MEDIA.has(media)) return '';
   const m = (report.provenance && report.provenance.manifest) || {};
-  const hay = [
-    ...(report.signals || []).map((s) => `${s.tool || ''} ${s.description || ''}`),
+  const signals = report.signals || [];
+  const namesPartner = (list, ...more) =>
+    SYNTHID_PARTNER_RE.test(
+      [...list.map((s) => `${s.tool || ''} ${s.description || ''}`), ...more]
+        .join(' ')
+        .toLowerCase(),
+    );
+  // Only what the file declares points to a partner. File names and stray bytes
+  // in the media data are just clues.
+  const declared = namesPartner(
+    signals.filter((s) => s.evidence !== 'heuristic'),
     m.claim_generator || '',
-  ]
-    .join(' ')
-    .toLowerCase();
-  const partner = SYNTHID_PARTNER_RE.test(hay);
-  if (!partner && state !== 'C') return '';
-  const body = partner
-    ? tt(
-        'result.synthid.partner',
-        '这个文件的来源信号指向 SynthID 合作方（Google、OpenAI、NVIDIA、Kakao）。可以把同一个原文件上传到 Google 的 SynthID Detector，确认像素里的隐形水印是否还在。',
-      )
-    : tt(
-        'result.synthid.none',
-        '元数据可能已被截图或压缩洗掉，但 SynthID 隐形水印织在像素里，通常还在。如果文件可能来自 Google、OpenAI、NVIDIA 或 Kakao，可以用 Google 的 SynthID Detector 再查一次。',
-      );
+  );
+  const hinted = !declared && namesPartner(signals);
+  if (!declared && !hinted && state !== 'C') return '';
+  let body = tt(
+    'result.synthid.none',
+    '元数据可能已被截图或压缩洗掉，但 SynthID 隐形水印织在像素里，通常还在。如果文件可能来自 Google、OpenAI、NVIDIA 或 Kakao，可以用 Google 的 SynthID Detector 再查一次。',
+  );
+  if (declared) {
+    body = tt(
+      'result.synthid.partner',
+      '这个文件的来源信号指向 SynthID 合作方（Google、OpenAI、NVIDIA、Kakao）。可以把同一个原文件上传到 Google 的 SynthID Detector，确认像素里的隐形水印是否还在。',
+    );
+  } else if (hinted) {
+    // The general text above also fits when an older cached i18n.js lacks this label.
+    body = tt('result.synthid.hint', body);
+  }
   // The guide exists in zh-CN and English only; Chinese readers get zh-CN.
   const p = langPrefix();
   const guide = !p || p === '/zh-TW' ? '/blog/synthid-detector/' : '/en/blog/synthid-detector/';
