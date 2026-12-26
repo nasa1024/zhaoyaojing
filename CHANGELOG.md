@@ -38,6 +38,7 @@ Detection changes marked (upstream) are ported from
 - Browser: file names are matched on whole words, so `taiwan-trip.jpg` no longer matches `wan`.
 - Website: the status no longer stays on "Initializing…" when the language script loads after the detector.
 - Website: the "no camera fields" hint is no longer treated as a camera record that conflicts with an AI tool.
+- Website: the home page no longer scrolls sideways on narrow phones in French and German, or on phones and tablets in Japanese.
 - EXIF text fields are decoded directly, so AIGC labels in `ImageDescription` and non-ASCII tool names are recognized.
 
 ## [0.2.0] - 2026-03-13

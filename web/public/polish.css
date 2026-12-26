@@ -792,7 +792,7 @@ h2 {
 .methodology-grid .methodology-col--cannot { background: none !important; border: 2px dashed var(--border-strong) !important; }
 
 /* ── sample + experiment galleries: compact exhibits, not text walls ── */
-.sample-cards, .experiment-cards { gap: 20px; margin-top: 24px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.sample-cards, .experiment-cards { gap: 20px; margin-top: 24px; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
 .sample-card, .experiment-card {
   border-radius: 14px;
   background: var(--surface);

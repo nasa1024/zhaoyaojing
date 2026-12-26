@@ -260,6 +260,25 @@ test('keeps the primary interface usable on mobile', async ({ page }) => {
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.width);
 });
 
+test('home pages in every language fit phone and tablet widths', async ({ page }) => {
+  // Layout only needs local files; waiting for third-party scripts makes nine pages slow.
+  await page.route(
+    (url) => url.hostname !== '127.0.0.1',
+    (route) => route.abort(),
+  );
+  for (const path of ['/', '/zh-TW/', '/en/', '/ja/', '/ko/', '/de/', '/fr/', '/es/', '/pt-BR/']) {
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [360, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect.soft(overflow, `${path} at ${width}px`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
 test('keeps language in the URL and localized links', async ({ page }) => {
   await page.goto('/en/platforms/midjourney/');
 
