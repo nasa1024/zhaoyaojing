@@ -8,6 +8,8 @@
     "format": "prettier --write \"**/*.{astro,js,mjs,ts}\"",
     "format:check": "prettier --check \"**/*.{astro,js,mjs,ts}\"",
     "check": "astro check",
+    "check:worker": "wrangler deploy --dry-run --config ../wrangler.toml",
+    "deploy:worker": "wrangler deploy --config ../wrangler.toml",
     "build": "astro build && node scripts/minify-public-assets.mjs && node scripts/localize-tool-links.mjs && node scripts/build-llms.mjs && node scripts/seo-qa.mjs",
     "build:astro": "astro build",
     "qa:seo": "node scripts/seo-qa.mjs",
@@ -33,7 +35,8 @@
     "prettier": "^3.10.3",
     "prettier-plugin-astro": "^1.1.2",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.77.0"
+    "typescript-eslint": "^8.77.0",
+    "wrangler": "4.177.0"
   },
   "overrides": {
     "@astrojs/astro2tsx": "0.1.5"

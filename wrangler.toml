@@ -2,9 +2,6 @@ name = "aicheck365"
 main = "web/worker.js"
 compatibility_date = "2026-05-19"
 
-[build]
-command = "cd web && npm ci && npm run build"
-
 [assets]
 directory = "web/dist"
 binding = "ASSETS"

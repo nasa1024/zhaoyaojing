@@ -69,6 +69,9 @@ npm run build
 # Run wasm engine, canonical-host Worker, tool-link localization, and llms.txt unit tests
 npm run test:worker
 
+# Validate root wrangler.toml, web/worker.js bundle, and web/dist assets (dry-run, no Cloudflare credentials required)
+npm run check:worker
+
 # Run country performance report unit tests
 npm run test:market-report
 
@@ -78,6 +81,12 @@ npx playwright install --with-deps chromium
 # Run Playwright web regression tests
 npm test
 ```
+
+### Cloudflare Worker Deployment
+
+- `.github/workflows/deploy-web.yml` automatically deploys the `aicheck365` Worker (`www.aicheck365.com`) on pushes to `main` that modify `web/**`, `wrangler.toml`, or `.github/workflows/deploy-web.yml`, and supports manual redeploys via `workflow_dispatch`.
+- The workflow runs `npm run build` (including SEO QA), `npm run test:worker`, `npm run check:worker`, and `npm run deploy:worker` in the GitHub `production` environment using `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets.
+- Runtime Worker secrets (such as `AFFILIATE_LINKS_JSON`) remain managed directly in Cloudflare rather than committed to the repository.
 
 ## Pull Request Process
 

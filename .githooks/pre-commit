@@ -16,7 +16,7 @@ if printf '%s\n' "$staged_files" | grep -Eq '(^|/)(Cargo\.toml|Cargo\.lock)$|\.r
   has_rust_changes=1
 fi
 
-if printf '%s\n' "$staged_files" | grep -Eq '^web/'; then
+if printf '%s\n' "$staged_files" | grep -Eq '^(web/|wrangler\.toml$)'; then
   has_web_changes=1
 fi
 
@@ -27,7 +27,7 @@ if [ "$has_rust_changes" -eq 1 ]; then
 fi
 
 if [ "$has_web_changes" -eq 1 ]; then
-  echo "[pre-commit] Staged web/ changes detected; running web static checks..."
+  echo "[pre-commit] Staged web/ or wrangler.toml changes detected; running web static checks..."
   if [ ! -d "$repo_root/web/node_modules" ]; then
     echo "[pre-commit] Error: web/node_modules is missing. Run 'cd web && npm ci' first." >&2
     exit 1
