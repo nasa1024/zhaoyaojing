@@ -471,6 +471,9 @@ function isPngBytes(bytes) {
 }
 
 async function inspectAllImageMetadata(api, bytes, mime) {
+  if (typeof api.inspectAllImageMetadata === 'function') {
+    return await api.inspectAllImageMetadata(bytes, mime);
+  }
   const [exifRes, c2paRes, pngRes] = await Promise.all([
     Promise.resolve()
       .then(() => api.inspectExifXmp(bytes))
