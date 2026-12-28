@@ -59,9 +59,8 @@ export function initDetector() {
   let selectedFiles = [];
   let isAnalyzing = false;
   let activeAbortController = null;
-  let lastSingleReport = null;
+  let activeViewState = { mode: 'empty' };
   let lastStatusSpec = null;
-  let activeBatchFilter = 'all';
 
   function syncHistoryToggle() {
     if (!historyToggleEl) return;
@@ -106,8 +105,8 @@ export function initDetector() {
   syncAnalyzeButton();
 
   expertModeEl?.addEventListener('change', () => {
-    if (lastSingleReport && !reportEl.classList.contains('hidden')) {
-      renderResult(reportEl, lastSingleReport, { expert: expertModeEl.checked });
+    if (!reportEl.classList.contains('hidden')) {
+      renderActiveView({ flash: false });
     }
   });
 
@@ -121,10 +120,8 @@ export function initDetector() {
         : lastStatusSpec.retryLabel;
       setStatus(t(lastStatusSpec.messageKey), { ...lastStatusSpec, retryLabel });
     }
-    if (!reportEl.classList.contains('hidden') && reportEl._lastReports) {
-      renderReports(reportEl._lastReports);
-    } else if (lastSingleReport && !reportEl.classList.contains('hidden')) {
-      renderResult(reportEl, lastSingleReport, { expert: expertModeEl?.checked ?? false });
+    if (!reportEl.classList.contains('hidden')) {
+      renderActiveView({ flash: false });
     }
   });
 
@@ -391,8 +388,7 @@ export function initDetector() {
         file_count: results.length,
       });
 
-      activeBatchFilter = 'all';
-      renderReports(results);
+      renderReports(results, { filter: 'all', flash: true });
       saveHistory(results);
       refreshHistory();
 
@@ -410,7 +406,7 @@ export function initDetector() {
     } catch (error) {
       if (isAbortError(error) || signal.aborted) {
         if (results.length > 0) {
-          renderReports(results);
+          renderReports(results, { filter: 'all', flash: true });
         } else if (reportEl.classList.contains('hidden')) {
           emptyStateEl.classList.remove('hidden');
         }
@@ -474,7 +470,8 @@ export function initDetector() {
         }
       }
 
-      renderReports(results);
+      const preservedFilter = activeViewState.mode === 'batch' ? activeViewState.filter : 'all';
+      renderReports(results, { filter: preservedFilter, flash: true });
       saveHistory(results);
       refreshHistory();
 
@@ -770,28 +767,40 @@ export function initDetector() {
     }
   }
 
-  // ─── Render: multi-file reports ──────────────────────────────────
-  function renderReports(results) {
-    reportEl._lastReports = results;
+  // ─── Render: active report view ──────────────────────────────────
+  function renderActiveView({ flash = false } = {}) {
+    if (activeViewState.mode === 'empty') return;
+
     emptyStateEl.classList.add('hidden');
     reportEl.classList.remove('hidden');
 
-    // Draw the eye to the fresh report
-    const resultCard = document.getElementById('result-card');
-    if (resultCard) {
-      resultCard.classList.remove('flash');
-      void resultCard.offsetWidth; // restart the animation
-      resultCard.classList.add('flash');
+    if (flash) {
+      // Draw the eye to the fresh report
+      const resultCard = document.getElementById('result-card');
+      if (resultCard) {
+        resultCard.classList.remove('flash');
+        void resultCard.offsetWidth; // restart the animation
+        resultCard.classList.add('flash');
+      }
     }
 
-    if (results.length === 1) {
-      renderSingleReport(results[0].report);
+    const expertOn = expertModeEl?.checked ?? false;
+
+    if (activeViewState.mode === 'single' || activeViewState.mode === 'history') {
+      renderResult(reportEl, activeViewState.report, { expert: expertOn });
       return;
     }
 
+    if (activeViewState.mode !== 'batch') return;
+
+    const { results } = activeViewState;
+    const getActiveFilter = () =>
+      activeViewState.mode === 'batch' && BATCH_FILTERS.includes(activeViewState.filter)
+        ? activeViewState.filter
+        : 'all';
+
     // Summary bar for batch
     const aiCount = results.filter((r) => r.report.ai_generated).length;
-    const expertOn = expertModeEl?.checked ?? false;
     const filterFallbacks = {
       all: 'All',
       ai: 'AI detected',
@@ -800,9 +809,10 @@ export function initDetector() {
       medium: 'Medium',
       low: 'Low',
     };
+    const initialFilter = getActiveFilter();
     const filterPillsHtml = BATCH_FILTERS.map((key) => {
       const count = filterBatchResults(results, key).length;
-      const isActive = key === activeBatchFilter;
+      const isActive = key === initialFilter;
       const label = t(`batch.filter.${key}`) || filterFallbacks[key];
       return `<button type="button" class="batch-filter-pill${isActive ? ' is-active' : ''}" data-batch-filter="${key}" aria-pressed="${isActive ? 'true' : 'false'}">${escapeHtml(label)} <span class="batch-filter-count">${count}</span></button>`;
     }).join('');
@@ -851,16 +861,19 @@ export function initDetector() {
     });
 
     const applyBatchFilter = (filter) => {
-      activeBatchFilter = BATCH_FILTERS.includes(filter) ? filter : 'all';
+      const nextFilter = BATCH_FILTERS.includes(filter) ? filter : 'all';
+      if (activeViewState.mode === 'batch') {
+        activeViewState.filter = nextFilter;
+      }
       let visibleCount = 0;
       reportEl.querySelectorAll('.batch-item').forEach((itemEl) => {
         const idx = Number(itemEl.dataset.batchIdx);
-        const visible = matchesBatchFilter(results[idx], activeBatchFilter);
+        const visible = matchesBatchFilter(results[idx], nextFilter);
         itemEl.classList.toggle('hidden', !visible);
         if (visible) visibleCount += 1;
       });
       reportEl.querySelectorAll('.batch-filter-pill').forEach((pillEl) => {
-        const active = pillEl.dataset.batchFilter === activeBatchFilter;
+        const active = pillEl.dataset.batchFilter === nextFilter;
         pillEl.classList.toggle('is-active', active);
         pillEl.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
@@ -880,7 +893,7 @@ export function initDetector() {
       });
     };
 
-    applyBatchFilter(activeBatchFilter);
+    applyBatchFilter(initialFilter);
 
     reportEl.querySelector('.batch-filters')?.addEventListener('click', (event) => {
       const pill = event.target?.closest?.('.batch-filter-pill[data-batch-filter]');
@@ -889,13 +902,14 @@ export function initDetector() {
     });
 
     document.getElementById('share-btn')?.addEventListener('click', () => {
-      copyReport(filterBatchResults(results, activeBatchFilter));
+      copyReport(filterBatchResults(results, getActiveFilter()));
     });
     document.getElementById('export-csv-btn')?.addEventListener('click', () => {
-      const subset = filterBatchResults(results, activeBatchFilter);
+      const currentFilter = getActiveFilter();
+      const subset = filterBatchResults(results, currentFilter);
       if (!subset.length) return;
       const csv = buildBatchCsv(subset, deriveEvidenceState);
-      const suffix = activeBatchFilter === 'all' ? '' : `-${activeBatchFilter}`;
+      const suffix = currentFilter === 'all' ? '' : `-${currentFilter}`;
       downloadBlob(
         `aicheck365-batch-report${suffix}.csv`,
         new Blob([csv], { type: 'text/csv;charset=utf-8' }),
@@ -903,10 +917,11 @@ export function initDetector() {
       ga('report_exported', { format: 'batch_csv' });
     });
     document.getElementById('export-json-btn')?.addEventListener('click', () => {
-      const subset = filterBatchResults(results, activeBatchFilter);
+      const currentFilter = getActiveFilter();
+      const subset = filterBatchResults(results, currentFilter);
       if (!subset.length) return;
-      const json = buildBatchJson(results, subset, activeBatchFilter, deriveEvidenceState);
-      const suffix = activeBatchFilter === 'all' ? '' : `-${activeBatchFilter}`;
+      const json = buildBatchJson(results, subset, currentFilter, deriveEvidenceState);
+      const suffix = currentFilter === 'all' ? '' : `-${currentFilter}`;
       downloadBlob(
         `aicheck365-batch-report${suffix}.json`,
         new Blob([json], { type: 'application/json;charset=utf-8' }),
@@ -915,10 +930,32 @@ export function initDetector() {
     });
   }
 
-  function renderSingleReport(report) {
-    lastSingleReport = report;
-    const expertOn = expertModeEl?.checked ?? false;
-    renderResult(reportEl, report, { expert: expertOn });
+  // ─── Render: multi-file reports ──────────────────────────────────
+  function renderReports(results, { filter = 'all', flash = true } = {}) {
+    if (!results?.length) {
+      activeViewState = { mode: 'empty' };
+      return;
+    }
+
+    if (results.length === 1) {
+      renderSingleReport(results[0].report, { mode: 'single', flash });
+      return;
+    }
+
+    activeViewState = {
+      mode: 'batch',
+      results,
+      filter: BATCH_FILTERS.includes(filter) ? filter : 'all',
+    };
+    renderActiveView({ flash });
+  }
+
+  function renderSingleReport(report, { mode = 'single', flash = false } = {}) {
+    activeViewState = {
+      mode: mode === 'history' ? 'history' : 'single',
+      report,
+    };
+    renderActiveView({ flash });
   }
 
   // ─── Share / copy ────────────────────────────────────────────────
