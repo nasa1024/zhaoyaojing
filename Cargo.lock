@@ -65,6 +65,7 @@ dependencies = [
  "kamadak-exif",
  "predicates",
  "quick-xml 0.36.2",
+ "rayon",
  "rust-i18n",
  "rustfft",
  "serde",

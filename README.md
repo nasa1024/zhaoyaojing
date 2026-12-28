@@ -246,6 +246,7 @@ aic info photo.jpg
 | `-r, --recursive` | 递归扫描目录 |
 | `--deep` | 强制对所有文件进行隐形水印和音频频谱分析 |
 | `--min-confidence <LEVEL>` | 按置信度过滤（low, medium, high，默认 low） |
+| `-j, --jobs <N>` | 并行工作线程数（默认使用可用 CPU 核心数；必须 `>= 1`）。开启 `AIC_DEBUG=1` 时多线程 stderr 调试日志可能交错输出，如需有序日志请传入 `--jobs 1` |
 
 ### 退出码
 
