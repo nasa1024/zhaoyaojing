@@ -1,3 +1,5 @@
+import { OG_LOCALE } from '/scripts/client-helpers.js';
+
 // ─── Translations ───────────────────────────────────────────────
 const translations = {
   // ── Simplified Chinese ──────────────────────────────────────────
@@ -2126,19 +2128,6 @@ const HISTORY_AND_CONFIDENCE_LABELS = {
 for (const [lang, labels] of Object.entries(HISTORY_AND_CONFIDENCE_LABELS)) {
   if (translations[lang]) Object.assign(translations[lang], labels);
 }
-
-// ─── OG locale map ───────────────────────────────────────────────
-const OG_LOCALE = {
-  'zh-CN': 'zh_CN',
-  'zh-TW': 'zh_TW',
-  en: 'en_US',
-  ja: 'ja_JP',
-  ko: 'ko_KR',
-  de: 'de_DE',
-  fr: 'fr_FR',
-  es: 'es_ES',
-  'pt-BR': 'pt_BR',
-};
 
 const SUPPORTED_LANGS = Object.keys(translations);
 // Language the server rendered this document in. Title and description are

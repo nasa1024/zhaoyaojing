@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SUPPORTED_LANGS } from '../src/data/site-chrome-i18n.js';
 
 // Generative engines (ChatGPT search, Perplexity, Claude, Gemini, Doubao,
 // Kimi...) read /llms.txt as a curated map of the site and /llms-full.txt as
@@ -10,7 +11,6 @@ import { fileURLToPath } from 'node:url';
 // missed the tools, the English pages and the research records.
 
 const SITE_URL = 'https://www.aicheck365.com';
-const SUPPORTED_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 const LANG_NAMES = {
   'zh-CN': '简体中文',
   'zh-TW': '繁體中文',
