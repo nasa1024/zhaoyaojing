@@ -15,6 +15,17 @@ import {
   buildBatchJson,
   downloadBlob,
 } from './batch-export.js';
+import {
+  fetchRemoteMedia,
+  extractClipboardUrl,
+  isEditableElement,
+  MediaUrlError,
+} from './media-url.js';
+import {
+  createPreviewManager,
+  bindPageHideCleanup,
+  renderMediaThumbHtml,
+} from './preview-manager.js';
 
 const i18nModuleUrl = '/scripts/i18n.js';
 const renderModuleUrl = '/scripts/render.js';
@@ -50,6 +61,9 @@ export function initDetector() {
   const emptyStateEl = document.querySelector('#empty-state');
   const fileMetaEl = document.querySelector('#file-meta');
   const uploadZoneEl = document.querySelector('#upload-zone');
+  const urlFormEl = document.querySelector('#url-fetch-form');
+  const urlInputEl = document.querySelector('#url-input');
+  const urlLoadBtn = document.querySelector('#url-load-btn');
   const historyListEl = document.querySelector('#history-list');
   const historyToggleEl = document.querySelector('#history-toggle');
   const historyClearEl = document.querySelector('#history-clear');
@@ -58,10 +72,16 @@ export function initDetector() {
   let wasmApi = null;
   let selectedFiles = [];
   let isAnalyzing = false;
+  let isFetchingUrl = false;
   let activeAbortController = null;
   let lastSingleReport = null;
+  let lastSinglePreview = null;
   let lastStatusSpec = null;
   let activeBatchFilter = 'all';
+
+  const queuePreviews = createPreviewManager();
+  const reportPreviews = createPreviewManager();
+  bindPageHideCleanup(queuePreviews, reportPreviews);
 
   function syncHistoryToggle() {
     if (!historyToggleEl) return;
@@ -107,7 +127,10 @@ export function initDetector() {
 
   expertModeEl?.addEventListener('change', () => {
     if (lastSingleReport && !reportEl.classList.contains('hidden')) {
-      renderResult(reportEl, lastSingleReport, { expert: expertModeEl.checked });
+      renderResult(reportEl, lastSingleReport, {
+        expert: expertModeEl.checked,
+        preview: lastSinglePreview,
+      });
     }
   });
 
@@ -119,12 +142,23 @@ export function initDetector() {
       const retryLabel = lastStatusSpec.retryKey
         ? t(lastStatusSpec.retryKey)
         : lastStatusSpec.retryLabel;
-      setStatus(t(lastStatusSpec.messageKey), { ...lastStatusSpec, retryLabel });
+      const link = lastStatusSpec.link
+        ? {
+            ...lastStatusSpec.link,
+            label: lastStatusSpec.link.labelKey
+              ? t(lastStatusSpec.link.labelKey)
+              : lastStatusSpec.link.label,
+          }
+        : undefined;
+      setStatus(t(lastStatusSpec.messageKey), { ...lastStatusSpec, retryLabel, link });
     }
     if (!reportEl.classList.contains('hidden') && reportEl._lastReports) {
       renderReports(reportEl._lastReports);
     } else if (lastSingleReport && !reportEl.classList.contains('hidden')) {
-      renderResult(reportEl, lastSingleReport, { expert: expertModeEl?.checked ?? false });
+      renderResult(reportEl, lastSingleReport, {
+        expert: expertModeEl?.checked ?? false,
+        preview: lastSinglePreview,
+      });
     }
   });
 
@@ -138,21 +172,83 @@ export function initDetector() {
     return `${file.name}::${file.size}::${file.lastModified}`;
   }
 
-  function isEditableElement(el) {
-    if (!el || el.nodeType !== 1) return false;
-    if (el.isContentEditable) return true;
-    const tag = el.tagName;
-    if (tag === 'TEXTAREA') return true;
-    if (tag === 'INPUT') {
-      const type = (el.getAttribute('type') || 'text').toLowerCase();
-      return !['file', 'checkbox', 'radio', 'button', 'submit', 'reset'].includes(type);
-    }
-    return Boolean(
-      el.closest?.(
-        '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]',
-      ),
-    );
+  function syncQueuePreviews(files) {
+    return queuePreviews.sync(files.map((file) => ({ key: fileQueueKey(file), file })));
   }
+
+  function syncUrlControls() {
+    const busy = isAnalyzing || isFetchingUrl;
+    if (urlInputEl) urlInputEl.disabled = busy;
+    if (urlLoadBtn) {
+      urlLoadBtn.disabled = busy;
+      urlLoadBtn.textContent = isFetchingUrl
+        ? t('upload.url.loading') || 'Loading…'
+        : t('upload.url.button') || 'Load URL';
+    }
+  }
+
+  function statusForUrlError(error) {
+    if (error instanceof MediaUrlError) {
+      switch (error.code) {
+        case 'insecure_scheme':
+          return { messageKey: 'status.url_https_only', isError: true };
+        case 'invalid_url':
+          return { messageKey: 'status.url_invalid', isError: true };
+        case 'cors_blocked':
+          return {
+            messageKey: 'status.url_cors_blocked',
+            isError: true,
+            link: error.url
+              ? {
+                  href: error.url,
+                  labelKey: 'status.url_open_link',
+                  label: t('status.url_open_link'),
+                }
+              : undefined,
+          };
+        case 'http_error':
+          return { messageKey: 'status.url_http_error', isError: true };
+        case 'unsupported_type':
+          return { messageKey: 'status.url_unsupported', isError: true };
+        case 'too_large':
+          return { messageKey: 'status.url_too_large', isError: true };
+        default:
+          break;
+      }
+    }
+    return { messageKey: 'status.url_http_error', isError: true };
+  }
+
+  async function loadMediaFromUrl(rawUrl, { inputSource = 'url' } = {}) {
+    if (isAnalyzing || isFetchingUrl) return;
+    isFetchingUrl = true;
+    syncAnalyzeButton();
+    setStatus(t('status.url_fetching'), { messageKey: 'status.url_fetching' });
+    let fetchedFile;
+    try {
+      const { file } = await fetchRemoteMedia(rawUrl);
+      fetchedFile = file;
+      if (urlInputEl) urlInputEl.value = '';
+    } catch (error) {
+      if (error?.code === 'aborted') return;
+      const spec = statusForUrlError(error);
+      setStatus(t(spec.messageKey), spec);
+      ga('url_fetch_failed', { error_code: error?.code || 'unknown' });
+      return;
+    } finally {
+      isFetchingUrl = false;
+      syncAnalyzeButton();
+    }
+
+    if (fetchedFile) {
+      appendFilesToQueue([fetchedFile], { inputSource, autoRunSingle: true });
+    }
+  }
+
+  urlFormEl?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    loadMediaFromUrl(urlInputEl?.value || '', { inputSource: 'url' });
+  });
 
   function fallbackExtensionForMime(mime) {
     const map = {
@@ -266,16 +362,24 @@ export function initDetector() {
   });
 
   document.addEventListener('paste', (event) => {
-    if (isAnalyzing) return;
+    if (isAnalyzing || isFetchingUrl) return;
     if (isEditableElement(event.target) || isEditableElement(document.activeElement)) return;
     const files = extractClipboardFiles(event.clipboardData);
-    if (!files.length) return;
-    event.preventDefault();
-    appendFilesToQueue(files, {
-      inputSource: 'paste',
-      autoRunSingle: true,
-      normalizeClipboard: true,
-    });
+    if (files.length) {
+      event.preventDefault();
+      appendFilesToQueue(files, {
+        inputSource: 'paste',
+        autoRunSingle: true,
+        normalizeClipboard: true,
+      });
+      return;
+    }
+    const pastedUrl = extractClipboardUrl(event.clipboardData);
+    if (pastedUrl) {
+      event.preventDefault();
+      if (urlInputEl) urlInputEl.value = pastedUrl;
+      loadMediaFromUrl(pastedUrl, { inputSource: 'paste_url' });
+    }
   });
 
   fileMetaEl.addEventListener('click', (event) => {
@@ -731,6 +835,7 @@ export function initDetector() {
 
   // ─── Render: selected files ──────────────────────────────────────
   function renderSelectedFiles(files, { updateStatus = true } = {}) {
+    const previewMap = syncQueuePreviews(files);
     if (!files.length) {
       fileMetaEl.classList.add('hidden');
       fileMetaEl.innerHTML = '';
@@ -740,7 +845,7 @@ export function initDetector() {
     fileMetaEl.classList.remove('hidden');
     const total = files.reduce((s, f) => s + f.size, 0);
     const removePrefix = t('queue.remove_aria') || 'Remove';
-    const disabledAttr = isAnalyzing ? 'disabled' : '';
+    const disabledAttr = isAnalyzing || isFetchingUrl ? 'disabled' : '';
     const headerHtml =
       files.length >= 2
         ? `
@@ -754,15 +859,18 @@ export function initDetector() {
       `
         : '';
     const chipsHtml = files
-      .map(
-        (file, idx) => `
+      .map((file, idx) => {
+        const preview = previewMap.get(fileQueueKey(file));
+        const thumbHtml = renderMediaThumbHtml(preview, { variant: 'chip', alt: '' });
+        return `
       <li class="file-chip">
+        ${thumbHtml}
         <span class="file-chip-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
         <span class="file-chip-size">${escapeHtml(formatBytes(file.size))}</span>
         <button type="button" class="file-chip-remove" data-remove-index="${idx}" aria-label="${escapeHtml(`${removePrefix} ${file.name}`)}" ${disabledAttr}>&times;</button>
       </li>
-    `,
-      )
+    `;
+      })
       .join('');
     fileMetaEl.innerHTML = `${headerHtml}<ul class="file-queue-list" role="list">${chipsHtml}</ul>`;
     if (updateStatus) {
@@ -773,6 +881,12 @@ export function initDetector() {
   // ─── Render: multi-file reports ──────────────────────────────────
   function renderReports(results) {
     reportEl._lastReports = results;
+    const previewMap = reportPreviews.sync(
+      results.map((r, idx) => ({
+        key: `${idx}::${fileQueueKey(r.file)}`,
+        file: r.file,
+      })),
+    );
     emptyStateEl.classList.add('hidden');
     reportEl.classList.remove('hidden');
 
@@ -785,7 +899,8 @@ export function initDetector() {
     }
 
     if (results.length === 1) {
-      renderSingleReport(results[0].report);
+      const singlePreview = previewMap.get(`0::${fileQueueKey(results[0].file)}`) || null;
+      renderSingleReport(results[0].report, { preview: singlePreview, preserveBatch: true });
       return;
     }
 
@@ -828,17 +943,20 @@ export function initDetector() {
       </div>
       <div class="batch-results">
         ${results
-          .map(
-            (r, i) => `
+          .map((r, i) => {
+            const preview = previewMap.get(`${i}::${fileQueueKey(r.file)}`) || null;
+            const thumbHtml = renderMediaThumbHtml(preview, { variant: 'batch', alt: '' });
+            return `
           <details class="batch-item" data-batch-idx="${i}" ${i === 0 ? 'open' : ''}>
             <summary class="batch-item-header">
+              ${thumbHtml}
               <span class="badge ${r.report.overall_confidence || 'none'}">${escapeHtml(labelForConfidence(r.report.overall_confidence, t))}</span>
               <span class="batch-item-name">${escapeHtml(r.file.name)}</span>
             </summary>
             <div class="batch-item-body" data-batch-idx="${i}"></div>
           </details>
-        `,
-          )
+        `;
+          })
           .join('')}
         <div class="batch-empty-filter hidden" role="status">${escapeHtml(t('batch.filter.empty') || 'No files match this filter.')}</div>
       </div>
@@ -847,7 +965,8 @@ export function initDetector() {
     // Render each batch item via renderResult
     results.forEach((r, i) => {
       const bodyEl = reportEl.querySelector(`.batch-item-body[data-batch-idx="${i}"]`);
-      if (bodyEl) renderResult(bodyEl, r.report, { expert: expertOn });
+      const preview = previewMap.get(`${i}::${fileQueueKey(r.file)}`) || null;
+      if (bodyEl) renderResult(bodyEl, r.report, { expert: expertOn, preview });
     });
 
     const applyBatchFilter = (filter) => {
@@ -915,10 +1034,15 @@ export function initDetector() {
     });
   }
 
-  function renderSingleReport(report) {
+  function renderSingleReport(report, { preview = null, preserveBatch = false } = {}) {
+    if (!preserveBatch) {
+      reportEl._lastReports = null;
+      if (!preview) reportPreviews.clear();
+    }
     lastSingleReport = report;
+    lastSinglePreview = preview;
     const expertOn = expertModeEl?.checked ?? false;
-    renderResult(reportEl, report, { expert: expertOn });
+    renderResult(reportEl, report, { expert: expertOn, preview });
   }
 
   // ─── Share / copy ────────────────────────────────────────────────
@@ -980,13 +1104,14 @@ export function initDetector() {
 
   // ─── Utils ───────────────────────────────────────────────────────
   function syncQueueControls() {
+    const busy = isAnalyzing || isFetchingUrl;
     fileMetaEl.querySelectorAll('.file-chip-remove, .queue-clear-btn').forEach((btn) => {
-      btn.disabled = isAnalyzing;
+      btn.disabled = busy;
     });
   }
 
   function syncAnalyzeButton() {
-    analyzeBtn.disabled = !selectedFiles.length || isAnalyzing;
+    analyzeBtn.disabled = !selectedFiles.length || isAnalyzing || isFetchingUrl;
     analyzeBtn.textContent = isAnalyzing ? t('btn.running') : t('btn.idle');
     if (cancelBtn) {
       cancelBtn.classList.toggle('hidden', !isAnalyzing);
@@ -994,6 +1119,7 @@ export function initDetector() {
       cancelBtn.textContent = t('btn.cancel');
     }
     syncQueueControls();
+    syncUrlControls();
   }
 
   function isSupportedMedia(file) {
@@ -1076,9 +1202,22 @@ export function initDetector() {
       statusEl.appendChild(btn);
     }
 
+    const hasLink = Boolean(
+      opts.link && typeof opts.link.href === 'string' && /^https:\/\//i.test(opts.link.href),
+    );
+    if (hasLink) {
+      const a = document.createElement('a');
+      a.className = 'status-link';
+      a.href = opts.link.href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = opts.link.label || t('status.url_open_link') || 'Open media URL ↗';
+      statusEl.appendChild(a);
+    }
+
     statusEl.classList.toggle('muted', !isError);
     statusEl.classList.toggle('error', isError);
-    statusEl.classList.toggle('has-action', hasAction);
+    statusEl.classList.toggle('has-action', hasAction || hasLink);
   }
 
   // ─── Open-sample button ──────────────────────────────────────────

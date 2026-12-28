@@ -27,6 +27,10 @@ const detectorCopy = {
     historySubtitle: '点击可重新查看结果（仅保存在本地浏览器）。',
     historySave: '保存本地历史',
     historyClear: '清空全部',
+    urlLabel: '或输入公开图片/视频链接（仅浏览器本地获取）',
+    urlPlaceholder: '粘贴 https:// 图片或视频直链…',
+    urlAria: '输入 https:// 图片或视频链接',
+    urlButton: '加载链接',
   },
   en: {
     uploadTitle: 'Upload Image/Video',
@@ -52,6 +56,10 @@ const detectorCopy = {
     historySubtitle: 'Click to review results stored only in this browser.',
     historySave: 'Save local history',
     historyClear: 'Clear all',
+    urlLabel: 'Or load a public image/video URL (fetched locally in your browser)',
+    urlPlaceholder: 'Paste an https:// image or video URL…',
+    urlAria: 'Enter an https:// image or video URL',
+    urlButton: 'Load URL',
   },
   ja: {
     uploadTitle: '画像/動画をアップロード',
@@ -76,6 +84,10 @@ const detectorCopy = {
     historySubtitle: 'このブラウザにのみ保存された結果を再表示できます。',
     historySave: 'ローカル履歴を保存',
     historyClear: 'すべて消去',
+    urlLabel: 'または公開画像/動画 URL を読み込み（ブラウザ内で直接取得）',
+    urlPlaceholder: 'https:// の画像または動画 URL を貼り付け…',
+    urlAria: 'https:// の画像または動画 URL を入力',
+    urlButton: 'URL を読込',
   },
   ko: {
     uploadTitle: '이미지/비디오 업로드',
@@ -100,6 +112,10 @@ const detectorCopy = {
     historySubtitle: '이 브라우저에만 저장된 결과를 다시 볼 수 있습니다.',
     historySave: '로컬 기록 저장',
     historyClear: '모두 지우기',
+    urlLabel: '또는 공개 이미지/비디오 URL 불러오기 (브라우저에서 로컬로 직접 가져옴)',
+    urlPlaceholder: 'https:// 이미지 또는 비디오 URL 붙여넣기…',
+    urlAria: 'https:// 이미지 또는 비디오 URL 입력',
+    urlButton: 'URL 불러오기',
   },
   de: {
     uploadTitle: 'Bild/Video hochladen',
@@ -125,6 +141,10 @@ const detectorCopy = {
     historySubtitle: 'Ergebnisse werden nur in diesem Browser gespeichert.',
     historySave: 'Lokalen Verlauf speichern',
     historyClear: 'Alle löschen',
+    urlLabel: 'Oder öffentliche Bild-/Video-URL laden (direkt lokal im Browser)',
+    urlPlaceholder: 'https:// Bild- oder Video-URL einfügen…',
+    urlAria: 'https:// Bild- oder Video-URL eingeben',
+    urlButton: 'URL laden',
   },
   fr: {
     uploadTitle: 'Importer image/vidéo',
@@ -150,6 +170,10 @@ const detectorCopy = {
     historySubtitle: 'Résultats stockés uniquement dans ce navigateur.',
     historySave: 'Enregistrer l’historique local',
     historyClear: 'Tout effacer',
+    urlLabel: 'Ou charger une URL image/vidéo publique (récupérée localement)',
+    urlPlaceholder: 'Coller une URL image ou vidéo https://…',
+    urlAria: 'Saisir une URL image ou vidéo https://',
+    urlButton: 'Charger l’URL',
   },
   es: {
     uploadTitle: 'Subir imagen/video',
@@ -175,6 +199,10 @@ const detectorCopy = {
     historySubtitle: 'Resultados guardados solo en este navegador.',
     historySave: 'Guardar historial local',
     historyClear: 'Borrar todo',
+    urlLabel: 'O cargar una URL pública de imagen/video (descarga local en el navegador)',
+    urlPlaceholder: 'Pega una URL https:// de imagen o video…',
+    urlAria: 'Introduce una URL https:// de imagen o video',
+    urlButton: 'Cargar URL',
   },
   'pt-BR': {
     uploadTitle: 'Enviar imagem/vídeo',
@@ -200,6 +228,10 @@ const detectorCopy = {
     historySubtitle: 'Resultados salvos apenas neste navegador.',
     historySave: 'Salvar histórico local',
     historyClear: 'Limpar tudo',
+    urlLabel: 'Ou carregar uma URL pública de imagem/vídeo (busca local no navegador)',
+    urlPlaceholder: 'Cole uma URL https:// de imagem ou vídeo…',
+    urlAria: 'Digite uma URL https:// de imagem ou vídeo',
+    urlButton: 'Carregar URL',
   },
 };
 detectorCopy['zh-TW'] = {
@@ -223,6 +255,10 @@ detectorCopy['zh-TW'] = {
   historySubtitle: '點擊可重新查看結果（僅保存在本地瀏覽器）。',
   historySave: '保存本機歷史',
   historyClear: '清空全部',
+  urlLabel: '或輸入公開圖片/影片連結（僅瀏覽器本機取得）',
+  urlPlaceholder: '貼上 https:// 圖片或影片直連…',
+  urlAria: '輸入 https:// 圖片或影片連結',
+  urlButton: '載入連結',
 };
 const copy = detectorCopy[lang] ?? detectorCopy.en;
 
@@ -337,6 +373,28 @@ const platformNames = [
         {copy.pasteHint}
       </small>
     </label>
+    <form id="url-fetch-form" class="url-fetch-form" novalidate>
+      <label class="url-fetch-label" for="url-input" data-i18n="upload.url.label">
+        {copy.urlLabel}
+      </label>
+      <div class="url-fetch-row">
+        <input
+          id="url-input"
+          class="url-fetch-input"
+          type="url"
+          inputmode="url"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder={copy.urlPlaceholder}
+          aria-label={copy.urlAria}
+          data-i18n-placeholder="upload.url.placeholder"
+          data-i18n-aria-label="upload.url.aria"
+        />
+        <button id="url-load-btn" class="url-load-btn" type="submit" data-i18n="upload.url.button">
+          {copy.urlButton}
+        </button>
+      </div>
+    </form>
     <div id="file-meta" class="file-meta hidden" aria-live="polite"></div>
     <div class="detector-actions">
       <button id="analyze-btn" class="primary" disabled data-i18n="upload.button">

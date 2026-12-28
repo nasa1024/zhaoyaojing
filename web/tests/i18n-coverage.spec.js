@@ -146,6 +146,21 @@ const CRITICAL_KEYS = [
   'history.delete',
   'history.delete_item',
   'history.just_now',
+  // Client-side URL fetch & live media previews
+  'upload.url.label',
+  'upload.url.placeholder',
+  'upload.url.aria',
+  'upload.url.button',
+  'upload.url.loading',
+  'status.url_fetching',
+  'status.url_invalid',
+  'status.url_https_only',
+  'status.url_cors_blocked',
+  'status.url_open_link',
+  'status.url_http_error',
+  'status.url_unsupported',
+  'status.url_too_large',
+  'preview.label',
 ];
 
 test('all 9 language objects contain every critical Phase-1 i18n key with a non-empty value', async ({

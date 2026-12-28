@@ -2127,6 +2127,181 @@ for (const [lang, labels] of Object.entries(HISTORY_AND_CONFIDENCE_LABELS)) {
   if (translations[lang]) Object.assign(translations[lang], labels);
 }
 
+const URL_AND_PREVIEW_LABELS = {
+  'zh-CN': {
+    'upload.url.label': '或输入公开图片/视频链接（仅浏览器本地获取）',
+    'upload.url.placeholder': '粘贴 https:// 图片或视频直链…',
+    'upload.url.aria': '输入 https:// 图片或视频链接',
+    'upload.url.button': '加载链接',
+    'upload.url.loading': '加载中…',
+    'status.url_fetching': '正在浏览器本地获取远程媒体…',
+    'status.url_invalid': '请输入有效的 https:// 图片或视频链接。',
+    'status.url_https_only': '出于隐私与安全考虑，仅支持 https:// 链接。',
+    'status.url_cors_blocked':
+      '目标网站禁止浏览器跨域直读（分析全程保持本地，不经服务器代理）。请点击链接打开媒体，复制或保存后粘贴/拖入此处。',
+    'status.url_open_link': '打开媒体链接 ↗',
+    'status.url_http_error': '无法获取该链接（服务器返回错误状态）。',
+    'status.url_unsupported': '该链接返回的不是受支持的图片或视频格式（请使用直链而非网页地址）。',
+    'status.url_too_large': '远程媒体超出浏览器本地读取大小限制，请下载后本地选择。',
+    'preview.label': '媒体预览',
+  },
+  'zh-TW': {
+    'upload.url.label': '或輸入公開圖片/影片連結（僅瀏覽器本機取得）',
+    'upload.url.placeholder': '貼上 https:// 圖片或影片直連…',
+    'upload.url.aria': '輸入 https:// 圖片或影片連結',
+    'upload.url.button': '載入連結',
+    'upload.url.loading': '載入中…',
+    'status.url_fetching': '正在瀏覽器本機取得遠端媒體…',
+    'status.url_invalid': '請輸入有效的 https:// 圖片或影片連結。',
+    'status.url_https_only': '出於隱私與安全考量，僅支援 https:// 連結。',
+    'status.url_cors_blocked':
+      '目標網站禁止瀏覽器跨網域直接讀取（分析全程保持本機，不經伺服器代理）。請點擊連結開啟媒體，複製或儲存後貼上/拖入此處。',
+    'status.url_open_link': '開啟媒體連結 ↗',
+    'status.url_http_error': '無法取得該連結（伺服器回傳錯誤狀態）。',
+    'status.url_unsupported': '該連結回傳的不是支援的圖片或影片格式（請使用直連而非網頁位址）。',
+    'status.url_too_large': '遠端媒體超出瀏覽器本機讀取大小限制，請下載後本機選取。',
+    'preview.label': '媒體預覽',
+  },
+  en: {
+    'upload.url.label': 'Or load a public image/video URL (fetched locally in your browser)',
+    'upload.url.placeholder': 'Paste an https:// image or video URL…',
+    'upload.url.aria': 'Enter an https:// image or video URL',
+    'upload.url.button': 'Load URL',
+    'upload.url.loading': 'Loading…',
+    'status.url_fetching': 'Fetching remote media directly in your browser…',
+    'status.url_invalid': 'Please enter a valid https:// image or video URL.',
+    'status.url_https_only': 'Only https:// URLs are supported for local browser fetching.',
+    'status.url_cors_blocked':
+      'The remote host blocks direct browser access (analysis stays 100% local with no server proxy). Open the link, copy or save the media, then paste or drop it here.',
+    'status.url_open_link': 'Open media URL ↗',
+    'status.url_http_error': 'Could not fetch this URL (the remote server returned an error).',
+    'status.url_unsupported':
+      'This URL did not return a supported image or video file (use a direct media URL, not a web page).',
+    'status.url_too_large':
+      'This remote media exceeds the browser fetch size limit. Save it locally and select the file instead.',
+    'preview.label': 'Media preview',
+  },
+  ja: {
+    'upload.url.label': 'または公開画像/動画 URL を読み込み（ブラウザ内で直接取得）',
+    'upload.url.placeholder': 'https:// の画像または動画 URL を貼り付け…',
+    'upload.url.aria': 'https:// の画像または動画 URL を入力',
+    'upload.url.button': 'URL を読込',
+    'upload.url.loading': '読込中…',
+    'status.url_fetching': 'ブラウザ内でリモートメディアを直接取得中…',
+    'status.url_invalid': '有効な https:// の画像または動画 URL を入力してください。',
+    'status.url_https_only': 'プライバシーと安全のため https:// URL のみ対応しています。',
+    'status.url_cors_blocked':
+      'リモートホストがブラウザからの直接取得をブロックしています（分析を完全にローカルに保つためサーバー経由では取得しません）。リンクを開いてコピーまたは保存し、ここに貼り付けるかドロップしてください。',
+    'status.url_open_link': 'メディアを開く ↗',
+    'status.url_http_error': 'この URL を取得できませんでした（サーバーがエラーを返しました）。',
+    'status.url_unsupported':
+      'この URL は対応する画像/動画ファイルではありません（ウェブページではなく直リンクを指定してください）。',
+    'status.url_too_large':
+      'リモートファイルがブラウザ取得の上限サイズを超えています。保存してからローカルファイルを選択してください。',
+    'preview.label': 'メディアプレビュー',
+  },
+  ko: {
+    'upload.url.label': '또는 공개 이미지/비디오 URL 불러오기 (브라우저에서 로컬로 직접 가져옴)',
+    'upload.url.placeholder': 'https:// 이미지 또는 비디오 URL 붙여넣기…',
+    'upload.url.aria': 'https:// 이미지 또는 비디오 URL 입력',
+    'upload.url.button': 'URL 불러오기',
+    'upload.url.loading': '불러오는 중…',
+    'status.url_fetching': '브라우저에서 원격 미디어를 직접 가져오는 중…',
+    'status.url_invalid': '유효한 https:// 이미지 또는 비디오 URL을 입력하세요.',
+    'status.url_https_only': '개인정보 보호와 보안을 위해 https:// URL만 지원합니다.',
+    'status.url_cors_blocked':
+      '원격 호스트가 브라우저의 직접 접근을 차단했습니다(분석을 100% 로컬로 유지하기 위해 서버 프록시를 사용하지 않습니다). 링크를 열어 미디어를 복사하거나 저장한 뒤 여기에 붙여넣거나 드롭하세요.',
+    'status.url_open_link': '미디어 링크 열기 ↗',
+    'status.url_http_error': '이 URL을 가져올 수 없습니다(원격 서버 오류).',
+    'status.url_unsupported':
+      '지원되는 이미지 또는 비디오 파일이 아닙니다(웹페이지가 아닌 직접 미디어 URL을 사용하세요).',
+    'status.url_too_large':
+      '원격 미디어가 브라우저 가져오기 크기 제한을 초과합니다. 로컬에 저장한 후 파일을 선택하세요.',
+    'preview.label': '미디어 미리보기',
+  },
+  de: {
+    'upload.url.label': 'Oder öffentliche Bild-/Video-URL laden (direkt lokal im Browser)',
+    'upload.url.placeholder': 'https:// Bild- oder Video-URL einfügen…',
+    'upload.url.aria': 'https:// Bild- oder Video-URL eingeben',
+    'upload.url.button': 'URL laden',
+    'upload.url.loading': 'Lädt…',
+    'status.url_fetching': 'Medien-URL wird direkt lokal im Browser abgerufen…',
+    'status.url_invalid': 'Bitte eine gültige https:// Bild- oder Video-URL eingeben.',
+    'status.url_https_only':
+      'Aus Datenschutz- und Sicherheitsgründen werden nur https://-URLs unterstützt.',
+    'status.url_cors_blocked':
+      'Der Zielserver blockiert den direkten Browser-Zugriff (die Analyse bleibt zu 100 % lokal ohne Server-Proxy). Öffne den Link, kopiere oder speichere die Datei und füge sie hier ein.',
+    'status.url_open_link': 'Medien-URL öffnen ↗',
+    'status.url_http_error': 'Diese URL konnte nicht geladen werden (Serverfehler).',
+    'status.url_unsupported':
+      'Diese URL liefert kein unterstütztes Bild- oder Videoformat (bitte eine direkte Datei-URL verwenden).',
+    'status.url_too_large':
+      'Die Datei überschreitet das Größenlimit für den Browser-Abruf. Bitte lokal speichern und auswählen.',
+    'preview.label': 'Medienvorschau',
+  },
+  fr: {
+    'upload.url.label': 'Ou charger une URL image/vidéo publique (récupérée localement)',
+    'upload.url.placeholder': 'Coller une URL image ou vidéo https://…',
+    'upload.url.aria': 'Saisir une URL image ou vidéo https://',
+    'upload.url.button': 'Charger l’URL',
+    'upload.url.loading': 'Chargement…',
+    'status.url_fetching': 'Récupération directe du média dans votre navigateur…',
+    'status.url_invalid': 'Veuillez saisir une URL image ou vidéo https:// valide.',
+    'status.url_https_only': 'Seules les URL https:// sont prises en charge.',
+    'status.url_cors_blocked':
+      'L’hôte distant bloque l’accès direct du navigateur (l’analyse reste 100 % locale sans proxy serveur). Ouvrez le lien, copiez ou enregistrez le média, puis collez-le ou déposez-le ici.',
+    'status.url_open_link': 'Ouvrir le média ↗',
+    'status.url_http_error': 'Impossible de récupérer cette URL (erreur du serveur distant).',
+    'status.url_unsupported':
+      'Cette URL ne renvoie pas un fichier image ou vidéo pris en charge (utilisez un lien direct).',
+    'status.url_too_large':
+      'Ce média distant dépasse la taille maximale autorisée. Enregistrez-le localement puis sélectionnez-le.',
+    'preview.label': 'Aperçu du média',
+  },
+  es: {
+    'upload.url.label': 'O cargar una URL pública de imagen/video (descarga local en el navegador)',
+    'upload.url.placeholder': 'Pega una URL https:// de imagen o video…',
+    'upload.url.aria': 'Introduce una URL https:// de imagen o video',
+    'upload.url.button': 'Cargar URL',
+    'upload.url.loading': 'Cargando…',
+    'status.url_fetching': 'Obteniendo el archivo directamente en tu navegador…',
+    'status.url_invalid': 'Introduce una URL https:// válida de imagen o video.',
+    'status.url_https_only':
+      'Solo se admiten enlaces https:// para mantener el análisis seguro y local.',
+    'status.url_cors_blocked':
+      'El servidor remoto bloquea el acceso directo del navegador (el análisis permanece 100 % local sin proxy). Abre el enlace, copia o guarda el archivo y pégalo o arrástralo aquí.',
+    'status.url_open_link': 'Abrir enlace multimedia ↗',
+    'status.url_http_error': 'No se pudo obtener esta URL (el servidor devolvió un error).',
+    'status.url_unsupported':
+      'Esta URL no devuelve una imagen o video compatible (usa un enlace directo al archivo).',
+    'status.url_too_large':
+      'El archivo remoto supera el límite de tamaño del navegador. Guárdalo localmente y selecciónalo.',
+    'preview.label': 'Vista previa',
+  },
+  'pt-BR': {
+    'upload.url.label': 'Ou carregar uma URL pública de imagem/vídeo (busca local no navegador)',
+    'upload.url.placeholder': 'Cole uma URL https:// de imagem ou vídeo…',
+    'upload.url.aria': 'Digite uma URL https:// de imagem ou vídeo',
+    'upload.url.button': 'Carregar URL',
+    'upload.url.loading': 'Carregando…',
+    'status.url_fetching': 'Buscando mídia remota diretamente no seu navegador…',
+    'status.url_invalid': 'Digite uma URL https:// válida de imagem ou vídeo.',
+    'status.url_https_only': 'Apenas URLs https:// são suportadas para busca local no navegador.',
+    'status.url_cors_blocked':
+      'O servidor remoto bloqueia acesso direto do navegador (a análise permanece 100% local, sem proxy). Abra o link, copie ou salve a mídia e cole ou arraste aqui.',
+    'status.url_open_link': 'Abrir URL da mídia ↗',
+    'status.url_http_error': 'Não foi possível buscar esta URL (erro no servidor remoto).',
+    'status.url_unsupported':
+      'Esta URL não retornou uma imagem ou vídeo suportado (use um link direto para o arquivo).',
+    'status.url_too_large':
+      'A mídia remota excede o limite de tamanho do navegador. Salve localmente e selecione o arquivo.',
+    'preview.label': 'Pré-visualização',
+  },
+};
+for (const [lang, labels] of Object.entries(URL_AND_PREVIEW_LABELS)) {
+  if (translations[lang]) Object.assign(translations[lang], labels);
+}
+
 // ─── OG locale map ───────────────────────────────────────────────
 const OG_LOCALE = {
   'zh-CN': 'zh_CN',
@@ -2262,6 +2437,13 @@ export function applyI18n() {
   // html content
   document.querySelectorAll('[data-i18n-html]').forEach((el) => {
     el.innerHTML = t(el.dataset.i18nHtml);
+  });
+  // placeholder & aria-label attributes
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    el.setAttribute('placeholder', t(el.dataset.i18nPlaceholder));
+  });
+  document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+    el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));
   });
 
   // sync language disclosure control

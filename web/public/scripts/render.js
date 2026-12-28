@@ -144,7 +144,20 @@ function specialCopy(d) {
   return copy && tt(copy.state.key, '') ? copy : null;
 }
 
-export function renderResult(container, report, { expert = false } = {}) {
+function renderReportPreview(preview, fileName) {
+  if (!preview || typeof preview.url !== 'string' || !preview.url.startsWith('blob:')) return '';
+  const altText = fileName || tt('preview.label', '媒体预览');
+  if (preview.kind === 'video') {
+    return `<div class="report-preview" data-preview-kind="video">
+      <video class="report-preview-media" src="${esc(preview.url)}" preload="metadata" muted playsinline controls aria-label="${esc(altText)}"></video>
+    </div>`;
+  }
+  return `<div class="report-preview" data-preview-kind="image">
+    <img class="report-preview-media" src="${esc(preview.url)}" alt="${esc(altText)}" loading="lazy" decoding="async" />
+  </div>`;
+}
+
+export function renderResult(container, report, { expert = false, preview = null } = {}) {
   const d = deriveEvidenceState(report);
   if (expert) ga('expert_mode_enabled', {});
   const sc = STATE_COPY[d.state];
@@ -153,7 +166,7 @@ export function renderResult(container, report, { expert = false } = {}) {
   const levelClass = LEVEL_CLASS[special ? 'weak' : sc.level];
   const sections = [];
 
-  // 1. Conclusion summary (state badge + semantic color)
+  // 1. Conclusion summary (state badge + semantic color + optional live media preview)
   const stateCopy = special?.state || sc;
   const stateLabel = tt(stateCopy.key, stateCopy.fallback);
   // Surface the AI-detected / no-signals headline that regression tests rely on
@@ -161,11 +174,17 @@ export function renderResult(container, report, { expert = false } = {}) {
   const headlineText = hasSignals
     ? tt('report.ai_yes', '检测到 AI 来源信号')
     : tt('report.ai_no', '未检测到 AI 来源信号');
-  sections.push(`<div class="evidence-summary">
+  const previewHtml = renderReportPreview(preview, report.file_name);
+  const summaryBody = `<div class="evidence-summary">
     <span class="sig ${levelClass}">${esc(stateLabel)}</span>
     <strong class="case-file-name">${esc(report.file_name || '—')}</strong>
     <span class="ai-verdict">${esc(headlineText)}</span>
-  </div>`);
+  </div>`;
+  sections.push(
+    previewHtml
+      ? `<div class="report-hero">${previewHtml}<div class="report-hero-summary">${summaryBody}</div></div>`
+      : summaryBody,
+  );
 
   // 2. Evidence note for states C and D, and for results with their own copy
   const note = special?.note || STATE_DISCLAIMER[d.state];

@@ -1,0 +1,255 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  MediaUrlError,
+  extractClipboardUrl,
+  fetchRemoteMedia,
+  parseAcceptAttribute,
+  parseRemoteMediaUrl,
+} from '../src/scripts/media-url.js';
+import { createPreviewManager, renderMediaThumbHtml } from '../src/scripts/preview-manager.js';
+
+test('parseRemoteMediaUrl accepts only https:// URLs and rejects unsafe schemes', () => {
+  assert.equal(
+    parseRemoteMediaUrl('  https://cdn.example.com/media/photo.png?w=100  '),
+    'https://cdn.example.com/media/photo.png?w=100',
+  );
+
+  for (const insecure of [
+    'http://example.com/photo.png',
+    'javascript:alert(1)',
+    'data:image/png;base64,AAAA',
+    'file:///etc/passwd',
+    'blob:https://example.com/1234',
+    'ftp://example.com/photo.png',
+  ]) {
+    assert.throws(
+      () => parseRemoteMediaUrl(insecure),
+      (err) => err instanceof MediaUrlError && err.code === 'insecure_scheme',
+      `Expected insecure_scheme for ${insecure}`,
+    );
+  }
+
+  for (const invalid of ['', '   ', 'not a url', '/relative/image.png', null]) {
+    assert.throws(
+      () => parseRemoteMediaUrl(invalid),
+      (err) => err instanceof MediaUrlError && err.code === 'invalid_url',
+      `Expected invalid_url for ${String(invalid)}`,
+    );
+  }
+});
+
+test('extractClipboardUrl extracts single https:// URLs and ignores other clipboard text', () => {
+  const makeClip = (text) => ({ getData: (type) => (type === 'text/plain' ? text : '') });
+  assert.equal(
+    extractClipboardUrl(makeClip('  https://example.com/a.jpg  ')),
+    'https://example.com/a.jpg',
+  );
+  assert.equal(extractClipboardUrl(makeClip('http://example.com/a.jpg')), null);
+  assert.equal(extractClipboardUrl(makeClip('https://example.com/a.jpg extra text')), null);
+  assert.equal(extractClipboardUrl(makeClip('hello world')), null);
+  assert.equal(extractClipboardUrl(null), null);
+});
+
+test('fetchRemoteMedia enforces CORS mode, omits credentials, and returns a File', async () => {
+  const calls = [];
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        'content-type': 'image/png',
+        'content-length': String(bytes.byteLength),
+      },
+    });
+  };
+
+  const result = await fetchRemoteMedia('https://cdn.example.com/uploads/test-img.png', {
+    fetchImpl,
+  });
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].init.mode, 'cors');
+  assert.equal(calls[0].init.credentials, 'omit');
+  assert.equal(result.file.name, 'test-img.png');
+  assert.equal(result.file.type, 'image/png');
+  assert.equal(result.file.size, bytes.byteLength);
+});
+
+test('fetchRemoteMedia detects CORS TypeError and opaque responses', async () => {
+  await assert.rejects(
+    () =>
+      fetchRemoteMedia('https://blocked.example.com/a.jpg', {
+        fetchImpl: async () => {
+          throw new TypeError('Failed to fetch');
+        },
+      }),
+    (err) =>
+      err instanceof MediaUrlError &&
+      err.code === 'cors_blocked' &&
+      err.url === 'https://blocked.example.com/a.jpg',
+  );
+
+  await assert.rejects(
+    () =>
+      fetchRemoteMedia('https://opaque.example.com/a.jpg', {
+        fetchImpl: async () => ({ type: 'opaque', ok: false, status: 0 }),
+      }),
+    (err) => err instanceof MediaUrlError && err.code === 'cors_blocked',
+  );
+});
+
+test('fetchRemoteMedia rejects unsupported MIME types and oversized payloads before allocating full buffers', async () => {
+  let bodyRead = false;
+  await assert.rejects(
+    () =>
+      fetchRemoteMedia('https://example.com/page', {
+        fetchImpl: async () => ({
+          ok: true,
+          status: 200,
+          type: 'cors',
+          url: 'https://example.com/page',
+          headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
+          body: {
+            cancel: async () => {},
+            getReader: () => {
+              bodyRead = true;
+              throw new Error('Should not read unsupported body');
+            },
+          },
+        }),
+      }),
+    (err) => err instanceof MediaUrlError && err.code === 'unsupported_type',
+  );
+  assert.equal(bodyRead, false);
+
+  // Content-Length over limit
+  let oversizedRead = false;
+  await assert.rejects(
+    () =>
+      fetchRemoteMedia('https://example.com/huge.png', {
+        maxImageBytes: 100,
+        fetchImpl: async () => ({
+          ok: true,
+          status: 200,
+          type: 'cors',
+          url: 'https://example.com/huge.png',
+          headers: new Headers({ 'content-type': 'image/png', 'content-length': '500' }),
+          body: {
+            cancel: async () => {},
+            getReader: () => {
+              oversizedRead = true;
+              throw new Error('Should not read oversized body');
+            },
+          },
+        }),
+      }),
+    (err) => err instanceof MediaUrlError && err.code === 'too_large',
+  );
+  assert.equal(oversizedRead, false);
+
+  // Streaming body over limit without Content-Length
+  let canceled = false;
+  let pulls = 0;
+  const stream = new ReadableStream({
+    pull(controller) {
+      pulls += 1;
+      if (pulls <= 3) {
+        controller.enqueue(new Uint8Array(60));
+      } else {
+        controller.close();
+      }
+    },
+    cancel() {
+      canceled = true;
+    },
+  });
+  await assert.rejects(
+    () =>
+      fetchRemoteMedia('https://example.com/stream.png', {
+        maxImageBytes: 100,
+        fetchImpl: async () =>
+          new Response(stream, {
+            status: 200,
+            headers: { 'content-type': 'image/png' },
+          }),
+      }),
+    (err) => err instanceof MediaUrlError && err.code === 'too_large',
+  );
+  assert.equal(canceled, true);
+
+  // Tool-specific accept enforcement (PNG-only rejects JPEG)
+  const pngRules = parseAcceptAttribute('image/png,.png');
+  await assert.rejects(
+    () =>
+      fetchRemoteMedia('https://example.com/photo.jpg', {
+        ...pngRules,
+        fetchImpl: async () =>
+          new Response(new Uint8Array([1, 2, 3]), {
+            status: 200,
+            headers: { 'content-type': 'image/jpeg' },
+          }),
+      }),
+    (err) => err instanceof MediaUrlError && err.code === 'unsupported_type',
+  );
+});
+
+test('createPreviewManager tracks and revokes object URLs 1:1 across lifecycle transitions', () => {
+  let seq = 0;
+  const created = [];
+  const revoked = [];
+  const manager = createPreviewManager({
+    createObjectURL: () => {
+      const url = `blob:https://aicheck365.test/${++seq}`;
+      created.push(url);
+      return url;
+    },
+    revokeObjectURL: (url) => {
+      revoked.push(url);
+    },
+  });
+
+  const fileA = new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' });
+  const fileB = new File([new Uint8Array([4, 5, 6])], 'b.mp4', { type: 'video/mp4' });
+  const fileC = new File([new Uint8Array([7, 8, 9])], 'c.jpg', { type: 'image/jpeg' });
+
+  const hA1 = manager.getOrCreate('a', fileA);
+  const hA2 = manager.getOrCreate('a', fileA);
+  assert.equal(hA1.url, hA2.url);
+  assert.equal(hA1.kind, 'image');
+  assert.equal(created.length, 1);
+
+  manager.sync([
+    { key: 'a', file: fileA },
+    { key: 'b', file: fileB },
+  ]);
+  assert.equal(manager.size, 2);
+  assert.equal(manager.get('b').kind, 'video');
+  assert.equal(created.length, 2);
+  assert.equal(revoked.length, 0);
+
+  // Removing 'a' via sync revokes only 'a'
+  manager.sync([{ key: 'b', file: fileB }]);
+  assert.equal(manager.size, 1);
+  assert.deepEqual(revoked, [hA1.url]);
+
+  // Replacing 'b' with 'c' revokes 'b'
+  const bUrl = manager.get('b').url;
+  manager.getOrCreate('b', fileC);
+  assert.deepEqual(revoked, [hA1.url, bUrl]);
+
+  // Clearing revokes all remaining handles
+  const cUrl = manager.get('b').url;
+  manager.clear();
+  assert.equal(manager.size, 0);
+  assert.deepEqual(revoked, [hA1.url, bUrl, cUrl]);
+
+  // renderMediaThumbHtml rejects non-blob URLs and renders safe video/image markup
+  assert.equal(renderMediaThumbHtml({ url: 'https://evil.example/x.png', kind: 'image' }), '');
+  assert.match(
+    renderMediaThumbHtml({ url: 'blob:https://aicheck365.test/99', kind: 'video' }),
+    /<video[^>]+preload="metadata"[^>]+muted[^>]+playsinline/,
+  );
+});
