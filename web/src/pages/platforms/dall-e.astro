@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import BreadcrumbNav from '../../components/BreadcrumbNav.astro';
 import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
@@ -74,9 +75,14 @@ const jsonLd = [
   alternateLangs={indexableLangsForPlatform('dall-e')}
 >
   <main class="page content-page">
-    <nav class="breadcrumb">
-      <a href="/">首页</a> › <a href="/platforms/">平台指南</a> › DALL-E / GPT Image
-    </nav>
+    <BreadcrumbNav
+      lang="zh-CN"
+      items={[
+        { label: '首页', href: '/' },
+        { label: '平台指南', href: '/platforms/' },
+        { label: 'DALL-E / GPT Image' },
+      ]}
+    />
 
     <article class="card content-article">
       <h1>DALL-E / GPT Image 检测：C2PA 数字签名解析</h1>

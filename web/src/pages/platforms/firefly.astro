@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import BreadcrumbNav from '../../components/BreadcrumbNav.astro';
 import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
@@ -70,9 +71,14 @@ const jsonLd = [
   alternateLangs={indexableLangsForPlatform('firefly')}
 >
   <main class="page content-page">
-    <nav class="breadcrumb">
-      <a href="/">首页</a> › <a href="/platforms/">平台指南</a> › Adobe Firefly
-    </nav>
+    <BreadcrumbNav
+      lang="zh-CN"
+      items={[
+        { label: '首页', href: '/' },
+        { label: '平台指南', href: '/platforms/' },
+        { label: 'Adobe Firefly' },
+      ]}
+    />
 
     <article class="card content-article">
       <h1>Adobe Firefly 图片/视频检测：C2PA 企业级内容溯源</h1>

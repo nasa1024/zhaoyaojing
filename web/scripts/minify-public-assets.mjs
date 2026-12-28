@@ -19,6 +19,7 @@ const FULL_MINIFY_JS_FILES = [
   'scripts/render.js',
   'scripts/scroll-narrative.js',
   'scripts/state.js',
+  'scripts/status-announcer.js',
 ];
 // Preserve top-level `translations` identifier for tests/i18n-coverage.spec.js while
 // stripping all comments, whitespace, and redundant syntax.

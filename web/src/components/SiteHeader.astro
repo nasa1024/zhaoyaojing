@@ -1,5 +1,5 @@
 ---
-import { getSiteChrome } from '../data/site-chrome-i18n.js';
+import { getA11yLabels } from '../i18n/a11y.js';
 
 export interface NavItem {
   href: string;
@@ -24,18 +24,18 @@ interface Props {
 
 const { homeHref, currentLang, navItems, mobileItems, langOptions } = Astro.props;
 
-const chrome = getSiteChrome(currentLang);
+const a11y = getA11yLabels(currentLang);
 const activeLangOption = langOptions.find((opt) => opt.code === currentLang) ?? langOptions[0];
 ---
 
 <a href="#main-content" class="skip-link">
-  {chrome.skipToMain}
+  {a11y.skipToMain}
 </a>
 <header class="site-header">
   <a href={homeHref} class="site-logo">
     AICheck365
   </a>
-  <nav class="site-nav" id="site-nav">
+  <nav class="site-nav" id="site-nav" aria-label={a11y.primaryNav}>
     {navItems.map((item) => (
       <a
         href={item.href}
@@ -52,7 +52,7 @@ const activeLangOption = langOptions.find((opt) => opt.code === currentLang) ?? 
       type="button"
       id="lang-switch"
       class="lang-select lang-switch-btn"
-      aria-label={chrome.selectLanguage}
+      aria-label={a11y.selectLanguage}
       aria-expanded="false"
       aria-controls="lang-menu"
       data-current-lang={currentLang}
@@ -80,8 +80,11 @@ const activeLangOption = langOptions.find((opt) => opt.code === currentLang) ?? 
     type="button"
     id="theme-toggle"
     class="theme-btn"
-    aria-label={chrome.toggleTheme}
-    title={chrome.toggleThemeTitle}
+    aria-label={a11y.toggleTheme}
+    aria-pressed="false"
+    title={a11y.toggleThemeTitle}
+    data-label-light={a11y.switchToLight}
+    data-label-dark={a11y.switchToDark}
   >
     <svg
       class="icon-sun"
@@ -112,16 +115,18 @@ const activeLangOption = langOptions.find((opt) => opt.code === currentLang) ?? 
     type="button"
     class="hamburger"
     id="hamburger"
-    aria-label={chrome.openMenu}
+    aria-label={a11y.openMenu}
     aria-expanded="false"
     aria-controls="mobile-menu"
+    data-label-open={a11y.openMenu}
+    data-label-close={a11y.closeMenu}
   >
     <span></span>
     <span></span>
     <span></span>
   </button>
 </header>
-<div class="mobile-menu" id="mobile-menu" aria-hidden="true">
+<nav class="mobile-menu" id="mobile-menu" aria-label={a11y.mobileNav} aria-hidden="true">
   {mobileItems.map((item) => (
     <a
       href={item.href}
@@ -132,4 +137,4 @@ const activeLangOption = langOptions.find((opt) => opt.code === currentLang) ?? 
       {item.label}
     </a>
   ))}
-</div>
+</nav>

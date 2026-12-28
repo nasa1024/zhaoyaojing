@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import BreadcrumbNav from '../../components/BreadcrumbNav.astro';
 import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
@@ -74,9 +75,14 @@ const jsonLd = [
   alternateLangs={indexableLangsForPlatform('midjourney')}
 >
   <main class="page content-page">
-    <nav class="breadcrumb">
-      <a href="/">首页</a> › <a href="/platforms/">平台指南</a> › Midjourney
-    </nav>
+    <BreadcrumbNav
+      lang="zh-CN"
+      items={[
+        { label: '首页', href: '/' },
+        { label: '平台指南', href: '/platforms/' },
+        { label: 'Midjourney' },
+      ]}
+    />
 
     <article class="card content-article">
       <h1>Midjourney 图片检测：元数据识别完整指南</h1>

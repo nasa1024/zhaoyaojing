@@ -1,4 +1,5 @@
 import { deriveEvidenceState } from './state.js';
+import { announceStatus } from './status-announcer.js';
 
 // Revoke object URLs a while after the download click so slow disks/browsers
 // have time to start the download before the blob is freed.
@@ -158,6 +159,7 @@ export function mountReceipt(container, report, translate) {
       liveStatus.textContent = '';
       liveStatus.textContent = feedbackText;
     }
+    announceStatus('#status', feedbackText, { isError: !ok });
     const timer = window.setTimeout(() => {
       btn.textContent = original;
       btn.classList.remove('copied', 'copy-failed');

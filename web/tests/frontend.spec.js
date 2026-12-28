@@ -117,7 +117,7 @@ test('shows trust indicators, selected file metadata, and accessible controls', 
   await expect(page.locator('#platform-list')).toContainText('Midjourney');
   await expect(page.locator('#platform-list')).toContainText('Adobe Firefly');
   await expect(page.locator('#format-list')).toContainText('image/png');
-  await expect(page.locator('#signal-types')).toContainText('EXIF metadata');
+  await expect(page.locator('#signal-types')).toContainText('EXIF 元数据');
 
   await page.setInputFiles('#file-input', {
     name: 'sample.png',

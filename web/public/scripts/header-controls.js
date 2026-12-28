@@ -52,10 +52,15 @@ function initHeaderControls() {
   }
 
   if (hamburger && mobileMenu) {
+    const openMenuLabel =
+      hamburger.dataset.labelOpen || hamburger.getAttribute('aria-label') || 'Open menu';
+    const closeMenuLabel = hamburger.dataset.labelClose || 'Close menu';
+
     const closeMobileMenu = () => {
       mobileMenu.classList.remove('open');
       hamburger.classList.remove('open');
       hamburger.setAttribute('aria-expanded', 'false');
+      hamburger.setAttribute('aria-label', openMenuLabel);
       mobileMenu.setAttribute('aria-hidden', 'true');
     };
 
@@ -76,6 +81,7 @@ function initHeaderControls() {
       mobileMenu.classList.add('open');
       hamburger.classList.add('open');
       hamburger.setAttribute('aria-expanded', 'true');
+      hamburger.setAttribute('aria-label', closeMenuLabel);
       mobileMenu.setAttribute('aria-hidden', 'false');
       mobileOverlay.open({ returnFocusTo: hamburger });
     });
@@ -83,10 +89,19 @@ function initHeaderControls() {
 
   const themeBtn = document.getElementById('theme-toggle');
   function applyTheme(theme) {
-    document.body.dataset.theme = theme;
-    document.documentElement.dataset.theme = theme;
+    const normalized = theme === 'light' ? 'light' : 'dark';
+    document.body.dataset.theme = normalized;
+    document.documentElement.dataset.theme = normalized;
+    if (themeBtn) {
+      themeBtn.setAttribute('aria-pressed', normalized === 'dark' ? 'true' : 'false');
+      const nextLabel =
+        normalized === 'dark' ? themeBtn.dataset.labelLight : themeBtn.dataset.labelDark;
+      if (nextLabel) {
+        themeBtn.setAttribute('aria-label', nextLabel);
+      }
+    }
     try {
-      localStorage.setItem('theme', theme);
+      localStorage.setItem('theme', normalized);
     } catch {}
   }
 

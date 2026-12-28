@@ -5,6 +5,7 @@ import {
   UPDATED_AT as DEEPFAKE_GUIDE_UPDATED_AT,
 } from '../data/deepfake-video-guide.js';
 import Base from '../layouts/Base.astro';
+import BreadcrumbNav from './BreadcrumbNav.astro';
 import LegalTrustPages from './LegalTrustPages.astro';
 import {
   indexableLangsForPlatform,
@@ -11639,22 +11640,17 @@ const platformAlternates =
 >
   <main class="page content-page">
     {path !== 'blog' && path !== 'platforms' && (
-      <nav class="breadcrumb">
-        <a href={localHref('/')}>{c.home}</a>
-        {path.startsWith('blog/') && (
-          <>
-            {' '}
-            › <a href={localHref('/blog/')}>{c.blog}</a>
-          </>
-        )}
-        {path.startsWith('platforms/') && (
-          <>
-            {' '}
-            › <a href={localHref('/platforms/')}>{c.platforms}</a>
-          </>
-        )}{' '}
-        › {pageTitle}
-      </nav>
+      <BreadcrumbNav
+        lang={lang}
+        items={[
+          { label: c.home, href: localHref('/') },
+          ...(path.startsWith('blog/') ? [{ label: c.blog, href: localHref('/blog/') }] : []),
+          ...(path.startsWith('platforms/')
+            ? [{ label: c.platforms, href: localHref('/platforms/') }]
+            : []),
+          { label: pageTitle },
+        ]}
+      />
     )}
 
     {path === 'blog' && (

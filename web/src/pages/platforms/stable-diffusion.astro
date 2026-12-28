@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import BreadcrumbNav from '../../components/BreadcrumbNav.astro';
 import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
@@ -74,9 +75,14 @@ const jsonLd = [
   alternateLangs={indexableLangsForPlatform('stable-diffusion')}
 >
   <main class="page content-page">
-    <nav class="breadcrumb">
-      <a href="/">首页</a> › <a href="/platforms/">平台指南</a> › Stable Diffusion
-    </nav>
+    <BreadcrumbNav
+      lang="zh-CN"
+      items={[
+        { label: '首页', href: '/' },
+        { label: '平台指南', href: '/platforms/' },
+        { label: 'Stable Diffusion' },
+      ]}
+    />
 
     <article class="card content-article">
       <h1>Stable Diffusion 图片/视频检测：PNG 文本块解析</h1>

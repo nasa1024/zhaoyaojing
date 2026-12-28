@@ -2688,8 +2688,38 @@ select:focus-visible {
 }
 
 .sample-title {
+  margin: 0;
   font-size: 15px;
+  font-weight: 700;
   line-height: 1.4;
+}
+
+.sample-card-trigger {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sample-card-trigger::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.sample-card-trigger:focus-visible {
+  outline: none;
+}
+
+.sample-card:has(.sample-card-trigger:focus-visible) {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
 }
 
 .sample-meta {
@@ -3059,7 +3089,8 @@ body[data-theme="light"] .theme-btn .icon-moon { display: block; }
   pointer-events: none;
 }
 .sample-card:hover::before,
-.sample-card:focus-visible::before { opacity: 1; }
+.sample-card:focus-visible::before,
+.sample-card:has(.sample-card-trigger:focus-visible)::before { opacity: 1; }
 .sample-thumb {
   display: block;
   width: 100%;

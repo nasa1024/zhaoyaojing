@@ -4,6 +4,7 @@ import toolPages from '../data/content/tools.json';
 import platformPages from '../data/content/platforms.json';
 import articlePages from '../data/content/articles.json';
 import { getSiteChrome } from '../data/site-chrome-i18n.js';
+import { getA11yLabels } from '../i18n/a11y.js';
 import SiteHeader, { type LangOption, type NavItem } from '../components/SiteHeader.astro';
 
 interface Props {
@@ -714,14 +715,17 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
             </a>
           ))}
         </nav>
-        <div class="footer-links footer-featured" aria-label={chrome.footerFeatured}>
+        <nav
+          class="footer-links footer-featured"
+          aria-label={getA11yLabels(pageLang).footerFeatured}
+        >
           <a href="/en/ai-video-detector/" lang="en" data-no-localize>
             AI Video Detector
           </a>
           <a href="/research/ai-media-provenance-report-2026-q3/" lang="en" data-no-localize>
             AI Media Provenance Report 2026 Q3
           </a>
-        </div>
+        </nav>
         <p class="footer-note" data-i18n={loadLangInit ? 'footer.note' : undefined}>
           {resolvedFooterNote}
         </p>

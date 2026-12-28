@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import BreadcrumbNav from '../../components/BreadcrumbNav.astro';
 import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
 
 const faq = [
@@ -70,9 +71,14 @@ const jsonLd = [
   alternateLangs={indexableLangsForPlatform('runway')}
 >
   <main class="page content-page">
-    <nav class="breadcrumb">
-      <a href="/">首页</a> › <a href="/platforms/">平台指南</a> › Runway
-    </nav>
+    <BreadcrumbNav
+      lang="zh-CN"
+      items={[
+        { label: '首页', href: '/' },
+        { label: '平台指南', href: '/platforms/' },
+        { label: 'Runway' },
+      ]}
+    />
 
     <article class="card content-article">
       <h1>Runway AI 视频检测：MP4/MOV 元数据与帧水印</h1>
