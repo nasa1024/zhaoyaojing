@@ -64,7 +64,6 @@ dependencies = [
  "infer",
  "kamadak-exif",
  "predicates",
- "quick-xml 0.36.2",
  "rust-i18n",
  "rustfft",
  "serde",
@@ -501,7 +500,7 @@ dependencies = [
  "pkcs1",
  "pkcs8",
  "png_pong",
- "quick-xml 0.39.2",
+ "quick-xml",
  "rand 0.8.5",
  "rand_chacha 0.9.0",
  "range-set",
@@ -595,7 +594,7 @@ dependencies = [
  "pkcs1",
  "pkcs8",
  "png_pong",
- "quick-xml 0.39.2",
+ "quick-xml",
  "rand 0.8.5",
  "rand_chacha 0.9.0",
  "range-set",
@@ -2759,15 +2758,6 @@ dependencies = [
  "rand_xorshift",
  "regex-syntax",
  "unarray",
-]
-
-[[package]]
-name = "quick-xml"
-version = "0.36.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7649a7b4df05aed9ea7ec6f628c67c9953a43869b8bc50929569b2999d443fe"
-dependencies = [
- "memchr",
 ]
 
 [[package]]

@@ -324,6 +324,7 @@ fn extract_software_from_entries(entries: &[(String, String)]) -> Vec<(String, S
 }
 
 /// Detect creation software from MP4 metadata (informational, not AI-related).
+#[deprecated(note = "use `mp4_metadata::detect_with_software` instead")]
 pub fn detect_software(path: &Path) -> Result<Vec<(String, String)>> {
     let mut file = File::open(path)?;
     let parsed = parse_mp4_reader(&mut file, false)?;

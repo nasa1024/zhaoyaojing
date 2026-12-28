@@ -50,7 +50,6 @@ signal_exif_artist_hash: "Artist में हैश-जैसा मान ह�
 signal_exif_aigc_label: "EXIF %{tag} में AIGC लेबल है"
 signal_exif_no_camera: "कोई कैमरा मेटाडेटा (निर्माता, मॉडल, लेंस, एक्सपोज़र) नहीं मिला"
 signal_filename_pattern: "फ़ाइलनाम AI टूल पैटर्न से मेल खाता है: %{pattern}"
-signal_filename_elevenlabs: "फ़ाइलनाम ElevenLabs नामकरण परंपरा से मेल खाता है"
 signal_id3_comment: "ID3 टिप्पणी AI टूल को संदर्भित करती है: %{text}"
 signal_id3_url: "ID3 URL AI प्लेटफ़ॉर्म की ओर इंगित करता है: %{url}"
 signal_id3_text_frame: "ID3 %{frame} AI टूल से मेल खाता है: %{text}"
