@@ -1,5 +1,6 @@
 import { deriveEvidenceState } from './state.js';
 import { t as builtinT } from './i18n.js';
+import { parseC2paProvenance, renderProvenanceHtml } from './c2pa-provenance.js';
 
 function ga(name, params) {
   if (typeof window.gtag === 'function') window.gtag('event', name, params);
@@ -202,6 +203,10 @@ export function renderResult(container, report, { expert = false } = {}) {
   // 2c. Origin the file itself declares
   if (report.attribution && hasOriginLabels()) sections.push(renderOrigin(report.attribution));
 
+  // 2d. C2PA Provenance tree, signer details, and action timeline (default view)
+  const provHtml = renderC2paProvenance(report);
+  if (provHtml) sections.push(provHtml);
+
   // Summary grid: mime_type, mode etc. (for regression: video/mp4 must appear)
   sections.push(`<div class="summary-grid">
     <div class="summary-item">
@@ -323,6 +328,91 @@ function renderOrigin(a) {
     <h4>${esc(tt('result.origin', '文件声明的来源'))}</h4>
     <dl class="origin-list">${items}</dl>
   </div>`;
+}
+
+function buildProvenanceLabels() {
+  if (!tt('c2pa.prov.title', '')) return {};
+  const opt = (key) => {
+    const val = tt(key, '');
+    return val || undefined;
+  };
+  const group = (prefix, keys) => {
+    const out = {};
+    for (const k of keys) {
+      const val = opt(`${prefix}.${k}`);
+      if (val) out[k] = val;
+    }
+    return out;
+  };
+  return {
+    sectionTitle: opt('c2pa.prov.title'),
+    signerTitle: opt('c2pa.prov.signer'),
+    treeTitle: opt('c2pa.prov.tree'),
+    timelineTitle: opt('c2pa.prov.timeline'),
+    issuer: opt('c2pa.prov.issuer'),
+    commonName: opt('c2pa.prov.common_name'),
+    signedAt: opt('c2pa.prov.signed_at'),
+    algorithm: opt('c2pa.prov.algorithm'),
+    generator: opt('c2pa.prov.generator'),
+    format: opt('c2pa.prov.format'),
+    sourceType: opt('c2pa.prov.source_type'),
+    softwareAgent: opt('c2pa.prov.software_agent'),
+    parameters: opt('c2pa.prov.parameters'),
+    validation: opt('c2pa.prov.validation'),
+    activeManifest: opt('c2pa.prov.active_manifest'),
+    noEmbeddedManifest: opt('c2pa.prov.no_manifest'),
+    cycleDetected: opt('c2pa.prov.cycle'),
+    depthTruncated: opt('c2pa.prov.truncated'),
+    actionsCount: opt('c2pa.prov.actions_count'),
+    ingredientsCount: opt('c2pa.prov.ingredients_count'),
+    trust: group('c2pa.prov.trust', ['trusted', 'valid', 'expired', 'invalid', 'unsigned']),
+    nodeStatus: group('c2pa.prov.status', ['trusted', 'valid', 'expired', 'invalid', 'unknown']),
+    relationships: group('c2pa.prov.rel', ['parentOf', 'componentOf', 'inputTo']),
+    actions: group('c2pa.action', [
+      'c2pa.created',
+      'c2pa.edited',
+      'c2pa.opened',
+      'c2pa.placed',
+      'c2pa.cropped',
+      'c2pa.resized',
+      'c2pa.converted',
+      'c2pa.color_adjustments',
+      'c2pa.filtered',
+      'c2pa.drawing',
+      'c2pa.published',
+      'c2pa.repackaged',
+      'c2pa.transcoded',
+      'c2pa.watermarked',
+      'c2pa.unknown',
+    ]),
+    sourceTypes: group('c2pa.source', [
+      'trainedAlgorithmicMedia',
+      'compositeWithTrainedAlgorithmicMedia',
+      'algorithmicMedia',
+      'digitalCapture',
+      'compositeCapture',
+      'digitalArt',
+      'humanEdits',
+      'compositeSynthetic',
+    ]),
+  };
+}
+
+function renderC2paProvenance(report) {
+  const prov = report?.provenance;
+  if (!prov || (!prov.manifest && !prov.raw_json)) return '';
+  const parsed = parseC2paProvenance(prov.raw_json, {
+    state: prov.state,
+    validationStatus: prov.validation_status,
+  });
+  if (!parsed && !prov.manifest) return '';
+  return renderProvenanceHtml(parsed, {
+    state: prov.state || 'unsigned',
+    fallbackManifest: prov.manifest,
+    labels: buildProvenanceLabels(),
+    showSigner: true,
+    wrapSection: true,
+  });
 }
 
 // Confidence-level → CSS class. Never maps to sig-verified (green is reserved for signature).

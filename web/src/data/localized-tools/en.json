@@ -80,6 +80,56 @@
       "valid": "Valid",
       "invalid": "Invalid",
       "unsigned": "Unsigned"
+    },
+    "provenanceTree": "Provenance tree",
+    "actionTimeline": "Edit & action timeline",
+    "signerTrust": "Signer & trust",
+    "provIssuer": "Issuer",
+    "provCommonName": "Signer",
+    "provSignedAt": "Signed at",
+    "provAlgorithm": "Algorithm",
+    "provGenerator": "Generator",
+    "provFormat": "Format",
+    "provSourceType": "Digital source type",
+    "provSoftwareAgent": "Software agent",
+    "provParameters": "Parameters",
+    "provActiveManifest": "Active manifest",
+    "provNoManifest": "No embedded C2PA manifest",
+    "provCycle": "Cycle detected — traversal stopped",
+    "provTruncated": "Nested ingredients truncated at depth limit",
+    "provActionsCount": "actions",
+    "provIngredientsCount": "ingredients",
+    "provRelationships": {
+      "parentOf": "Parent of",
+      "componentOf": "Component of",
+      "inputTo": "Input to"
+    },
+    "provActions": {
+      "c2pa.created": "Created",
+      "c2pa.edited": "Edited",
+      "c2pa.opened": "Opened",
+      "c2pa.placed": "Placed",
+      "c2pa.cropped": "Cropped",
+      "c2pa.resized": "Resized",
+      "c2pa.converted": "Converted",
+      "c2pa.color_adjustments": "Color adjustments",
+      "c2pa.filtered": "Filtered",
+      "c2pa.drawing": "Drawing / painting",
+      "c2pa.published": "Published",
+      "c2pa.repackaged": "Repackaged",
+      "c2pa.transcoded": "Transcoded",
+      "c2pa.watermarked": "Watermarked",
+      "c2pa.unknown": "Unknown edit"
+    },
+    "provSourceTypes": {
+      "trainedAlgorithmicMedia": "AI-generated (trained algorithmic media)",
+      "compositeWithTrainedAlgorithmicMedia": "Composite with AI-generated elements",
+      "algorithmicMedia": "Algorithmically generated media",
+      "digitalCapture": "Digital camera capture",
+      "compositeCapture": "Composite of real captures",
+      "digitalArt": "Human-created digital art",
+      "humanEdits": "Human edits",
+      "compositeSynthetic": "Composite synthetic media"
     }
   },
   "samples": {
@@ -104,9 +154,18 @@
         "Copy or export raw JSON when you need an audit trail."
       ],
       "fields": [
-        ["Signature and trust", "Separates trusted, valid, invalid, and unsigned states."],
-        ["Manifest", "Shows title, format, claim generator, digital source type, and assertions."],
-        ["Certificate and ingredients", "Displays issuer, signing time, algorithm, and upstream assets."]
+        [
+          "Signature and trust",
+          "Separates trusted, valid, invalid, and unsigned states."
+        ],
+        [
+          "Manifest",
+          "Shows title, format, claim generator, digital source type, and assertions."
+        ],
+        [
+          "Certificate and ingredients",
+          "Displays issuer, signing time, algorithm, and upstream assets."
+        ]
       ],
       "limits": [
         "No C2PA does not prove that a file is camera-made.",
@@ -114,14 +173,32 @@
         "A valid signature may still use a signer that is not in this engine’s trust list."
       ],
       "faq": [
-        ["Does no manifest mean the image is real?", "No. It only means this copy has no readable C2PA manifest."],
-        ["What is the difference between valid and trusted?", "Both may be cryptographically valid; trusted additionally means the signer is in the active trust list."],
-        ["Is the file uploaded?", "No. Verification runs locally with WebAssembly."]
+        [
+          "Does no manifest mean the image is real?",
+          "No. It only means this copy has no readable C2PA manifest."
+        ],
+        [
+          "What is the difference between valid and trusted?",
+          "Both may be cryptographically valid; trusted additionally means the signer is in the active trust list."
+        ],
+        [
+          "Is the file uploaded?",
+          "No. Verification runs locally with WebAssembly."
+        ]
       ],
       "related": [
-        ["c2pa-viewer", "Open the raw C2PA JSON"],
-        ["exif-xmp-reader", "Inspect EXIF/XMP"],
-        ["/", "Return to the main detector"]
+        [
+          "c2pa-viewer",
+          "Open the raw C2PA JSON"
+        ],
+        [
+          "exif-xmp-reader",
+          "Inspect EXIF/XMP"
+        ],
+        [
+          "/",
+          "Return to the main detector"
+        ]
       ]
     },
     "c2pa-viewer": {
@@ -138,9 +215,18 @@
         "Copy or export the formatted JSON for debugging, auditing, or archiving."
       ],
       "fields": [
-        ["Raw manifest", "Displays the complete formatted JSON returned by the parser."],
-        ["Validation status", "Preserves signature issues and state information."],
-        ["Searchable view", "Filter by field name or value."]
+        [
+          "Raw manifest",
+          "Displays the complete formatted JSON returned by the parser."
+        ],
+        [
+          "Validation status",
+          "Preserves signature issues and state information."
+        ],
+        [
+          "Searchable view",
+          "Filter by field name or value."
+        ]
       ],
       "limits": [
         "This page does not interpret evidence strength for you.",
@@ -148,14 +234,32 @@
         "Exported JSON can contain certificate and provenance details."
       ],
       "faq": [
-        ["How is it different from the validator?", "The viewer prioritizes raw JSON; the validator explains status and fields."],
-        ["Can I copy the result?", "Yes, copy or export formatted JSON."],
-        ["Is the file uploaded?", "No."]
+        [
+          "How is it different from the validator?",
+          "The viewer prioritizes raw JSON; the validator explains status and fields."
+        ],
+        [
+          "Can I copy the result?",
+          "Yes, copy or export formatted JSON."
+        ],
+        [
+          "Is the file uploaded?",
+          "No."
+        ]
       ],
       "related": [
-        ["c2pa-validator", "Validate signature and trust"],
-        ["exif-xmp-reader", "Inspect EXIF/XMP"],
-        ["/", "Return to the main detector"]
+        [
+          "c2pa-validator",
+          "Validate signature and trust"
+        ],
+        [
+          "exif-xmp-reader",
+          "Inspect EXIF/XMP"
+        ],
+        [
+          "/",
+          "Return to the main detector"
+        ]
       ]
     },
     "exif-xmp-reader": {
@@ -172,9 +276,18 @@
         "Safe copy omits sensitive fields by default."
       ],
       "fields": [
-        ["AI tool fields", "Software, CreatorTool, DigitalSourceType, AISystemUsed, and similar values."],
-        ["Base and camera data", "Dimensions, encoding, timestamp, Make, Model, and related properties."],
-        ["Sensitive fields", "GPS, serial numbers, contacts, UserComment, and prompts are labeled."]
+        [
+          "AI tool fields",
+          "Software, CreatorTool, DigitalSourceType, AISystemUsed, and similar values."
+        ],
+        [
+          "Base and camera data",
+          "Dimensions, encoding, timestamp, Make, Model, and related properties."
+        ],
+        [
+          "Sensitive fields",
+          "GPS, serial numbers, contacts, UserComment, and prompts are labeled."
+        ]
       ],
       "limits": [
         "EXIF/XMP can be edited, copied, or stripped.",
@@ -182,14 +295,32 @@
         "Review GPS and author information before a full export."
       ],
       "faq": [
-        ["Why is EXIF missing?", "Screenshots, compression, forwarding, and re-exporting commonly remove metadata."],
-        ["Does a Software field prove the source?", "It is a clue, not a signature; combine it with C2PA and file provenance."],
-        ["Is the file uploaded?", "No."]
+        [
+          "Why is EXIF missing?",
+          "Screenshots, compression, forwarding, and re-exporting commonly remove metadata."
+        ],
+        [
+          "Does a Software field prove the source?",
+          "It is a clue, not a signature; combine it with C2PA and file provenance."
+        ],
+        [
+          "Is the file uploaded?",
+          "No."
+        ]
       ],
       "related": [
-        ["c2pa-validator", "Validate C2PA"],
-        ["png-parameter-extractor", "Extract PNG parameters"],
-        ["/platforms/gemini/", "Gemini platform guide"]
+        [
+          "c2pa-validator",
+          "Validate C2PA"
+        ],
+        [
+          "png-parameter-extractor",
+          "Extract PNG parameters"
+        ],
+        [
+          "/platforms/gemini/",
+          "Gemini platform guide"
+        ]
       ]
     },
     "png-parameter-extractor": {
@@ -206,9 +337,18 @@
         "Only export the full JSON when you need to reproduce or audit a workflow."
       ],
       "fields": [
-        ["ComfyUI", "Prompt, workflow, nodes, model, seed, sampler, and scheduler."],
-        ["A1111 / Stable Diffusion", "Positive and negative prompts, steps, CFG, size, model/hash."],
-        ["Raw text chunks", "Preserves each PNG text chunk and its source."]
+        [
+          "ComfyUI",
+          "Prompt, workflow, nodes, model, seed, sampler, and scheduler."
+        ],
+        [
+          "A1111 / Stable Diffusion",
+          "Positive and negative prompts, steps, CFG, size, model/hash."
+        ],
+        [
+          "Raw text chunks",
+          "Preserves each PNG text chunk and its source."
+        ]
       ],
       "limits": [
         "PNG parameters are unsigned and can be edited.",
@@ -216,14 +356,32 @@
         "Prompts and workflows may contain sensitive information."
       ],
       "faq": [
-        ["Is ComfyUI metadata EXIF?", "Usually not. It is primarily stored in PNG text chunks and workflow JSON."],
-        ["Is zTXt supported?", "Yes, readable tEXt, iTXt, and zTXt chunks are supported."],
-        ["Does no parameters mean it is not Stable Diffusion?", "No. The data may have been stripped."]
+        [
+          "Is ComfyUI metadata EXIF?",
+          "Usually not. It is primarily stored in PNG text chunks and workflow JSON."
+        ],
+        [
+          "Is zTXt supported?",
+          "Yes, readable tEXt, iTXt, and zTXt chunks are supported."
+        ],
+        [
+          "Does no parameters mean it is not Stable Diffusion?",
+          "No. The data may have been stripped."
+        ]
       ],
       "related": [
-        ["exif-xmp-reader", "Inspect EXIF/XMP"],
-        ["/platforms/comfyui/", "ComfyUI platform guide"],
-        ["/platforms/stable-diffusion/", "Stable Diffusion guide"]
+        [
+          "exif-xmp-reader",
+          "Inspect EXIF/XMP"
+        ],
+        [
+          "/platforms/comfyui/",
+          "ComfyUI platform guide"
+        ],
+        [
+          "/platforms/stable-diffusion/",
+          "Stable Diffusion guide"
+        ]
       ]
     },
     "mp4-metadata-inspector": {
@@ -240,9 +398,18 @@
         "If the container is empty, use the main detector for sampled-frame analysis."
       ],
       "fields": [
-        ["ftyp", "major_brand, minor_version, and compatible_brands."],
-        ["udta/meta/ilst", "Encoder, software, tool, comment, and AIGC fields."],
-        ["Box tree / SEI", "Shows source paths, offsets, sizes, and recognized markers."]
+        [
+          "ftyp",
+          "major_brand, minor_version, and compatible_brands."
+        ],
+        [
+          "udta/meta/ilst",
+          "Encoder, software, tool, comment, and AIGC fields."
+        ],
+        [
+          "Box tree / SEI",
+          "Shows source paths, offsets, sizes, and recognized markers."
+        ]
       ],
       "limits": [
         "Transcoding, editing, and social uploads often strip container fields.",
@@ -250,14 +417,32 @@
         "This page prioritizes the lightweight container pass and does not extract frames by default."
       ],
       "faq": [
-        ["How is this different from the homepage video detector?", "This page focuses on MP4/MOV containers; the main detector can also sample frames."],
-        ["Can it check Sora, Kling, or Runway?", "It reports matching container fields, SEI markers, or platform strings that survive in the file."],
-        ["Why not extract frames immediately?", "Container inspection is faster and uses much less memory."]
+        [
+          "How is this different from the homepage video detector?",
+          "This page focuses on MP4/MOV containers; the main detector can also sample frames."
+        ],
+        [
+          "Can it check Sora, Kling, or Runway?",
+          "It reports matching container fields, SEI markers, or platform strings that survive in the file."
+        ],
+        [
+          "Why not extract frames immediately?",
+          "Container inspection is faster and uses much less memory."
+        ]
       ],
       "related": [
-        ["c2pa-validator", "Validate video C2PA"],
-        ["/platforms/sora/", "Sora guide"],
-        ["/blog/how-to-detect-ai-videos/", "AI video detection guide"]
+        [
+          "c2pa-validator",
+          "Validate video C2PA"
+        ],
+        [
+          "/platforms/sora/",
+          "Sora guide"
+        ],
+        [
+          "/blog/how-to-detect-ai-videos/",
+          "AI video detection guide"
+        ]
       ]
     }
   }

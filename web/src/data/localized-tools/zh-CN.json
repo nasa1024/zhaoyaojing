@@ -80,6 +80,56 @@
       "valid": "签名有效",
       "invalid": "无效",
       "unsigned": "未签名"
+    },
+    "provenanceTree": "来源树与素材链",
+    "actionTimeline": "编辑与动作时间线",
+    "signerTrust": "签发者与信任状态",
+    "provIssuer": "签发机构",
+    "provCommonName": "签名证书主体",
+    "provSignedAt": "签名时间",
+    "provAlgorithm": "签名算法",
+    "provGenerator": "生成工具",
+    "provFormat": "格式",
+    "provSourceType": "数字来源类型",
+    "provSoftwareAgent": "执行软件 / 模型",
+    "provParameters": "参数",
+    "provActiveManifest": "当前清单",
+    "provNoManifest": "该素材未内嵌 C2PA 清单",
+    "provCycle": "检测到循环引用，已停止展开",
+    "provTruncated": "已达到嵌套深度上限，后续素材已截断",
+    "provActionsCount": "条动作",
+    "provIngredientsCount": "个素材",
+    "provRelationships": {
+      "parentOf": "父素材",
+      "componentOf": "组成素材",
+      "inputTo": "输入素材"
+    },
+    "provActions": {
+      "c2pa.created": "创建 / 生成",
+      "c2pa.edited": "编辑",
+      "c2pa.opened": "打开已有素材",
+      "c2pa.placed": "置入素材",
+      "c2pa.cropped": "裁剪",
+      "c2pa.resized": "调整尺寸",
+      "c2pa.converted": "格式转换",
+      "c2pa.color_adjustments": "色彩调整",
+      "c2pa.filtered": "滤镜处理",
+      "c2pa.drawing": "绘制 / 涂鸦",
+      "c2pa.published": "发布",
+      "c2pa.repackaged": "重新封装",
+      "c2pa.transcoded": "转码",
+      "c2pa.watermarked": "添加水印",
+      "c2pa.unknown": "未知编辑动作"
+    },
+    "provSourceTypes": {
+      "trainedAlgorithmicMedia": "AI 生成媒体（trainedAlgorithmicMedia）",
+      "compositeWithTrainedAlgorithmicMedia": "含 AI 生成元素的合成媒体",
+      "algorithmicMedia": "算法生成媒体",
+      "digitalCapture": "数码相机实拍",
+      "compositeCapture": "多张实拍合成",
+      "digitalArt": "人工数字艺术创作",
+      "humanEdits": "人工编辑",
+      "compositeSynthetic": "合成虚拟媒体"
     }
   },
   "samples": {
@@ -98,11 +148,58 @@
       "uploadTitle": "上传文件校验 C2PA",
       "uploadZone": "点击或拖拽图片/视频到此处",
       "formats": "JPEG / PNG / WebP / MP4 / MOV 等",
-      "usage": ["尽量使用平台直接导出的原始文件。", "先看签名状态，再检查 digitalSourceType、claim_generator 与验证问题。", "需要留档时复制或导出原始 JSON。"],
-      "fields": [["签名与信任", "区分 trusted、valid、invalid 与 unsigned。"], ["Manifest", "显示 title、format、claim generator、digitalSourceType 与 assertions。"], ["证书和素材链", "查看签发者、签名时间、算法和 ingredients。"]],
-      "limits": ["没有 C2PA 不代表文件一定是真实拍摄。", "普通导出、压缩、截图和转码都可能移除 Content Credentials。", "valid 只表示密码学有效，不等于签发者已在当前信任列表中。"],
-      "faq": [["没有 Manifest 就是真图吗？", "不是。无 Manifest 只说明当前副本没有可读 C2PA 数据。"], ["valid 和 trusted 有什么区别？", "两者签名都可能有效；trusted 额外表示签发者位于当前信任列表。"], ["文件会上传吗？", "不会，验证通过 WebAssembly 在浏览器本地完成。"]],
-      "related": [["c2pa-viewer", "查看原始 C2PA JSON"], ["exif-xmp-reader", "继续查看 EXIF/XMP"], ["/", "返回主检测器"]]
+      "usage": [
+        "尽量使用平台直接导出的原始文件。",
+        "先看签名状态，再检查 digitalSourceType、claim_generator 与验证问题。",
+        "需要留档时复制或导出原始 JSON。"
+      ],
+      "fields": [
+        [
+          "签名与信任",
+          "区分 trusted、valid、invalid 与 unsigned。"
+        ],
+        [
+          "Manifest",
+          "显示 title、format、claim generator、digitalSourceType 与 assertions。"
+        ],
+        [
+          "证书和素材链",
+          "查看签发者、签名时间、算法和 ingredients。"
+        ]
+      ],
+      "limits": [
+        "没有 C2PA 不代表文件一定是真实拍摄。",
+        "普通导出、压缩、截图和转码都可能移除 Content Credentials。",
+        "valid 只表示密码学有效，不等于签发者已在当前信任列表中。"
+      ],
+      "faq": [
+        [
+          "没有 Manifest 就是真图吗？",
+          "不是。无 Manifest 只说明当前副本没有可读 C2PA 数据。"
+        ],
+        [
+          "valid 和 trusted 有什么区别？",
+          "两者签名都可能有效；trusted 额外表示签发者位于当前信任列表。"
+        ],
+        [
+          "文件会上传吗？",
+          "不会，验证通过 WebAssembly 在浏览器本地完成。"
+        ]
+      ],
+      "related": [
+        [
+          "c2pa-viewer",
+          "查看原始 C2PA JSON"
+        ],
+        [
+          "exif-xmp-reader",
+          "继续查看 EXIF/XMP"
+        ],
+        [
+          "/",
+          "返回主检测器"
+        ]
+      ]
     },
     "c2pa-viewer": {
       "title": "C2PA 查看器：提取 AIGC 图片视频原始凭证 | AICheck365",
@@ -112,11 +209,58 @@
       "uploadTitle": "上传文件提取 C2PA JSON",
       "uploadZone": "点击或拖拽图片/视频到此处",
       "formats": "JPEG / PNG / WebP / MP4 / MOV 等",
-      "usage": ["上传尽量原始的文件。", "在 JSON 中搜索 claim_generator、digitalSourceType、assertions 或 ingredients。", "复制或导出结果用于调试、审计和归档。"],
-      "fields": [["原始 Manifest", "格式化展示解析器返回的完整 JSON。"], ["验证状态", "保留签名验证问题与状态信息。"], ["可搜索字段", "支持按字段名和值过滤。"]],
-      "limits": ["该页面不替你解释证据强弱。", "无 manifest 不能证明文件不是 AI 生成。", "JSON 可能包含证书或来源细节，导出后应妥善保存。"],
-      "faq": [["与 C2PA 验证器有什么区别？", "查看器强调原始 JSON；验证器提供分层状态和字段解释。"], ["可以复制结果吗？", "可以复制或导出格式化 JSON。"], ["会上传文件吗？", "不会。"]],
-      "related": [["c2pa-validator", "验证签名与信任状态"], ["exif-xmp-reader", "查看 EXIF/XMP"], ["/", "返回主检测器"]]
+      "usage": [
+        "上传尽量原始的文件。",
+        "在 JSON 中搜索 claim_generator、digitalSourceType、assertions 或 ingredients。",
+        "复制或导出结果用于调试、审计和归档。"
+      ],
+      "fields": [
+        [
+          "原始 Manifest",
+          "格式化展示解析器返回的完整 JSON。"
+        ],
+        [
+          "验证状态",
+          "保留签名验证问题与状态信息。"
+        ],
+        [
+          "可搜索字段",
+          "支持按字段名和值过滤。"
+        ]
+      ],
+      "limits": [
+        "该页面不替你解释证据强弱。",
+        "无 manifest 不能证明文件不是 AI 生成。",
+        "JSON 可能包含证书或来源细节，导出后应妥善保存。"
+      ],
+      "faq": [
+        [
+          "与 C2PA 验证器有什么区别？",
+          "查看器强调原始 JSON；验证器提供分层状态和字段解释。"
+        ],
+        [
+          "可以复制结果吗？",
+          "可以复制或导出格式化 JSON。"
+        ],
+        [
+          "会上传文件吗？",
+          "不会。"
+        ]
+      ],
+      "related": [
+        [
+          "c2pa-validator",
+          "验证签名与信任状态"
+        ],
+        [
+          "exif-xmp-reader",
+          "查看 EXIF/XMP"
+        ],
+        [
+          "/",
+          "返回主检测器"
+        ]
+      ]
     },
     "exif-xmp-reader": {
       "title": "EXIF/XMP 阅读器：查看 AI 图片元数据 | AICheck365",
@@ -126,11 +270,58 @@
       "uploadTitle": "上传图片查看 EXIF / XMP",
       "uploadZone": "点击或拖拽图片到此处",
       "formats": "JPEG / PNG / WebP / GIF / BMP / TIFF",
-      "usage": ["使用原图，避免截图或社交平台压缩副本。", "搜索软件名、平台名或字段名。", "复制安全摘要会默认省略敏感字段。"],
-      "fields": [["AI 工具字段", "Software、CreatorTool、DigitalSourceType、AISystemUsed 等。"], ["基础与相机信息", "尺寸、编码、时间、Make、Model 等。"], ["敏感字段", "GPS、序列号、联系方式、UserComment 与提示词会被标记。"]],
-      "limits": ["EXIF/XMP 可以被修改、清除或复制。", "没有元数据不代表图片不是 AI 生成。", "完整导出前请检查 GPS 和作者信息。"],
-      "faq": [["为什么图片没有 EXIF？", "截图、压缩、转发与重新导出经常清除元数据。"], ["Software 字段能作为证明吗？", "它是线索，不是签名；建议与 C2PA 和文件来源一起判断。"], ["文件会上传吗？", "不会。"]],
-      "related": [["c2pa-validator", "验证 C2PA"], ["png-parameter-extractor", "提取 PNG 参数"], ["/platforms/gemini/", "Gemini 平台指南"]]
+      "usage": [
+        "使用原图，避免截图或社交平台压缩副本。",
+        "搜索软件名、平台名或字段名。",
+        "复制安全摘要会默认省略敏感字段。"
+      ],
+      "fields": [
+        [
+          "AI 工具字段",
+          "Software、CreatorTool、DigitalSourceType、AISystemUsed 等。"
+        ],
+        [
+          "基础与相机信息",
+          "尺寸、编码、时间、Make、Model 等。"
+        ],
+        [
+          "敏感字段",
+          "GPS、序列号、联系方式、UserComment 与提示词会被标记。"
+        ]
+      ],
+      "limits": [
+        "EXIF/XMP 可以被修改、清除或复制。",
+        "没有元数据不代表图片不是 AI 生成。",
+        "完整导出前请检查 GPS 和作者信息。"
+      ],
+      "faq": [
+        [
+          "为什么图片没有 EXIF？",
+          "截图、压缩、转发与重新导出经常清除元数据。"
+        ],
+        [
+          "Software 字段能作为证明吗？",
+          "它是线索，不是签名；建议与 C2PA 和文件来源一起判断。"
+        ],
+        [
+          "文件会上传吗？",
+          "不会。"
+        ]
+      ],
+      "related": [
+        [
+          "c2pa-validator",
+          "验证 C2PA"
+        ],
+        [
+          "png-parameter-extractor",
+          "提取 PNG 参数"
+        ],
+        [
+          "/platforms/gemini/",
+          "Gemini 平台指南"
+        ]
+      ]
     },
     "png-parameter-extractor": {
       "title": "ComfyUI Metadata Viewer：PNG 参数与工作流提取器 | AICheck365",
@@ -140,11 +331,58 @@
       "uploadTitle": "上传 PNG 提取参数",
       "uploadZone": "点击或拖拽 PNG 到此处",
       "formats": "PNG tEXt / iTXt / zTXt",
-      "usage": ["优先选择生成工具直接导出的 PNG。", "查看是否存在 prompt、workflow 或 parameters 文本块。", "需要复现时再导出完整 JSON。"],
-      "fields": [["ComfyUI", "prompt、workflow、节点、模型、seed 与 sampler。"], ["A1111 / Stable Diffusion", "正负提示词、steps、CFG、size、model/hash。"], ["原始文本块", "保留每个 PNG 文本块的来源和值。"]],
-      "limits": ["PNG 参数没有签名，可以被编辑。", "平台压缩和截图通常会移除文本块。", "提示词和 workflow 可能敏感，分享前请检查。"],
-      "faq": [["ComfyUI 信息是 EXIF 吗？", "通常不是；它主要写在 PNG 文本块和 workflow JSON。"], ["支持 zTXt 吗？", "支持可解压的 tEXt、iTXt 与 zTXt。"], ["没有 parameters 就不是 Stable Diffusion 吗？", "不能这样判断，参数可能已被移除。"]],
-      "related": [["exif-xmp-reader", "查看 EXIF/XMP"], ["/platforms/comfyui/", "ComfyUI 平台指南"], ["/platforms/stable-diffusion/", "Stable Diffusion 指南"]]
+      "usage": [
+        "优先选择生成工具直接导出的 PNG。",
+        "查看是否存在 prompt、workflow 或 parameters 文本块。",
+        "需要复现时再导出完整 JSON。"
+      ],
+      "fields": [
+        [
+          "ComfyUI",
+          "prompt、workflow、节点、模型、seed 与 sampler。"
+        ],
+        [
+          "A1111 / Stable Diffusion",
+          "正负提示词、steps、CFG、size、model/hash。"
+        ],
+        [
+          "原始文本块",
+          "保留每个 PNG 文本块的来源和值。"
+        ]
+      ],
+      "limits": [
+        "PNG 参数没有签名，可以被编辑。",
+        "平台压缩和截图通常会移除文本块。",
+        "提示词和 workflow 可能敏感，分享前请检查。"
+      ],
+      "faq": [
+        [
+          "ComfyUI 信息是 EXIF 吗？",
+          "通常不是；它主要写在 PNG 文本块和 workflow JSON。"
+        ],
+        [
+          "支持 zTXt 吗？",
+          "支持可解压的 tEXt、iTXt 与 zTXt。"
+        ],
+        [
+          "没有 parameters 就不是 Stable Diffusion 吗？",
+          "不能这样判断，参数可能已被移除。"
+        ]
+      ],
+      "related": [
+        [
+          "exif-xmp-reader",
+          "查看 EXIF/XMP"
+        ],
+        [
+          "/platforms/comfyui/",
+          "ComfyUI 平台指南"
+        ],
+        [
+          "/platforms/stable-diffusion/",
+          "Stable Diffusion 指南"
+        ]
+      ]
     },
     "mp4-metadata-inspector": {
       "title": "MP4/MOV 元数据检查器：AI 视频容器字段 | AICheck365",
@@ -154,11 +392,58 @@
       "uploadTitle": "上传视频检查容器元数据",
       "uploadZone": "点击或拖拽 MP4 / MOV / M4V 到此处",
       "formats": "MP4 / MOV / M4V",
-      "usage": ["使用生成平台直接导出的视频。", "先看摘要与 AI-related signals，再展开 box tree。", "容器没有信号时，可回到主检测器继续抽样帧分析。"],
-      "fields": [["ftyp", "major_brand、minor_version 与 compatible_brands。"], ["udta/meta/ilst", "encoder、software、tool、comment 与 AIGC 字段。"], ["box tree / SEI", "展示字段来源路径、偏移、大小与已识别 marker。"]],
-      "limits": ["转码、剪辑、上传平台会清除大量容器字段。", "无字段不代表视频不是 AI 生成。", "该专用页优先检查容器，不默认执行重型抽帧。"],
-      "faq": [["与首页视频检测有什么区别？", "本页聚焦 MP4/MOV 容器；首页还可按需抽取帧检查水印。"], ["能检查 Sora、Kling、Runway 吗？", "若原始文件保留对应容器字段、SEI 或平台字符串，就会显示。"], ["为什么不立刻抽帧？", "容器检查更快、更省内存，适合作为第一步。"]],
-      "related": [["c2pa-validator", "验证视频 C2PA"], ["/platforms/sora/", "Sora 指南"], ["/blog/how-to-detect-ai-videos/", "AI 视频检测指南"]]
+      "usage": [
+        "使用生成平台直接导出的视频。",
+        "先看摘要与 AI-related signals，再展开 box tree。",
+        "容器没有信号时，可回到主检测器继续抽样帧分析。"
+      ],
+      "fields": [
+        [
+          "ftyp",
+          "major_brand、minor_version 与 compatible_brands。"
+        ],
+        [
+          "udta/meta/ilst",
+          "encoder、software、tool、comment 与 AIGC 字段。"
+        ],
+        [
+          "box tree / SEI",
+          "展示字段来源路径、偏移、大小与已识别 marker。"
+        ]
+      ],
+      "limits": [
+        "转码、剪辑、上传平台会清除大量容器字段。",
+        "无字段不代表视频不是 AI 生成。",
+        "该专用页优先检查容器，不默认执行重型抽帧。"
+      ],
+      "faq": [
+        [
+          "与首页视频检测有什么区别？",
+          "本页聚焦 MP4/MOV 容器；首页还可按需抽取帧检查水印。"
+        ],
+        [
+          "能检查 Sora、Kling、Runway 吗？",
+          "若原始文件保留对应容器字段、SEI 或平台字符串，就会显示。"
+        ],
+        [
+          "为什么不立刻抽帧？",
+          "容器检查更快、更省内存，适合作为第一步。"
+        ]
+      ],
+      "related": [
+        [
+          "c2pa-validator",
+          "验证视频 C2PA"
+        ],
+        [
+          "/platforms/sora/",
+          "Sora 指南"
+        ],
+        [
+          "/blog/how-to-detect-ai-videos/",
+          "AI 视频检测指南"
+        ]
+      ]
     }
   }
 }

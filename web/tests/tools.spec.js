@@ -524,3 +524,37 @@ test('non-English tool and hub pages render localized chrome without hardcoded E
     }
   }
 });
+
+test('c2pa-validator and ai-image-metadata-viewer render provenance tree and timeline and filter via #tool-filter', async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+
+  // 1. /en/tools/c2pa-validator/ with nested-ingredient sample (expired-credentials.png)
+  await page.goto('/en/tools/c2pa-validator/');
+  await page.locator('#tool-file-input').setInputFiles(EXPIRED_SAMPLE);
+  const out = page.locator('#tool-output');
+  await expect(out).toBeVisible({ timeout: 80000 });
+
+  await expect(out.locator('.c2pa-provenance--tool')).toBeVisible();
+  await expect(out.locator('.c2pa-node--depth-0')).toBeVisible();
+  await expect(out.locator('.c2pa-node--depth-1')).toBeVisible();
+  await expect(out.locator('.c2pa-action-item')).toHaveCount(3);
+  await expect(out.locator('.c2pa-timeline')).toContainText('GPT-4o');
+
+  // Filter for nested ingredient's agent: matching action & tree nodes stay visible, non-matching actions hide
+  await page.locator('#tool-filter').fill('gpt-4o');
+  await expect(out.locator('.c2pa-node--depth-0')).toBeVisible();
+  await expect(out.locator('.c2pa-node--depth-1')).toBeVisible();
+  await expect(out.locator('.c2pa-action-item', { hasText: 'GPT-4o' })).toBeVisible();
+  await expect(out.locator('.c2pa-action-item', { hasText: 'c2pa.opened' })).toBeHidden();
+  await page.locator('#tool-filter').fill('');
+
+  // 2. /en/tools/ai-image-metadata-viewer/ with the same nested C2PA asset
+  await page.goto('/en/tools/ai-image-metadata-viewer/');
+  await page.locator('#tool-file-input').setInputFiles(EXPIRED_SAMPLE);
+  await expect(out).toBeVisible({ timeout: 80000 });
+  await expect(out.locator('.c2pa-provenance--tool')).toBeVisible();
+  await expect(out.locator('.c2pa-node--depth-1')).toBeVisible();
+  await expect(out.locator('.c2pa-timeline')).toContainText('c2pa.created');
+});

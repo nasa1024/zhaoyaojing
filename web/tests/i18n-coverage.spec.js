@@ -146,6 +146,27 @@ const CRITICAL_KEYS = [
   'history.delete',
   'history.delete_item',
   'history.just_now',
+  // C2PA provenance tree & action timeline
+  'c2pa.prov.title',
+  'c2pa.prov.signer',
+  'c2pa.prov.tree',
+  'c2pa.prov.timeline',
+  'c2pa.prov.issuer',
+  'c2pa.prov.signed_at',
+  'c2pa.prov.generator',
+  'c2pa.prov.source_type',
+  'c2pa.prov.software_agent',
+  'c2pa.prov.trust.trusted',
+  'c2pa.prov.trust.valid',
+  'c2pa.prov.trust.expired',
+  'c2pa.prov.trust.invalid',
+  'c2pa.prov.rel.parentOf',
+  'c2pa.prov.rel.componentOf',
+  'c2pa.prov.rel.inputTo',
+  'c2pa.action.c2pa.created',
+  'c2pa.action.c2pa.edited',
+  'c2pa.action.c2pa.opened',
+  'c2pa.source.trainedAlgorithmicMedia',
 ];
 
 test('all 9 language objects contain every critical Phase-1 i18n key with a non-empty value', async ({
