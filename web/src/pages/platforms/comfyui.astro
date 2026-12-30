@@ -1,7 +1,5 @@
 ---
-import Base from '../../layouts/Base.astro';
-import BreadcrumbNav from '../../components/BreadcrumbNav.astro';
-import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
+import ZhPlatformGuideLayout from '../../layouts/ZhPlatformGuideLayout.astro';
 
 const faq = [
   {
@@ -30,198 +28,115 @@ const faq = [
   },
 ];
 
-const jsonLd = [
-  {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.aicheck365.com/' },
-      {
-        '@type': 'ListItem',
-        position: 2,
-        name: 'Platform Guides',
-        item: 'https://www.aicheck365.com/platforms/',
-      },
-      {
-        '@type': 'ListItem',
-        position: 3,
-        name: 'ComfyUI',
-        item: 'https://www.aicheck365.com/platforms/comfyui/',
-      },
-    ],
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'Article',
-    headline: 'ComfyUI 图片/视频检测：PNG 工作流元数据与视频帧线索指南',
-    description:
-      '详解 ComfyUI 生成图片的 PNG tEXt 元数据结构，以及导出视频时可检查的容器元数据、文件名和抽样帧水印线索。',
-    url: 'https://www.aicheck365.com/platforms/comfyui/',
-    publisher: { '@type': 'Organization', name: 'AICheck365', url: 'https://www.aicheck365.com' },
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: faq.map((item) => ({
-      '@type': 'Question',
-      name: item.q,
-      acceptedAnswer: { '@type': 'Answer', text: item.a },
-    })),
-  },
+const relatedLinks = [
+  { href: '/platforms/stable-diffusion/', label: 'Stable Diffusion / A1111 →' },
+  { href: '/platforms/flux/', label: 'Flux →' },
+  { href: '/platforms/midjourney/', label: 'Midjourney →' },
+  { href: '/platforms/dall-e/', label: 'DALL-E →' },
 ];
 ---
 
-<Base
+<ZhPlatformGuideLayout
+  slug="comfyui"
   title="ComfyUI 图片/视频检测：PNG 工作流元数据指南 | AICheck365"
   description="ComfyUI 生成的 PNG 图片在 tEXt 块中嵌入完整工作流 JSON；导出视频可检查容器元数据、文件名和抽样帧水印。"
-  canonical="https://www.aicheck365.com/platforms/comfyui/"
-  jsonLd={jsonLd}
-  alternateLangs={indexableLangsForPlatform('comfyui')}
+  platformName="ComfyUI"
+  articleHeadline="ComfyUI 图片/视频检测：PNG 工作流元数据与视频帧线索指南"
+  articleDescription="详解 ComfyUI 生成图片的 PNG tEXt 元数据结构，以及导出视频时可检查的容器元数据、文件名和抽样帧水印线索。"
+  heading="ComfyUI 图片/视频检测：PNG 工作流元数据完整指南"
+  articleMeta="信号类型：PNG tEXt · iTXt · 工作流 JSON · 视频帧水印"
+  ctaText="立即上传 ComfyUI 生成的原始图片或视频进行检测"
+  faq={faq}
+  relatedLinks={relatedLinks}
 >
-  <main class="page content-page">
-    <BreadcrumbNav
-      lang="zh-CN"
-      items={[
-        { label: '首页', href: '/' },
-        { label: '平台指南', href: '/platforms/' },
-        { label: 'ComfyUI' },
-      ]}
-    />
+  <p class="lead-text">
+    ComfyUI 是最流行的开源 AI
+    图像生成界面，基于节点式工作流设计。它支持几乎所有主流模型（SD、SDXL、Flux、ControlNet
+    等）。ComfyUI 生成的 PNG 图片包含业界最丰富的元数据；如果工作流导出视频，AICheck365
+    也可以检查容器元数据、文件名和抽样视频帧水印。
+  </p>
 
-    <article class="card content-article">
-      <h1>ComfyUI 图片/视频检测：PNG 工作流元数据完整指南</h1>
-      <p class="article-meta">信号类型：PNG tEXt · iTXt · 工作流 JSON · 视频帧水印</p>
+  <h2>ComfyUI 的元数据结构</h2>
+  <p>ComfyUI 将完整的工作流信息嵌入 PNG 文件的文本块：</p>
 
-      <p class="lead-text">
-        ComfyUI 是最流行的开源 AI
-        图像生成界面，基于节点式工作流设计。它支持几乎所有主流模型（SD、SDXL、Flux、ControlNet
-        等）。ComfyUI 生成的 PNG 图片包含业界最丰富的元数据；如果工作流导出视频，AICheck365
-        也可以检查容器元数据、文件名和抽样视频帧水印。
-      </p>
-
-      <h2>ComfyUI 的元数据结构</h2>
-      <p>ComfyUI 将完整的工作流信息嵌入 PNG 文件的文本块：</p>
-
-      <div class="signal-detail-grid">
-        <div class="signal-detail-card">
-          <h3>PNG tEXt: prompt</h3>
-          <p>
-            包含节点图（workflow）的 JSON 序列化，其中含有：模型名称、LoRA
-            路径、采样参数、ControlNet 配置、正负提示词等完整信息。
-          </p>
-        </div>
-        <div class="signal-detail-card">
-          <h3>PNG tEXt: workflow</h3>
-          <p>
-            完整工作流结构，包含所有节点的连接关系和配置。即使工作流较复杂，全部信息都会嵌入图片。
-          </p>
-        </div>
-        <div class="signal-detail-card">
-          <h3>模型指纹</h3>
-          <p>
-            checkpoint 文件名（如 <code>v1-5-pruned.safetensors</code>、
-            <code>flux1-dev.safetensors</code>）直接写入 JSON，可以精确识别使用的模型。
-          </p>
-        </div>
-      </div>
-
-      <h2>从 ComfyUI 元数据中可以提取什么信息</h2>
-      <ul class="content-list">
-        <li>
-          完整的<strong>生成提示词</strong>（正面和负面）
-        </li>
-        <li>
-          使用的<strong>基础模型</strong>（checkpoint 文件名）
-        </li>
-        <li>
-          使用的 <strong>LoRA 模型</strong>及权重
-        </li>
-        <li>
-          <strong>采样器</strong>（Euler、DPM++、DDIM 等）和步数
-        </li>
-        <li>
-          图像<strong>尺寸、CFG Scale</strong>、随机种子
-        </li>
-        <li>ControlNet 或其他扩展的配置</li>
-      </ul>
-
-      <h2>ComfyUI vs AUTOMATIC1111 元数据对比</h2>
-      <div class="comparison-table">
-        <table>
-          <thead>
-            <tr>
-              <th>特征</th>
-              <th>ComfyUI</th>
-              <th>AUTOMATIC1111</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>元数据格式</td>
-              <td>JSON 工作流</td>
-              <td>纯文本参数字符串</td>
-            </tr>
-            <tr>
-              <td>PNG tEXt 键名</td>
-              <td>prompt, workflow</td>
-              <td>parameters</td>
-            </tr>
-            <tr>
-              <td>信息完整度</td>
-              <td>极高（含节点图）</td>
-              <td>高（含主要参数）</td>
-            </tr>
-            <tr>
-              <td>可读性</td>
-              <td>需解析 JSON</td>
-              <td>直接可读</td>
-            </tr>
-            <tr>
-              <td>默认输出格式</td>
-              <td>PNG</td>
-              <td>PNG / JPEG</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="cta-box">
-        <p>立即上传 ComfyUI 生成的原始图片或视频进行检测</p>
-        <a
-          href="/"
-          class="primary"
-          style="display:inline-block;text-decoration:none;padding:12px 28px;"
-        >
-          开始检测 →
-        </a>
-      </div>
-
-      <h2>常见问题</h2>
-      <div class="faq-list">
-        {faq.map((item) => (
-          <details class="faq-item">
-            <summary>{item.q}</summary>
-            <p>{item.a}</p>
-          </details>
-        ))}
-      </div>
-    </article>
-
-    <div class="platform-disclaimer card" role="note">
+  <div class="signal-detail-grid">
+    <div class="signal-detail-card">
+      <h3>PNG tEXt: prompt</h3>
       <p>
-        <strong>重要：</strong>
-        未发现该平台的来源信号，并不能排除文件由该平台生成。来源信息可能从未被写入，或已在导出、压缩、转码、截图等过程中被移除。
+        包含节点图（workflow）的 JSON 序列化，其中含有：模型名称、LoRA 路径、采样参数、ControlNet
+        配置、正负提示词等完整信息。
       </p>
     </div>
-
-    <div class="related-platforms card">
-      <h2>其他平台检测指南</h2>
-      <div class="related-links">
-        <a href="/platforms/stable-diffusion/">Stable Diffusion / A1111 →</a>
-        <a href="/platforms/flux/">Flux →</a>
-        <a href="/platforms/midjourney/">Midjourney →</a>
-        <a href="/platforms/dall-e/">DALL-E →</a>
-      </div>
+    <div class="signal-detail-card">
+      <h3>PNG tEXt: workflow</h3>
+      <p>完整工作流结构，包含所有节点的连接关系和配置。即使工作流较复杂，全部信息都会嵌入图片。</p>
     </div>
-  </main>
-</Base>
+    <div class="signal-detail-card">
+      <h3>模型指纹</h3>
+      <p>
+        checkpoint 文件名（如 <code>v1-5-pruned.safetensors</code>、
+        <code>flux1-dev.safetensors</code>）直接写入 JSON，可以精确识别使用的模型。
+      </p>
+    </div>
+  </div>
+
+  <h2>从 ComfyUI 元数据中可以提取什么信息</h2>
+  <ul class="content-list">
+    <li>
+      完整的<strong>生成提示词</strong>（正面和负面）
+    </li>
+    <li>
+      使用的<strong>基础模型</strong>（checkpoint 文件名）
+    </li>
+    <li>
+      使用的 <strong>LoRA 模型</strong>及权重
+    </li>
+    <li>
+      <strong>采样器</strong>（Euler、DPM++、DDIM 等）和步数
+    </li>
+    <li>
+      图像<strong>尺寸、CFG Scale</strong>、随机种子
+    </li>
+    <li>ControlNet 或其他扩展的配置</li>
+  </ul>
+
+  <h2>ComfyUI vs AUTOMATIC1111 元数据对比</h2>
+  <div class="comparison-table">
+    <table>
+      <thead>
+        <tr>
+          <th>特征</th>
+          <th>ComfyUI</th>
+          <th>AUTOMATIC1111</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>元数据格式</td>
+          <td>JSON 工作流</td>
+          <td>纯文本参数字符串</td>
+        </tr>
+        <tr>
+          <td>PNG tEXt 键名</td>
+          <td>prompt, workflow</td>
+          <td>parameters</td>
+        </tr>
+        <tr>
+          <td>信息完整度</td>
+          <td>极高（含节点图）</td>
+          <td>高（含主要参数）</td>
+        </tr>
+        <tr>
+          <td>可读性</td>
+          <td>需解析 JSON</td>
+          <td>直接可读</td>
+        </tr>
+        <tr>
+          <td>默认输出格式</td>
+          <td>PNG</td>
+          <td>PNG / JPEG</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</ZhPlatformGuideLayout>

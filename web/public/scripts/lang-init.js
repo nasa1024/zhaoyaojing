@@ -1,5 +1,6 @@
 import '/scripts/market-analytics.js';
 import { applyI18n } from '/scripts/i18n.js';
+import { ga } from '/scripts/client-helpers.js';
 
 applyI18n();
 
@@ -78,9 +79,6 @@ applyI18n();
     window.__AICHECK_OBSERVE_AD_SLOTS__ = () => {};
     return;
   }
-  const ga = (name, params) => {
-    if (typeof window.gtag === 'function') window.gtag('event', name, params || {});
-  };
   const slotName = (el) =>
     (Array.from(el.classList).find((c) => c.startsWith('ad-slot--')) || 'ad-slot').replace(
       'ad-slot--',

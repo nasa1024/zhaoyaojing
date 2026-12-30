@@ -1,7 +1,7 @@
 ---
 import Base from './Base.astro';
 import { TOOL_LANGS, TOOL_LOCALES } from '../data/localized-tools.js';
-import { getSiteChrome } from '../data/site-chrome-i18n.js';
+import { DEFAULT_LANG, FOOTER_LANGS, NAV_LABELS, getSiteChrome } from '../data/site-chrome-i18n.js';
 
 interface Props {
   title: string;
@@ -27,18 +27,6 @@ const {
   alternateLangs,
 } = Astro.props;
 
-const DEFAULT_LANG = 'zh-CN';
-const FOOTER_LANGS: [string, string][] = [
-  ['zh-CN', '中文（简）'],
-  ['zh-TW', '中文（繁）'],
-  ['en', 'English'],
-  ['ja', '日本語'],
-  ['ko', '한국어'],
-  ['de', 'Deutsch'],
-  ['fr', 'Français'],
-  ['es', 'Español'],
-  ['pt-BR', 'Português'],
-];
 const BLOG_LABELS: Record<string, string> = {
   'zh-CN': '博客',
   'zh-TW': '部落格',
@@ -47,21 +35,10 @@ const BLOG_LABELS: Record<string, string> = {
   ko: '블로그',
   de: 'Blog',
 };
-const LEGAL_LABELS: Record<
-  string,
-  { about: string; privacy: string; terms: string; contact: string }
-> = {
-  'zh-CN': { about: '关于', privacy: '隐私政策', terms: '服务条款', contact: '联系' },
-  'zh-TW': { about: '關於', privacy: '隱私權政策', terms: '服務條款', contact: '聯絡' },
-  en: { about: 'About', privacy: 'Privacy', terms: 'Terms', contact: 'Contact' },
-  ja: { about: '概要', privacy: 'プライバシー', terms: '利用規約', contact: 'お問い合わせ' },
-  ko: { about: '소개', privacy: '개인정보', terms: '약관', contact: '문의' },
-  de: { about: 'Über uns', privacy: 'Datenschutz', terms: 'Bedingungen', contact: 'Kontakt' },
-};
 
 const locale = TOOL_LOCALES[lang] ?? TOOL_LOCALES.en;
 const chrome = getSiteChrome(lang);
-const legal = LEGAL_LABELS[lang] ?? LEGAL_LABELS.en;
+const legal = NAV_LABELS[lang] ?? NAV_LABELS.en;
 const prefix = lang === DEFAULT_LANG ? '' : `/${lang}`;
 const homeHref = prefix ? `${prefix}/` : '/';
 const canonicalPath = new URL(canonical).pathname;

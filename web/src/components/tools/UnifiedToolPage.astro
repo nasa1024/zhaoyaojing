@@ -111,6 +111,26 @@ const jsonLd = [
             <span>{copy.uploadZone}</span>
             <small class="muted">{copy.formats}</small>
           </label>
+          <form id="tool-url-form" class="url-fetch-form tool-url-form" novalidate>
+            <label class="url-fetch-label" for="tool-url-input">
+              {locale.ui.urlLabel}
+            </label>
+            <div class="url-fetch-row">
+              <input
+                id="tool-url-input"
+                class="url-fetch-input"
+                type="url"
+                inputmode="url"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder={locale.ui.urlPlaceholder}
+                aria-label={locale.ui.urlAria}
+              />
+              <button id="tool-url-btn" class="url-load-btn" type="submit">
+                {locale.ui.urlButton}
+              </button>
+            </div>
+          </form>
           {tech.samples?.length > 0 && (
             <div class="related-links tool-samples">
               {tech.samples.map((sample) => (

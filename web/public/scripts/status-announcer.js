@@ -54,6 +54,7 @@ function scheduleNextFrame(el, fn) {
  * @param {string} [options.retryLabel] - Optional retry button label
  * @param {Function} [options.onRetry] - Optional retry click handler
  * @param {Function} [options.canRetry] - Optional guard checked before invoking onRetry
+ * @param {{ href: string, label?: string }} [options.link] - Optional safe https:// fallback link
  * @param {boolean} [options.preserveI18n=false] - Keep data-i18n attribute if true
  */
 export function announceStatus(targetOrId, message, options = {}) {
@@ -65,6 +66,9 @@ export function announceStatus(targetOrId, message, options = {}) {
   const politeness = opts.politeness || (isError ? 'assertive' : 'polite');
   const text = String(message ?? '');
   const hasAction = typeof opts.onRetry === 'function';
+  const hasLink = Boolean(
+    opts.link && typeof opts.link.href === 'string' && /^https:\/\//i.test(opts.link.href),
+  );
 
   if (!opts.preserveI18n && el.dataset && 'i18n' in el.dataset) {
     delete el.dataset.i18n;
@@ -77,7 +81,7 @@ export function announceStatus(targetOrId, message, options = {}) {
 
   el.classList.toggle('muted', !isError);
   el.classList.toggle('error', isError);
-  el.classList.toggle('has-action', hasAction);
+  el.classList.toggle('has-action', hasAction || hasLink);
 
   const renderContent = () => {
     el.replaceChildren();
@@ -96,6 +100,16 @@ export function announceStatus(targetOrId, message, options = {}) {
         opts.onRetry();
       });
       el.appendChild(btn);
+    }
+
+    if (hasLink) {
+      const a = document.createElement('a');
+      a.className = 'status-link';
+      a.href = opts.link.href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = opts.link.label || 'Open media URL ↗';
+      el.appendChild(a);
     }
   };
 

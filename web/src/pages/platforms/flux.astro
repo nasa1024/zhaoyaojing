@@ -1,7 +1,5 @@
 ---
-import Base from '../../layouts/Base.astro';
-import BreadcrumbNav from '../../components/BreadcrumbNav.astro';
-import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
+import ZhPlatformGuideLayout from '../../layouts/ZhPlatformGuideLayout.astro';
 
 const faq = [
   {
@@ -26,184 +24,103 @@ const faq = [
   },
 ];
 
-const jsonLd = [
-  {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.aicheck365.com/' },
-      {
-        '@type': 'ListItem',
-        position: 2,
-        name: 'Platform Guides',
-        item: 'https://www.aicheck365.com/platforms/',
-      },
-      {
-        '@type': 'ListItem',
-        position: 3,
-        name: 'Flux',
-        item: 'https://www.aicheck365.com/platforms/flux/',
-      },
-    ],
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'Article',
-    headline: 'How to Detect Flux AI Generated Images | Metadata Guide',
-    description:
-      'Detect Flux (Black Forest Labs) AI-generated images using XMP, PNG tEXt metadata signals. Learn what metadata Flux writes and how AICheck365 identifies it.',
-    url: 'https://www.aicheck365.com/platforms/flux/',
-    publisher: { '@type': 'Organization', name: 'AICheck365', url: 'https://www.aicheck365.com' },
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: faq.map((item) => ({
-      '@type': 'Question',
-      name: item.q,
-      acceptedAnswer: { '@type': 'Answer', text: item.a },
-    })),
-  },
+const relatedLinks = [
+  { href: '/platforms/stable-diffusion/', label: 'Stable Diffusion →' },
+  { href: '/platforms/comfyui/', label: 'ComfyUI →' },
+  { href: '/platforms/midjourney/', label: 'Midjourney →' },
+  { href: '/platforms/dall-e/', label: 'DALL-E →' },
 ];
 ---
 
-<Base
+<ZhPlatformGuideLayout
+  slug="flux"
   title="如何检测 Flux AI 生成图片/视频？元数据识别指南 | AICheck365"
   description="详解 Flux 图片的 XMP、PNG tEXt 工作流元数据，以及导出视频时可检查的容器元数据、文件名和抽样帧水印。"
-  canonical="https://www.aicheck365.com/platforms/flux/"
-  jsonLd={jsonLd}
-  alternateLangs={indexableLangsForPlatform('flux')}
+  platformName="Flux"
+  articleHeadline="How to Detect Flux AI Generated Images | Metadata Guide"
+  articleDescription="Detect Flux (Black Forest Labs) AI-generated images using XMP, PNG tEXt metadata signals. Learn what metadata Flux writes and how AICheck365 identifies it."
+  heading="Flux 图片/视频检测：元数据识别完整指南"
+  articleMeta="信号类型：XMP · PNG tEXt · EXIF · 视频帧水印"
+  ctaText="立即上传 Flux 生成的原始图片或视频进行检测"
+  faq={faq}
+  relatedLinks={relatedLinks}
 >
-  <main class="page content-page">
-    <BreadcrumbNav
-      lang="zh-CN"
-      items={[
-        { label: '首页', href: '/' },
-        { label: '平台指南', href: '/platforms/' },
-        { label: 'Flux' },
-      ]}
-    />
+  <p class="lead-text">
+    Flux 是由 Black Forest Labs 开发的新一代文生图 AI 模型，包含 Flux.1 Dev、Flux.1 Schnell 和
+    Flux.1 Pro 等版本，正在快速成为 Stable Diffusion 的主要替代品。Flux
+    生成的图片可通过多种元数据信号进行检测；如果被工作流导出成视频，则优先检查视频容器、文件名和抽样帧水印。
+  </p>
 
-    <article class="card content-article">
-      <h1>Flux 图片/视频检测：元数据识别完整指南</h1>
-      <p class="article-meta">信号类型：XMP · PNG tEXt · EXIF · 视频帧水印</p>
-
-      <p class="lead-text">
-        Flux 是由 Black Forest Labs 开发的新一代文生图 AI 模型，包含 Flux.1 Dev、Flux.1 Schnell 和
-        Flux.1 Pro 等版本，正在快速成为 Stable Diffusion 的主要替代品。Flux
-        生成的图片可通过多种元数据信号进行检测；如果被工作流导出成视频，则优先检查视频容器、文件名和抽样帧水印。
-      </p>
-
-      <h2>Flux 图片的元数据信号</h2>
-      <div class="signal-detail-grid">
-        <div class="signal-detail-card">
-          <h3>XMP CreatorTool</h3>
-          <p>
-            部分 Flux 前端工具会在 <code>xmp:CreatorTool</code> 字段写入包含 "FLUX" 或 "Black Forest
-            Labs" 字样的软件名称。
-          </p>
-        </div>
-        <div class="signal-detail-card">
-          <h3>PNG tEXt 块</h3>
-          <p>
-            通过 ComfyUI 或 A1111 使用 Flux 模型时，PNG 文件的 <code>tEXt</code>/<code>iTXt</code>{' '}
-            块会包含完整的工作流 JSON，其中含有模型名称（如 <code>flux1-dev.safetensors</code>）。
-          </p>
-        </div>
-        <div class="signal-detail-card">
-          <h3>EXIF Software 字段</h3>
-          <p>
-            部分 Flux 前端或 API 服务会在 EXIF <code>Software</code>{' '}
-            字段写入生成工具名称，可用于辅助判断。
-          </p>
-        </div>
-      </div>
-
-      <h2>Flux 的部署方式与检测可靠性</h2>
-      <p>Flux 的元数据写入高度依赖使用的前端工具：</p>
-
-      <div class="comparison-table">
-        <table>
-          <thead>
-            <tr>
-              <th>部署方式</th>
-              <th>元数据写入</th>
-              <th>检测可靠性</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>ComfyUI + Flux</td>
-              <td>PNG tEXt 工作流 JSON</td>
-              <td>高</td>
-            </tr>
-            <tr>
-              <td>AUTOMATIC1111 + Flux</td>
-              <td>PNG tEXt 参数</td>
-              <td>高</td>
-            </tr>
-            <tr>
-              <td>Replicate API</td>
-              <td>取决于设置</td>
-              <td>中</td>
-            </tr>
-            <tr>
-              <td>FAL.ai API</td>
-              <td>通常无元数据</td>
-              <td>低</td>
-            </tr>
-            <tr>
-              <td>第三方 Web 界面</td>
-              <td>不确定</td>
-              <td>低-中</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h2>为什么 Flux 越来越重要？</h2>
+  <h2>Flux 图片的元数据信号</h2>
+  <div class="signal-detail-grid">
+    <div class="signal-detail-card">
+      <h3>XMP CreatorTool</h3>
       <p>
-        Flux.1 系列模型在真实感、文字渲染和遵循提示词方面显著优于早期模型。自 2024 年发布以来，Flux
-        已被大量商业平台和创作者采用，了解其检测方法对于内容核查至关重要。
-      </p>
-
-      <div class="cta-box">
-        <p>立即上传 Flux 生成的原始图片或视频进行检测</p>
-        <a
-          href="/"
-          class="primary"
-          style="display:inline-block;text-decoration:none;padding:12px 28px;"
-        >
-          开始检测 →
-        </a>
-      </div>
-
-      <h2>常见问题</h2>
-      <div class="faq-list">
-        {faq.map((item) => (
-          <details class="faq-item">
-            <summary>{item.q}</summary>
-            <p>{item.a}</p>
-          </details>
-        ))}
-      </div>
-    </article>
-
-    <div class="platform-disclaimer card" role="note">
-      <p>
-        <strong>重要：</strong>
-        未发现该平台的来源信号，并不能排除文件由该平台生成。来源信息可能从未被写入，或已在导出、压缩、转码、截图等过程中被移除。
+        部分 Flux 前端工具会在 <code>xmp:CreatorTool</code> 字段写入包含 "FLUX" 或 "Black Forest
+        Labs" 字样的软件名称。
       </p>
     </div>
-
-    <div class="related-platforms card">
-      <h2>其他平台检测指南</h2>
-      <div class="related-links">
-        <a href="/platforms/stable-diffusion/">Stable Diffusion →</a>
-        <a href="/platforms/comfyui/">ComfyUI →</a>
-        <a href="/platforms/midjourney/">Midjourney →</a>
-        <a href="/platforms/dall-e/">DALL-E →</a>
-      </div>
+    <div class="signal-detail-card">
+      <h3>PNG tEXt 块</h3>
+      <p>
+        通过 ComfyUI 或 A1111 使用 Flux 模型时，PNG 文件的 <code>tEXt</code>/<code>iTXt</code>{' '}
+        块会包含完整的工作流 JSON，其中含有模型名称（如 <code>flux1-dev.safetensors</code>）。
+      </p>
     </div>
-  </main>
-</Base>
+    <div class="signal-detail-card">
+      <h3>EXIF Software 字段</h3>
+      <p>
+        部分 Flux 前端或 API 服务会在 EXIF <code>Software</code>{' '}
+        字段写入生成工具名称，可用于辅助判断。
+      </p>
+    </div>
+  </div>
+
+  <h2>Flux 的部署方式与检测可靠性</h2>
+  <p>Flux 的元数据写入高度依赖使用的前端工具：</p>
+
+  <div class="comparison-table">
+    <table>
+      <thead>
+        <tr>
+          <th>部署方式</th>
+          <th>元数据写入</th>
+          <th>检测可靠性</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>ComfyUI + Flux</td>
+          <td>PNG tEXt 工作流 JSON</td>
+          <td>高</td>
+        </tr>
+        <tr>
+          <td>AUTOMATIC1111 + Flux</td>
+          <td>PNG tEXt 参数</td>
+          <td>高</td>
+        </tr>
+        <tr>
+          <td>Replicate API</td>
+          <td>取决于设置</td>
+          <td>中</td>
+        </tr>
+        <tr>
+          <td>FAL.ai API</td>
+          <td>通常无元数据</td>
+          <td>低</td>
+        </tr>
+        <tr>
+          <td>第三方 Web 界面</td>
+          <td>不确定</td>
+          <td>低-中</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>为什么 Flux 越来越重要？</h2>
+  <p>
+    Flux.1 系列模型在真实感、文字渲染和遵循提示词方面显著优于早期模型。自 2024 年发布以来，Flux
+    已被大量商业平台和创作者采用，了解其检测方法对于内容核查至关重要。
+  </p>
+</ZhPlatformGuideLayout>

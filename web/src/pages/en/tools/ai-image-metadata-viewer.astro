@@ -213,6 +213,26 @@ const jsonLd = {
               Reads C2PA, PNG tEXt/iTXt/zTXt, EXIF, XMP &amp; IPTC locally · no file upload
             </small>
           </label>
+          <form id="tool-url-form" class="url-fetch-form tool-url-form" novalidate>
+            <label class="url-fetch-label" for="tool-url-input">
+              {locale.ui.urlLabel}
+            </label>
+            <div class="url-fetch-row">
+              <input
+                id="tool-url-input"
+                class="url-fetch-input"
+                type="url"
+                inputmode="url"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder={locale.ui.urlPlaceholder}
+                aria-label={locale.ui.urlAria}
+              />
+              <button id="tool-url-btn" class="url-load-btn" type="submit">
+                {locale.ui.urlButton}
+              </button>
+            </div>
+          </form>
           <div class="related-links" style="margin-top: 10px;">
             <button
               type="button"

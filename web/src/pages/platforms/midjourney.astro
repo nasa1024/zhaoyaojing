@@ -1,7 +1,5 @@
 ---
-import Base from '../../layouts/Base.astro';
-import BreadcrumbNav from '../../components/BreadcrumbNav.astro';
-import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
+import ZhPlatformGuideLayout from '../../layouts/ZhPlatformGuideLayout.astro';
 
 const faq = [
   {
@@ -26,160 +24,79 @@ const faq = [
   },
 ];
 
-const jsonLd = [
-  {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.aicheck365.com/' },
-      {
-        '@type': 'ListItem',
-        position: 2,
-        name: 'Platform Guides',
-        item: 'https://www.aicheck365.com/platforms/',
-      },
-      {
-        '@type': 'ListItem',
-        position: 3,
-        name: 'Midjourney',
-        item: 'https://www.aicheck365.com/platforms/midjourney/',
-      },
-    ],
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'Article',
-    headline: '如何检测 Midjourney AI 生成图片？元数据识别完整指南',
-    description:
-      '详解 Midjourney 图片中的元数据特征，包括 XMP、IPTC 信号，以及如何使用 AICheck365 进行检测。',
-    url: 'https://www.aicheck365.com/platforms/midjourney/',
-    publisher: { '@type': 'Organization', name: 'AICheck365', url: 'https://www.aicheck365.com' },
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: faq.map((item) => ({
-      '@type': 'Question',
-      name: item.q,
-      acceptedAnswer: { '@type': 'Answer', text: item.a },
-    })),
-  },
+const relatedLinks = [
+  { href: '/platforms/dall-e/', label: 'DALL-E / GPT Image →' },
+  { href: '/platforms/stable-diffusion/', label: 'Stable Diffusion →' },
+  { href: '/platforms/firefly/', label: 'Adobe Firefly →' },
+  { href: '/platforms/kling/', label: '可灵 Kling →' },
 ];
 ---
 
-<Base
+<ZhPlatformGuideLayout
+  slug="midjourney"
   title="如何检测 Midjourney AI 图片？元数据识别指南 | AICheck365"
   description="详解 Midjourney 图片的元数据特征：XMP CreatorTool、IPTC 数字来源类型。了解如何识别 Midjourney 生成的图片，以及检测的局限性。"
-  canonical="https://www.aicheck365.com/platforms/midjourney/"
-  jsonLd={jsonLd}
-  alternateLangs={indexableLangsForPlatform('midjourney')}
+  platformName="Midjourney"
+  articleHeadline="如何检测 Midjourney AI 生成图片？元数据识别完整指南"
+  articleDescription="详解 Midjourney 图片中的元数据特征，包括 XMP、IPTC 信号，以及如何使用 AICheck365 进行检测。"
+  heading="Midjourney 图片检测：元数据识别完整指南"
+  articleMeta="信号类型：XMP · IPTC · PNG 文本块"
+  ctaText="立即上传 Midjourney 原图，或检测其他 AI 视频文件"
+  faq={faq}
+  relatedLinks={relatedLinks}
 >
-  <main class="page content-page">
-    <BreadcrumbNav
-      lang="zh-CN"
-      items={[
-        { label: '首页', href: '/' },
-        { label: '平台指南', href: '/platforms/' },
-        { label: 'Midjourney' },
-      ]}
-    />
+  <p class="lead-text">
+    Midjourney 是目前全球使用最广泛的 AI 图片生成服务之一，运行在 Discord
+    平台上。它生成的图片通常包含多种可识别的元数据特征，使 AI 检测工具能够识别其来源。
+  </p>
 
-    <article class="card content-article">
-      <h1>Midjourney 图片检测：元数据识别完整指南</h1>
-      <p class="article-meta">信号类型：XMP · IPTC · PNG 文本块</p>
+  <h2>Midjourney 图片中的元数据信号</h2>
+  <p>Midjourney 在生成图片时会自动写入多种元数据，以下是主要的可检测信号：</p>
 
-      <p class="lead-text">
-        Midjourney 是目前全球使用最广泛的 AI 图片生成服务之一，运行在 Discord
-        平台上。它生成的图片通常包含多种可识别的元数据特征，使 AI 检测工具能够识别其来源。
-      </p>
-
-      <h2>Midjourney 图片中的元数据信号</h2>
-      <p>Midjourney 在生成图片时会自动写入多种元数据，以下是主要的可检测信号：</p>
-
-      <div class="signal-detail-grid">
-        <div class="signal-detail-card">
-          <h3>XMP CreatorTool</h3>
-          <p>
-            XMP（可扩展元数据平台）字段中的 <code>xmp:CreatorTool</code> 会标注包含 "Midjourney"
-            字样的软件名称。这是最直接的来源信号。
-          </p>
-        </div>
-        <div class="signal-detail-card">
-          <h3>IPTC 数字来源类型</h3>
-          <p>
-            <code>Iptc4xmpExt:DigitalSourceType</code> 字段会被设置为{' '}
-            <code>trainedAlgorithmicMedia</code>（算法训练媒体），符合 IPTC 新闻行业元数据标准。
-          </p>
-        </div>
-        <div class="signal-detail-card">
-          <h3>PNG 文本块</h3>
-          <p>
-            部分版本会在 PNG 文件的 <code>tEXt</code> 或 <code>iTXt</code> 块中写入包含 "midjourney"
-            字样的描述信息。
-          </p>
-        </div>
-      </div>
-
-      <h2>检测准确性与局限性</h2>
+  <div class="signal-detail-grid">
+    <div class="signal-detail-card">
+      <h3>XMP CreatorTool</h3>
       <p>
-        Midjourney 图片的检测效果很大程度上取决于<strong>图片是否保留了原始元数据</strong>：
-      </p>
-      <ul class="content-list">
-        <li>
-          <strong>高命中率</strong>：直接从 Midjourney 或 Discord 下载的原始 PNG/JPEG 文件
-        </li>
-        <li>
-          <strong>低命中率</strong>：经过微信、微博、Twitter/X 等社交平台压缩转发的图片
-        </li>
-        <li>
-          <strong>无法检测</strong>：截图、重新导出、或使用 ExifTool 等工具清除元数据后的图片
-        </li>
-      </ul>
-
-      <h2>如何获取可检测的 Midjourney 原图？</h2>
-      <ol class="content-list">
-        <li>在 Discord 中直接右键保存图片（不要截图）</li>
-        <li>通过 Midjourney 官网下载原图</li>
-        <li>避免通过社交平台二次转发后再保存</li>
-      </ol>
-
-      <div class="cta-box">
-        <p>立即上传 Midjourney 原图，或检测其他 AI 视频文件</p>
-        <a
-          href="/"
-          class="primary"
-          style="display:inline-block;text-decoration:none;padding:12px 28px;"
-        >
-          开始检测 →
-        </a>
-      </div>
-
-      <h2>常见问题</h2>
-      <div class="faq-list">
-        {faq.map((item) => (
-          <details class="faq-item">
-            <summary>{item.q}</summary>
-            <p>{item.a}</p>
-          </details>
-        ))}
-      </div>
-    </article>
-
-    <div class="platform-disclaimer card" role="note">
-      <p>
-        <strong>重要：</strong>
-        未发现该平台的来源信号，并不能排除文件由该平台生成。来源信息可能从未被写入，或已在导出、压缩、转码、截图等过程中被移除。
+        XMP（可扩展元数据平台）字段中的 <code>xmp:CreatorTool</code> 会标注包含 "Midjourney"
+        字样的软件名称。这是最直接的来源信号。
       </p>
     </div>
-
-    <div class="related-platforms card">
-      <h2>其他平台检测指南</h2>
-      <div class="related-links">
-        <a href="/platforms/dall-e/">DALL-E / GPT Image →</a>
-        <a href="/platforms/stable-diffusion/">Stable Diffusion →</a>
-        <a href="/platforms/firefly/">Adobe Firefly →</a>
-        <a href="/platforms/kling/">可灵 Kling →</a>
-      </div>
+    <div class="signal-detail-card">
+      <h3>IPTC 数字来源类型</h3>
+      <p>
+        <code>Iptc4xmpExt:DigitalSourceType</code> 字段会被设置为{' '}
+        <code>trainedAlgorithmicMedia</code>（算法训练媒体），符合 IPTC 新闻行业元数据标准。
+      </p>
     </div>
-  </main>
-</Base>
+    <div class="signal-detail-card">
+      <h3>PNG 文本块</h3>
+      <p>
+        部分版本会在 PNG 文件的 <code>tEXt</code> 或 <code>iTXt</code> 块中写入包含 "midjourney"
+        字样的描述信息。
+      </p>
+    </div>
+  </div>
+
+  <h2>检测准确性与局限性</h2>
+  <p>
+    Midjourney 图片的检测效果很大程度上取决于<strong>图片是否保留了原始元数据</strong>：
+  </p>
+  <ul class="content-list">
+    <li>
+      <strong>高命中率</strong>：直接从 Midjourney 或 Discord 下载的原始 PNG/JPEG 文件
+    </li>
+    <li>
+      <strong>低命中率</strong>：经过微信、微博、Twitter/X 等社交平台压缩转发的图片
+    </li>
+    <li>
+      <strong>无法检测</strong>：截图、重新导出、或使用 ExifTool 等工具清除元数据后的图片
+    </li>
+  </ul>
+
+  <h2>如何获取可检测的 Midjourney 原图？</h2>
+  <ol class="content-list">
+    <li>在 Discord 中直接右键保存图片（不要截图）</li>
+    <li>通过 Midjourney 官网下载原图</li>
+    <li>避免通过社交平台二次转发后再保存</li>
+  </ol>
+</ZhPlatformGuideLayout>

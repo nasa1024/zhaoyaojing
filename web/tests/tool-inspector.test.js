@@ -134,6 +134,62 @@ test('renderProvenanceRaw renders localized state badge with data-state attribut
   );
 });
 
+test('renderProvenanceRaw renders collapsible provenance tree and action timeline with data-search', () => {
+  const raw_json = JSON.stringify({
+    active_manifest: 'urn:root',
+    manifests: {
+      'urn:root': {
+        title: 'edited-photo.jpg',
+        format: 'image/jpeg',
+        claim_generator: 'Photoshop 26',
+        ingredients: [
+          {
+            title: 'source-ai.png',
+            format: 'image/png',
+            relationship: 'parentOf',
+            active_manifest: 'urn:parent',
+          },
+        ],
+        assertions: [
+          {
+            label: 'c2pa.actions.v2',
+            data: {
+              actions: [{ action: 'c2pa.edited', softwareAgent: 'Photoshop 26' }],
+            },
+          },
+        ],
+      },
+      'urn:parent': {
+        title: 'source-ai.png',
+        format: 'image/png',
+        claim_generator: 'Firefly 4',
+        assertions: [
+          {
+            label: 'c2pa.actions.v2',
+            data: {
+              actions: [
+                {
+                  action: 'c2pa.created',
+                  softwareAgent: 'Adobe Firefly',
+                  digitalSourceType:
+                    'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia',
+                },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  });
+
+  const html = renderProvenanceRaw({ state: 'valid', raw_json }, {});
+  assert.match(html, /class="c2pa-provenance c2pa-provenance--tool"/);
+  assert.match(html, /class="c2pa-node c2pa-node--depth-0"[^>]*data-search="[^"]*source-ai\.png/);
+  assert.match(html, /class="c2pa-node c2pa-node--depth-1"[^>]*data-search="[^"]*firefly 4/);
+  assert.match(html, /class="c2pa-action-item"[^>]*data-search="[^"]*c2pa\.created/);
+  assert.match(html, /class="c2pa-action-item"[^>]*data-search="[^"]*c2pa\.edited/);
+});
+
 test('renderInspectorRaw localizes default fieldsGroup and sensitive pills with English fallbacks', () => {
   const report = {
     fields: [{ key: 'GPSLatitude', value: '35.68', sensitive: true }],

@@ -1,4 +1,6 @@
 ---
+import { SUPPORTED_LANGS } from '../data/site-chrome-i18n.js';
+
 interface Props {
   lang?: string;
   compact?: boolean;
@@ -6,7 +8,6 @@ interface Props {
 
 const { lang = 'en', compact = false } = Astro.props;
 
-const SUPPORTED_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 const resolvedLang = SUPPORTED_LANGS.includes(lang) ? lang : 'en';
 const prefix = resolvedLang === 'zh-CN' ? '' : `/${resolvedLang}`;
 const disclosureHref = `${prefix}/about/#editorial-independence`;

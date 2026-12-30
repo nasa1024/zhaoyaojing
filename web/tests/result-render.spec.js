@@ -271,3 +271,110 @@ test('SynthID handoff appears for empty results and SynthID partners only', asyn
   });
   expect(midjourney).not.toContain('synthid-handoff');
 });
+
+test('C2PA provenance tree, signer details, and action timeline render in default view without Expert Mode', async ({
+  page,
+}) => {
+  const raw_json = JSON.stringify({
+    active_manifest: 'urn:uuid:root',
+    validation_state: 'Valid',
+    manifests: {
+      'urn:uuid:root': {
+        title: 'composite-edit.jpg',
+        format: 'image/jpeg',
+        claim_generator: 'Adobe Photoshop 26.0',
+        signature_info: {
+          issuer: 'Adobe Inc.',
+          common_name: 'Adobe Firefly C2PA',
+          time: '2026-03-10T12:00:00Z',
+          alg: 'Ps256',
+        },
+        ingredients: [
+          {
+            title: 'ai-source.png',
+            format: 'image/png',
+            relationship: 'parentOf',
+            active_manifest: 'urn:uuid:parent',
+          },
+        ],
+        assertions: [
+          {
+            label: 'c2pa.actions.v2',
+            data: {
+              actions: [
+                {
+                  action: 'c2pa.edited',
+                  softwareAgent: 'Adobe Photoshop 26.0',
+                  when: '2026-03-10T11:58:00Z',
+                },
+              ],
+            },
+          },
+        ],
+      },
+      'urn:uuid:parent': {
+        title: 'ai-source.png',
+        format: 'image/png',
+        claim_generator_info: [{ name: 'ChatGPT' }],
+        signature_info: { issuer: 'OpenAI' },
+        assertions: [
+          {
+            label: 'c2pa.actions.v2',
+            data: {
+              actions: [
+                {
+                  action: 'c2pa.created',
+                  softwareAgent: { name: 'GPT-4o' },
+                  when: '2026-03-09T09:00:00Z',
+                  digitalSourceType:
+                    'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia',
+                },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  });
+
+  await render(
+    page,
+    {
+      signals: [{ source: 'C2PA', confidence: 'high', tool: 'openai', description: 'x' }],
+      provenance: {
+        state: 'valid',
+        manifest: {
+          title: 'composite-edit.jpg',
+          format: 'image/jpeg',
+          claim_generator: 'Adobe Photoshop 26.0',
+          assertions: ['c2pa.actions.v2'],
+        },
+        validation_status: [],
+        raw_json,
+      },
+      limitations: [],
+      file_name: 'composite-edit.jpg',
+    },
+    false,
+  );
+
+  // Expert Mode raw JSON is not rendered by default
+  await expect(page.locator('.expert-block')).toHaveCount(0);
+  // C2PA Provenance section renders signer, collapsible tree, and chronological timeline
+  const prov = page.locator('.c2pa-provenance');
+  await expect(prov).toBeVisible();
+  await expect(prov.locator('.c2pa-signer-card')).toContainText('Adobe Inc.');
+  await expect(prov.locator('.c2pa-node--depth-0')).toContainText('composite-edit.jpg');
+  const childNode = prov.locator('.c2pa-node--depth-1');
+  await expect(childNode).toContainText('ai-source.png');
+  // Expanding child ingredient reveals its claim generator and issuer
+  await childNode.locator('> summary').click();
+  await expect(childNode).toContainText('ChatGPT');
+  await expect(childNode).toContainText('OpenAI');
+  // Timeline renders both actions chronologically
+  const items = prov.locator('.c2pa-action-item');
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0)).toContainText('c2pa.created');
+  await expect(items.nth(0)).toContainText('GPT-4o');
+  await expect(items.nth(1)).toContainText('c2pa.edited');
+});

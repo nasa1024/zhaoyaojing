@@ -1,7 +1,7 @@
 import { createOverlayFocusController } from '/scripts/overlay-focus.js';
+import { SUPPORTED_LANGS, ga } from '/scripts/client-helpers.js';
 
 const CONSENT_KEY = 'aicheck_consent_v1';
-const SUPPORTED_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 const DEFAULT_IMPACT_STAT_SRC =
   'https://utt.impactcdn.com/P-A8151808-6473-4831-b4b6-3341eeb5b97c1.js';
 let consentOverlay = null;
@@ -43,10 +43,6 @@ function resolvePrivacyHref() {
   if (lang === 'zh-CN') return '/privacy/';
   if (SUPPORTED_LANGS.includes(lang)) return `/${lang}/privacy/`;
   return '/en/privacy/';
-}
-
-function ga(name, params = {}) {
-  if (typeof window.gtag === 'function') window.gtag('event', name, params);
 }
 
 function consentPayload(state) {

@@ -3,8 +3,23 @@
 // A/B/C/D state. Distinct from the homepage Detector by construction:
 // it never imports state.js / deriveEvidenceState and renders under .tool-raw-*.
 import { escapeHtml as esc } from './format.js';
+import { ga } from './analytics.js';
+import { downloadBlob } from './batch-export.js';
 import { ensureWasm, EngineLoadError } from './engine-loader.js';
 import { localizeInspectorReport } from './engine-messages.js';
+import {
+  fetchRemoteMedia,
+  extractClipboardUrl,
+  isEditableElement,
+  parseAcceptAttribute,
+  MediaUrlError,
+} from './media-url.js';
+import {
+  createPreviewManager,
+  bindPageHideCleanup,
+  renderMediaThumbHtml,
+} from './preview-manager.js';
+import { parseC2paProvenance, renderProvenanceHtml } from '../../public/scripts/c2pa-provenance.js';
 
 function readLabels() {
   try {
@@ -31,10 +46,6 @@ function guessMime(name = '') {
     webm: 'video/webm',
   };
   return map[ext] || 'application/octet-stream';
-}
-
-function ga(name, params = {}) {
-  if (typeof window.gtag === 'function') window.gtag('event', name, params);
 }
 
 function cleanToken(value, fallback = 'unknown') {
@@ -338,6 +349,43 @@ export function safeHttpUrl(raw) {
   }
 }
 
+function provenanceToolLabels(L = {}) {
+  const pick = (v) => (v ? v : undefined);
+  return {
+    sectionTitle: pick(L.provenanceTree),
+    signerTitle: pick(L.signerTrust),
+    treeTitle: pick(L.provenanceTree || L.ingredients),
+    timelineTitle: pick(L.actionTimeline),
+    issuer: pick(L.provIssuer),
+    commonName: pick(L.provCommonName),
+    signedAt: pick(L.provSignedAt),
+    algorithm: pick(L.provAlgorithm),
+    generator: pick(L.provGenerator),
+    format: pick(L.provFormat),
+    sourceType: pick(L.provSourceType),
+    softwareAgent: pick(L.provSoftwareAgent),
+    parameters: pick(L.provParameters),
+    validation: pick(L.validation),
+    activeManifest: pick(L.provActiveManifest),
+    noEmbeddedManifest: pick(L.provNoManifest),
+    cycleDetected: pick(L.provCycle),
+    depthTruncated: pick(L.provTruncated),
+    actionsCount: pick(L.provActionsCount),
+    ingredientsCount: pick(L.provIngredientsCount),
+    nodeStatus: L.states
+      ? {
+          trusted: L.states.trusted,
+          valid: L.states.valid,
+          invalid: L.states.invalid,
+          expired: L.problemExpired,
+        }
+      : undefined,
+    relationships: L.provRelationships,
+    actions: L.provActions,
+    sourceTypes: L.provSourceTypes,
+  };
+}
+
 export function renderProvenanceRaw(report, L = {}) {
   const labels = L || {};
   const state = report.state || 'unsigned';
@@ -391,19 +439,33 @@ export function renderProvenanceRaw(report, L = {}) {
     }
   }
 
-  // ingredients + signature, parsed defensively from raw_json
-  const am = activeManifest(report.raw_json);
-  if (am) {
-    const ingredients = Array.isArray(am.ingredients) ? am.ingredients : [];
-    if (ingredients.length) {
-      const rows = ingredients.map((ing) =>
-        row(
-          ing.title || ing.relationship || 'ingredient',
-          `${ing.relationship || ''} ${ing.format || ''} ${ing.validation_status ? '[' + (Array.isArray(ing.validation_status) ? ing.validation_status.map((x) => x.code).join(',') : ing.validation_status) + ']' : ''}`.trim(),
+  // Shared provenance tree + c2pa.actions timeline parsed defensively from raw_json
+  const parsedProv = parseC2paProvenance(report.raw_json, {
+    state,
+    validationStatus: vs,
+  });
+  if (parsedProv) {
+    const treeAndTimeline = renderProvenanceHtml(parsedProv, {
+      state,
+      labels: provenanceToolLabels(labels),
+      includeSearchAttrs: true,
+      showSigner: false,
+      showTreeHeading: false,
+      wrapSection: false,
+    });
+    if (treeAndTimeline) {
+      blocks.push(
+        section(
+          labels.provenanceTree || labels.ingredients || 'Provenance tree & edit history',
+          `<div class="c2pa-provenance c2pa-provenance--tool">${treeAndTimeline}</div>`,
         ),
       );
-      blocks.push(section(labels.ingredients || 'Ingredients', table(rows)));
     }
+  }
+
+  // signature / certificate details from active manifest
+  const am = activeManifest(report.raw_json);
+  if (am) {
     const sig = am.signature_info || am.signatureInfo;
     if (sig) {
       const rows = [];
@@ -476,6 +538,9 @@ function isPngBytes(bytes) {
 }
 
 async function inspectAllImageMetadata(api, bytes, mime) {
+  if (typeof api.inspectAllImageMetadata === 'function') {
+    return await api.inspectAllImageMetadata(bytes, mime);
+  }
   const [exifRes, c2paRes, pngRes] = await Promise.all([
     Promise.resolve()
       .then(() => api.inspectExifXmp(bytes))
@@ -685,6 +750,9 @@ function initToolInspector() {
   const L = readLabels();
   const fileInput = mount.querySelector('#tool-file-input');
   const dropZone = mount.querySelector('#tool-drop-zone');
+  const urlForm = mount.querySelector('#tool-url-form');
+  const urlInput = mount.querySelector('#tool-url-input');
+  const urlBtn = mount.querySelector('#tool-url-btn');
   const statusEl = mount.querySelector('#tool-status');
   const outEl = mount.querySelector('#tool-output');
   const filterEl = mount.querySelector('#tool-filter');
@@ -706,9 +774,14 @@ function initToolInspector() {
     }
   }
 
+  const acceptRules = parseAcceptAttribute(fileInput?.getAttribute('accept') || '');
+  const previewManager = createPreviewManager();
+  bindPageHideCleanup(previewManager);
+
   let lastReport = null;
   let lastFile = null;
   let isRunning = false;
+  let isFetchingUrl = false;
   let announcerMod = null;
   let filterDebounceTimer = null;
 
@@ -720,11 +793,61 @@ function initToolInspector() {
     })
     .catch(() => null);
 
+  function formatToolBytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes < 0) return '';
+    if (bytes < 1024) return `${bytes} B`;
+    const units = ['KB', 'MB', 'GB'];
+    let value = bytes / 1024;
+    let i = 0;
+    while (value >= 1024 && i < units.length - 1) {
+      value /= 1024;
+      i += 1;
+    }
+    return `${value.toFixed(value >= 10 ? 1 : 2)} ${units[i]}`;
+  }
+
+  function syncUrlControls() {
+    const busy = isRunning || isFetchingUrl;
+    if (urlInput) urlInput.disabled = busy;
+    if (urlBtn) {
+      urlBtn.disabled = busy;
+      urlBtn.textContent = isFetchingUrl ? L.urlLoading || 'Loading…' : L.urlButton || 'Load URL';
+    }
+  }
+
+  function renderPreviewCard(file) {
+    const preview = previewManager.getOrCreate('active', file);
+    const mediaHtml = renderMediaThumbHtml(preview, {
+      variant: 'tool',
+      escapeHtml: esc,
+      alt: file?.name || L.previewLabel || 'Media preview',
+      controls: true,
+    });
+    if (!mediaHtml) return '';
+    const sizeText = formatToolBytes(file?.size);
+    const mimeText = file?.type || guessMime(file?.name || '');
+    const metaParts = [mimeText, sizeText].filter(Boolean).join(' · ');
+    return `<div class="tool-preview-card" data-preview-kind="${esc(preview.kind)}">
+      <div class="tool-preview-media-wrap">${mediaHtml}</div>
+      <div class="tool-preview-meta">
+        <strong class="tool-preview-name">${esc(file?.name || '—')}</strong>
+        ${metaParts ? `<span class="tool-preview-sub">${esc(metaParts)}</span>` : ''}
+      </div>
+    </div>`;
+  }
+
   function setStatus(msg, options = false) {
     if (!statusEl) return;
     const opts = typeof options === 'boolean' ? { isError: options } : options || {};
+    const link = opts.link
+      ? {
+          ...opts.link,
+          label: opts.link.label || L.urlOpenLink || 'Open media URL ↗',
+        }
+      : undefined;
     const mergedOpts = {
       ...opts,
+      link,
       retryLabel: opts.retryLabel || L.retry || '重试',
       canRetry: () => !isRunning,
     };
@@ -758,9 +881,22 @@ function initToolInspector() {
       statusEl.appendChild(btn);
     }
 
+    const hasLink = Boolean(
+      opts.link && typeof opts.link.href === 'string' && /^https:\/\//i.test(opts.link.href),
+    );
+    if (hasLink) {
+      const a = document.createElement('a');
+      a.className = 'status-link';
+      a.href = opts.link.href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = opts.link.label || L.urlOpenLink || 'Open media URL ↗';
+      statusEl.appendChild(a);
+    }
+
     statusEl.classList.toggle('muted', !isError);
     statusEl.classList.toggle('error', isError);
-    statusEl.classList.toggle('has-action', hasAction);
+    statusEl.classList.toggle('has-action', hasAction || hasLink);
   }
 
   function formatFilterAnnouncement(rawQuery, visible, total) {
@@ -805,10 +941,11 @@ function initToolInspector() {
     }
   }
 
-  function render(report) {
+  function render(report, file = lastFile) {
     lastReport = report;
     window.__AICHECK_TOOL_LAST__ = report;
-    outEl.innerHTML = cfg.view(report, L);
+    const previewHtml = file ? renderPreviewCard(file) : '';
+    outEl.innerHTML = `${previewHtml}${cfg.view(report, L)}`;
     outEl.classList.remove('hidden');
     if (filterEl) {
       filterEl.value = '';
@@ -827,6 +964,7 @@ function initToolInspector() {
     if (isRunning) return;
     lastFile = file;
     isRunning = true;
+    syncUrlControls();
     const startedAt = performance.now();
     const category = fileCategory(file);
     try {
@@ -840,7 +978,7 @@ function initToolInspector() {
         await cfg.call(api, bytes, mime),
         document.documentElement.lang || 'en',
       );
-      render(report);
+      render(report, file);
       ga('analysis_completed', {
         result_category: resultCategory(report),
         duration_bucket: durationBucket(performance.now() - startedAt),
@@ -866,8 +1004,133 @@ function initToolInspector() {
       });
     } finally {
       isRunning = false;
+      syncUrlControls();
     }
   }
+
+  function statusForToolUrlError(err) {
+    if (err instanceof MediaUrlError) {
+      switch (err.code) {
+        case 'insecure_scheme':
+          return {
+            message:
+              L.urlHttpsOnly || 'Only https:// URLs are supported for local browser fetching.',
+            opts: { isError: true },
+          };
+        case 'invalid_url':
+          return {
+            message: L.urlInvalid || 'Please enter a valid https:// media URL.',
+            opts: { isError: true },
+          };
+        case 'cors_blocked':
+          return {
+            message:
+              L.urlCorsBlocked ||
+              'The remote host blocks direct browser access. Open the link, copy or save the media, then paste or drop it here.',
+            opts: {
+              isError: true,
+              link: err.url
+                ? { href: err.url, label: L.urlOpenLink || 'Open media URL ↗' }
+                : undefined,
+            },
+          };
+        case 'unsupported_type':
+          return {
+            message:
+              L.urlUnsupported || 'This URL did not return a media format supported by this tool.',
+            opts: { isError: true },
+          };
+        case 'too_large':
+          return {
+            message:
+              L.urlTooLarge ||
+              'This remote media exceeds the browser fetch size limit. Save it locally and select the file instead.',
+            opts: { isError: true },
+          };
+        default:
+          break;
+      }
+    }
+    return {
+      message: L.urlHttpError || 'Could not fetch this URL (the remote server returned an error).',
+      opts: { isError: true },
+    };
+  }
+
+  async function loadFromUrl(rawUrl) {
+    if (isRunning || isFetchingUrl) return;
+    isFetchingUrl = true;
+    syncUrlControls();
+    setStatus(L.urlFetching || 'Fetching remote media directly in your browser…');
+    let fetchedFile;
+    try {
+      const { file } = await fetchRemoteMedia(rawUrl, acceptRules);
+      fetchedFile = file;
+      if (urlInput) urlInput.value = '';
+    } catch (err) {
+      if (err?.code === 'aborted') return;
+      const { message, opts } = statusForToolUrlError(err);
+      setStatus(message, opts);
+      ga('analysis_error', {
+        sanitized_error_code: cleanToken(err?.code || 'url_fetch_error'),
+        file_category: 'url',
+      });
+      return;
+    } finally {
+      isFetchingUrl = false;
+      syncUrlControls();
+    }
+
+    if (fetchedFile) {
+      ga('file_select', {
+        file_category: fileCategory(fetchedFile),
+        mime_group: mimeGroup(fetchedFile.type || guessMime(fetchedFile.name)),
+        file_count_bucket: '1',
+      });
+      await run(fetchedFile);
+    }
+  }
+
+  urlForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    loadFromUrl(urlInput?.value || '');
+  });
+
+  function extractPastedFile(clipboardData) {
+    if (!clipboardData) return null;
+    if (clipboardData.items?.length) {
+      for (const item of Array.from(clipboardData.items)) {
+        if (item?.kind === 'file') {
+          const f = item.getAsFile?.();
+          if (f) return f;
+        }
+      }
+    }
+    return clipboardData.files?.[0] || null;
+  }
+
+  document.addEventListener('paste', (e) => {
+    if (isRunning || isFetchingUrl) return;
+    if (isEditableElement(e.target) || isEditableElement(document.activeElement)) return;
+    const pastedFile = extractPastedFile(e.clipboardData);
+    if (pastedFile) {
+      e.preventDefault();
+      if (fileInput) fileInput.value = '';
+      ga('file_select', {
+        file_category: fileCategory(pastedFile),
+        mime_group: mimeGroup(pastedFile.type || guessMime(pastedFile.name)),
+        file_count_bucket: '1',
+      });
+      run(pastedFile);
+      return;
+    }
+    const pastedUrl = extractClipboardUrl(e.clipboardData);
+    if (pastedUrl) {
+      e.preventDefault();
+      if (urlInput) urlInput.value = pastedUrl;
+      loadFromUrl(pastedUrl);
+    }
+  });
 
   fileInput?.addEventListener('change', (e) => {
     const f = e.target.files?.[0];
@@ -994,15 +1257,8 @@ function initToolInspector() {
       if (!ok) return;
     }
     const blob = new Blob([payloadText(payload)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = cfg.exportName || `${mount.dataset.tool}-report.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    downloadBlob(cfg.exportName || `${mount.dataset.tool}-report.json`, blob, 1000);
     ga('export_result', { export_type: 'json_full' });
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 
   setStatus(L.empty || '选择一个文件开始');
