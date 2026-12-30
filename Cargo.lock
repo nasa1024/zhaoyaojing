@@ -64,6 +64,7 @@ dependencies = [
  "infer",
  "kamadak-exif",
  "predicates",
+ "rayon",
  "rust-i18n",
  "rustfft",
  "serde",
