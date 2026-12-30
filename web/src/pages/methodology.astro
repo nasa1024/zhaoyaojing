@@ -1,8 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
-
-const SUPPORTED_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
-const DEFAULT_LANG = 'zh-CN';
+import { DEFAULT_LANG, SUPPORTED_LANGS } from '../data/site-chrome-i18n.js';
 
 function getUrlLang(pathname: string) {
   const segment = pathname.split('/').filter(Boolean)[0];

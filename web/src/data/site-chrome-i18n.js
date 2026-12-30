@@ -1,4 +1,135 @@
-export const SITE_CHROME_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
+export const DEFAULT_LANG = 'zh-CN';
+export const SUPPORTED_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
+export const SITE_CHROME_LANGS = SUPPORTED_LANGS;
+
+/** @type {Record<string, string>} */
+export const OG_LOCALE = {
+  'zh-CN': 'zh_CN',
+  'zh-TW': 'zh_TW',
+  en: 'en_US',
+  ja: 'ja_JP',
+  ko: 'ko_KR',
+  de: 'de_DE',
+  fr: 'fr_FR',
+  es: 'es_ES',
+  'pt-BR': 'pt_BR',
+};
+
+/** @type {[string, string][]} */
+export const FOOTER_LANGS = [
+  ['zh-CN', '中文（简）'],
+  ['zh-TW', '中文（繁）'],
+  ['en', 'English'],
+  ['ja', '日本語'],
+  ['ko', '한국어'],
+  ['de', 'Deutsch'],
+  ['fr', 'Français'],
+  ['es', 'Español'],
+  ['pt-BR', 'Português'],
+];
+
+/** @type {Record<string, Record<string, string>>} */
+export const NAV_LABELS = {
+  'zh-CN': {
+    tool: '检测工具',
+    platforms: '平台指南',
+    tools: '工具',
+    blog: '知识库',
+    about: '关于',
+    methodology: '方法论',
+    privacy: '隐私政策',
+    terms: '服务条款',
+    contact: '联系',
+  },
+  'zh-TW': {
+    tool: '檢測工具',
+    platforms: '平台指南',
+    tools: '工具',
+    blog: '知識庫',
+    about: '關於',
+    methodology: '方法論',
+    privacy: '隱私權政策',
+    terms: '服務條款',
+    contact: '聯絡',
+  },
+  en: {
+    tool: 'Detector',
+    platforms: 'Platform Guides',
+    tools: 'Tools',
+    blog: 'Knowledge Base',
+    about: 'About',
+    methodology: 'Methodology',
+    privacy: 'Privacy',
+    terms: 'Terms',
+    contact: 'Contact',
+  },
+  ja: {
+    tool: '検出ツール',
+    platforms: 'プラットフォームガイド',
+    tools: 'ツール',
+    blog: 'ナレッジベース',
+    about: '概要',
+    methodology: '方法論',
+    privacy: 'プライバシー',
+    terms: '利用規約',
+    contact: 'お問い合わせ',
+  },
+  ko: {
+    tool: '검사 도구',
+    platforms: '플랫폼 가이드',
+    tools: '도구',
+    blog: '지식 베이스',
+    about: '소개',
+    methodology: '방법론',
+    privacy: '개인정보',
+    terms: '약관',
+    contact: '문의',
+  },
+  de: {
+    tool: 'Detektor',
+    platforms: 'Plattform-Guides',
+    tools: 'Werkzeuge',
+    blog: 'Wissensbasis',
+    about: 'Über uns',
+    methodology: 'Methodik',
+    privacy: 'Datenschutz',
+    terms: 'Bedingungen',
+    contact: 'Kontakt',
+  },
+  fr: {
+    tool: 'Détecteur',
+    platforms: 'Guides plateformes',
+    tools: 'Outils',
+    blog: 'Base de connaissances',
+    about: 'À propos',
+    methodology: 'Méthodologie',
+    privacy: 'Confidentialité',
+    terms: 'Conditions',
+    contact: 'Contact',
+  },
+  es: {
+    tool: 'Detector',
+    platforms: 'Guías de plataformas',
+    tools: 'Herramientas',
+    blog: 'Base de conocimiento',
+    about: 'Acerca de',
+    methodology: 'Metodología',
+    privacy: 'Privacidad',
+    terms: 'Términos',
+    contact: 'Contacto',
+  },
+  'pt-BR': {
+    tool: 'Detector',
+    platforms: 'Guias de plataformas',
+    tools: 'Ferramentas',
+    blog: 'Base de conhecimento',
+    about: 'Sobre',
+    methodology: 'Metodologia',
+    privacy: 'Privacidade',
+    terms: 'Termos',
+    contact: 'Contato',
+  },
+};
 
 export const SITE_CHROME_LOCALES = {
   'zh-CN': {

@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand, ValueEnum};
+use std::num::NonZeroUsize;
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -53,6 +54,10 @@ pub struct CheckArgs {
     /// Enable deep pixel analysis (invisible watermark detection)
     #[arg(long)]
     pub deep: bool,
+
+    /// Number of parallel worker threads (defaults to available CPU cores; pass 1 to disable parallelism and avoid interleaved AIC_DEBUG=1 stderr output)
+    #[arg(short = 'j', long, value_name = "N")]
+    pub jobs: Option<NonZeroUsize>,
 }
 
 #[derive(clap::Args)]

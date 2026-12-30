@@ -1,4 +1,10 @@
-import { ensureWasm, getFfmpeg, terminateFfmpeg, EngineLoadError } from './engine-loader.js';
+import {
+  ensureWasm,
+  terminateWasmWorker,
+  getFfmpeg,
+  terminateFfmpeg,
+  EngineLoadError,
+} from './engine-loader.js';
 import {
   saveHistory,
   renderHistory,
@@ -7,6 +13,7 @@ import {
   clearHistory,
 } from './history.js';
 import { escapeHtml, labelForConfidence } from './format.js';
+import { ga } from './analytics.js';
 import {
   BATCH_FILTERS,
   matchesBatchFilter,
@@ -74,10 +81,8 @@ export function initDetector() {
   let isAnalyzing = false;
   let isFetchingUrl = false;
   let activeAbortController = null;
-  let lastSingleReport = null;
-  let lastSinglePreview = null;
+  let activeViewState = { mode: 'empty' };
   let lastStatusSpec = null;
-  let activeBatchFilter = 'all';
 
   const queuePreviews = createPreviewManager();
   const reportPreviews = createPreviewManager();
@@ -115,8 +120,12 @@ export function initDetector() {
   });
 
   historyClearEl?.addEventListener('click', () => {
+    const wasFocused = document.activeElement === historyClearEl;
     clearHistory();
     refreshHistory();
+    if (wasFocused) {
+      historyToggleEl?.focus();
+    }
   });
   setStatus(t('status.ready'));
   if (fileInput?.files?.length) {
@@ -126,11 +135,8 @@ export function initDetector() {
   syncAnalyzeButton();
 
   expertModeEl?.addEventListener('change', () => {
-    if (lastSingleReport && !reportEl.classList.contains('hidden')) {
-      renderResult(reportEl, lastSingleReport, {
-        expert: expertModeEl.checked,
-        preview: lastSinglePreview,
-      });
+    if (!reportEl.classList.contains('hidden')) {
+      renderActiveView({ flash: false });
     }
   });
 
@@ -152,20 +158,10 @@ export function initDetector() {
         : undefined;
       setStatus(t(lastStatusSpec.messageKey), { ...lastStatusSpec, retryLabel, link });
     }
-    if (!reportEl.classList.contains('hidden') && reportEl._lastReports) {
-      renderReports(reportEl._lastReports);
-    } else if (lastSingleReport && !reportEl.classList.contains('hidden')) {
-      renderResult(reportEl, lastSingleReport, {
-        expert: expertModeEl?.checked ?? false,
-        preview: lastSinglePreview,
-      });
+    if (!reportEl.classList.contains('hidden')) {
+      renderActiveView({ flash: false });
     }
   });
-
-  // ─── GA4 helper ──────────────────────────────────────────────────
-  function ga(name, params = {}) {
-    if (typeof window.gtag === 'function') window.gtag('event', name, params);
-  }
 
   // ─── File selection & additive queue ─────────────────────────────
   function fileQueueKey(file) {
@@ -432,6 +428,20 @@ export function initDetector() {
     });
   }
 
+  async function runWasmCall(promiseFactory, signal) {
+    throwIfAborted(signal);
+    const onAbort = () => {
+      wasmApi = null;
+      terminateWasmWorker();
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      return await raceWithAbort(promiseFactory(), signal);
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
   // ─── Analyze ─────────────────────────────────────────────────────
   async function runAnalysis() {
     if (isAnalyzing) return;
@@ -460,7 +470,7 @@ export function initDetector() {
         }
       }
       setStatus(t('status.loading_engine') || '正在加载检测引擎…');
-      wasmApi = await raceWithAbort(ensureWasm(), signal);
+      wasmApi = await runWasmCall(() => ensureWasm(), signal);
       throwIfAborted(signal);
       setStatus(t('status.analyzing'));
       ga('analysis_started', { file_count: selectedFiles.length });
@@ -495,8 +505,7 @@ export function initDetector() {
         file_count: results.length,
       });
 
-      activeBatchFilter = 'all';
-      renderReports(results);
+      renderReports(results, { filter: 'all', flash: true });
       saveHistory(results);
       refreshHistory();
 
@@ -514,7 +523,7 @@ export function initDetector() {
     } catch (error) {
       if (isAbortError(error) || signal.aborted) {
         if (results.length > 0) {
-          renderReports(results);
+          renderReports(results, { filter: 'all', flash: true });
         } else if (reportEl.classList.contains('hidden')) {
           emptyStateEl.classList.remove('hidden');
         }
@@ -557,7 +566,7 @@ export function initDetector() {
       isAnalyzing = true;
       syncAnalyzeButton();
       setStatus(t('status.analyzing'));
-      wasmApi = await raceWithAbort(ensureWasm(), signal);
+      wasmApi = await runWasmCall(() => ensureWasm(), signal);
       throwIfAborted(signal);
 
       for (const entry of results) {
@@ -578,7 +587,8 @@ export function initDetector() {
         }
       }
 
-      renderReports(results);
+      const preservedFilter = activeViewState.mode === 'batch' ? activeViewState.filter : 'all';
+      renderReports(results, { filter: preservedFilter, flash: true });
       saveHistory(results);
       refreshHistory();
 
@@ -625,10 +635,13 @@ export function initDetector() {
 
   async function analyzeFile(file, bytes, signal) {
     throwIfAborted(signal);
-    const analyzePromise = wasmApi.analyzeMedia
-      ? wasmApi.analyzeMedia(bytes, file.name)
-      : wasmApi.analyzeImage(bytes, file.name);
-    const rawReport = await raceWithAbort(analyzePromise, signal);
+    const rawReport = await runWasmCall(
+      () =>
+        wasmApi.analyzeMedia
+          ? wasmApi.analyzeMedia(bytes, file.name)
+          : wasmApi.analyzeImage(bytes, file.name),
+      signal,
+    );
     throwIfAborted(signal);
     const report = await raceWithAbort(localizeEngineReport(rawReport), signal);
     throwIfAborted(signal);
@@ -638,7 +651,11 @@ export function initDetector() {
     }
 
     try {
-      const frameReports = await analyzeVideoFrames(file, bytes, signal);
+      // bytes.buffer may have been transferred to the WASM worker; re-read from file
+      // only when video frame extraction actually runs (matching retryVideoFrames).
+      const videoBytes = new Uint8Array(await raceWithAbort(file.arrayBuffer(), signal));
+      throwIfAborted(signal);
+      const frameReports = await analyzeVideoFrames(file, videoBytes, signal);
       throwIfAborted(signal);
       return {
         report: mergeFrameReports(report, frameReports),
@@ -670,13 +687,14 @@ export function initDetector() {
     for (const frame of frames) {
       throwIfAborted(signal);
       if (!frame?.rgba || !frame.width || !frame.height) continue;
-      const rawFrameReport = await raceWithAbort(
-        wasmApi.analyzeVideoFrameRgba(
-          frame.rgba,
-          Number(frame.width),
-          Number(frame.height),
-          Number(frame.timestamp ?? frame.timestamp_seconds ?? 0),
-        ),
+      const rawFrameReport = await runWasmCall(
+        () =>
+          wasmApi.analyzeVideoFrameRgba(
+            frame.rgba,
+            Number(frame.width),
+            Number(frame.height),
+            Number(frame.timestamp ?? frame.timestamp_seconds ?? 0),
+          ),
         signal,
       );
       throwIfAborted(signal);
@@ -685,15 +703,176 @@ export function initDetector() {
     return reports;
   }
 
-  async function extractVideoFrames(file, bytes, signal) {
+  const VIDEO_FRAME_WIDTH = 320;
+  const VIDEO_FRAME_HEIGHT = 180;
+  const NATIVE_VIDEO_METADATA_TIMEOUT_MS = 3000;
+  const NATIVE_VIDEO_SEEK_TIMEOUT_MS = 3000;
+
+  function computeSampleTimestamps(duration) {
+    return Number.isFinite(duration) && duration > 0
+      ? [duration * 0.25, duration * 0.5, duration * 0.75]
+      : [1, 2, 3];
+  }
+
+  function clampSeekTarget(targetSeconds, duration, seekableEnd = Number.NaN) {
+    const safeTarget = Number.isFinite(targetSeconds) ? Math.max(0, targetSeconds) : 0;
+    let upperBound = Number.POSITIVE_INFINITY;
+    if (Number.isFinite(duration) && duration > 0) {
+      upperBound = Math.min(upperBound, Math.max(0, duration - 0.001));
+    }
+    if (Number.isFinite(seekableEnd) && seekableEnd > 0) {
+      upperBound = Math.min(upperBound, Math.max(0, seekableEnd - 0.001));
+    }
+    return Number.isFinite(upperBound) ? Math.min(safeTarget, upperBound) : safeTarget;
+  }
+
+  function waitForVideoEvent(video, eventNames, timeoutMs, signal) {
+    if (signal?.aborted) return Promise.reject(createAbortError());
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        if (timer !== null) window.clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        for (const name of eventNames) {
+          video.removeEventListener(name, onSuccess);
+        }
+        video.removeEventListener('error', onError);
+      };
+      const finish = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        fn(value);
+      };
+      const onSuccess = () => finish(resolve);
+      const onError = () => finish(reject, new Error('Native video decode error'));
+      const onAbort = () => finish(reject, createAbortError());
+      const timer = window.setTimeout(
+        () => finish(reject, new Error(`Timed out waiting for video ${eventNames[0]}`)),
+        timeoutMs,
+      );
+
+      signal?.addEventListener('abort', onAbort, { once: true });
+      for (const name of eventNames) {
+        video.addEventListener(name, onSuccess, { once: true });
+      }
+      video.addEventListener('error', onError, { once: true });
+    });
+  }
+
+  async function extractVideoFramesNative(file, signal) {
     throwIfAborted(signal);
-    if (typeof window.__AICHECK_TEST_FRAME_EXTRACTOR__ === 'function') {
-      return await raceWithAbort(
-        window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, bytes, signal),
+    const video = document.createElement('video');
+    const canvas = document.createElement('canvas');
+    canvas.width = VIDEO_FRAME_WIDTH;
+    canvas.height = VIDEO_FRAME_HEIGHT;
+    const url = URL.createObjectURL(file);
+    let detectedDuration = Number.NaN;
+
+    try {
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) {
+        throw new Error('2D canvas context unavailable');
+      }
+
+      video.preload = 'auto';
+      video.muted = true;
+      video.playsInline = true;
+
+      const metadataPromise = waitForVideoEvent(
+        video,
+        ['loadedmetadata'],
+        NATIVE_VIDEO_METADATA_TIMEOUT_MS,
         signal,
       );
-    }
+      video.src = url;
+      video.load();
+      await metadataPromise;
+      throwIfAborted(signal);
 
+      detectedDuration = video.duration;
+      if (!video.videoWidth || !video.videoHeight) {
+        throw new Error('Video stream has no decodable dimensions');
+      }
+
+      const seekableEnd =
+        video.seekable && video.seekable.length > 0
+          ? video.seekable.end(video.seekable.length - 1)
+          : Number.NaN;
+      const timestamps = computeSampleTimestamps(detectedDuration);
+      const frames = [];
+
+      for (const timestampSeconds of timestamps) {
+        throwIfAborted(signal);
+        const seekTarget = clampSeekTarget(timestampSeconds, detectedDuration, seekableEnd);
+        const timestamp = Math.max(0, Math.round(seekTarget * 10) / 10);
+
+        try {
+          if (Math.abs(video.currentTime - seekTarget) < 0.001) {
+            if (video.readyState < 2) {
+              await waitForVideoEvent(
+                video,
+                ['loadeddata', 'canplay', 'seeked'],
+                NATIVE_VIDEO_SEEK_TIMEOUT_MS,
+                signal,
+              );
+            }
+          } else {
+            const seekPromise = waitForVideoEvent(
+              video,
+              ['seeked'],
+              NATIVE_VIDEO_SEEK_TIMEOUT_MS,
+              signal,
+            );
+            video.currentTime = seekTarget;
+            await seekPromise;
+          }
+          throwIfAborted(signal);
+
+          ctx.clearRect(0, 0, VIDEO_FRAME_WIDTH, VIDEO_FRAME_HEIGHT);
+          ctx.drawImage(video, 0, 0, VIDEO_FRAME_WIDTH, VIDEO_FRAME_HEIGHT);
+          const imageData = ctx.getImageData(0, 0, VIDEO_FRAME_WIDTH, VIDEO_FRAME_HEIGHT);
+          const rgba = new Uint8Array(
+            imageData.data.buffer,
+            imageData.data.byteOffset,
+            imageData.data.byteLength,
+          );
+          if (rgba.length === VIDEO_FRAME_WIDTH * VIDEO_FRAME_HEIGHT * 4) {
+            frames.push({
+              rgba,
+              width: VIDEO_FRAME_WIDTH,
+              height: VIDEO_FRAME_HEIGHT,
+              timestamp,
+            });
+          }
+        } catch (error) {
+          if (isAbortError(error) || signal?.aborted) throw createAbortError();
+          if (video.error) throw error;
+          // Skip an unseekable timestamp and continue to remaining samples.
+        }
+      }
+
+      return { frames, duration: detectedDuration };
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted) {
+        throw createAbortError();
+      }
+      error.detectedDuration = detectedDuration;
+      throw error;
+    } finally {
+      try {
+        video.pause();
+      } catch {}
+      video.removeAttribute('src');
+      video.load();
+      URL.revokeObjectURL(url);
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
+
+  async function extractVideoFramesWithFfmpeg(file, bytes, signal, duration = Number.NaN) {
+    throwIfAborted(signal);
     let activeFfmpeg = null;
     const onAbort = () => {
       terminateFfmpeg(activeFfmpeg);
@@ -709,18 +888,10 @@ export function initDetector() {
         }
         return instance;
       });
-      const [ffmpeg, duration] = await raceWithAbort(
-        Promise.all([ffmpegPromise, getVideoDuration(file, signal)]),
-        signal,
-      );
+      const ffmpeg = await raceWithAbort(ffmpegPromise, signal);
       throwIfAborted(signal);
       const inputName = `input-${Date.now()}-${safeFfmpegName(file.name)}`;
-      const outputWidth = 320;
-      const outputHeight = 180;
-      const timestamps =
-        Number.isFinite(duration) && duration > 0
-          ? [duration * 0.25, duration * 0.5, duration * 0.75]
-          : [1, 2, 3];
+      const timestamps = computeSampleTimestamps(duration);
       const frames = [];
 
       await raceWithAbort(ffmpeg.writeFile(inputName, bytes), signal);
@@ -737,7 +908,7 @@ export function initDetector() {
             '-frames:v',
             '1',
             '-vf',
-            `scale=${outputWidth}:${outputHeight},format=rgba`,
+            `scale=${VIDEO_FRAME_WIDTH}:${VIDEO_FRAME_HEIGHT},format=rgba`,
             '-f',
             'rawvideo',
             outputName,
@@ -747,8 +918,13 @@ export function initDetector() {
           if (code !== 0) continue;
           const data = await raceWithAbort(ffmpeg.readFile(outputName), signal);
           throwIfAborted(signal);
-          if (data?.length === outputWidth * outputHeight * 4) {
-            frames.push({ rgba: data, width: outputWidth, height: outputHeight, timestamp });
+          if (data?.length === VIDEO_FRAME_WIDTH * VIDEO_FRAME_HEIGHT * 4) {
+            frames.push({
+              rgba: data,
+              width: VIDEO_FRAME_WIDTH,
+              height: VIDEO_FRAME_HEIGHT,
+              timestamp,
+            });
           }
           try {
             await ffmpeg.deleteFile(outputName);
@@ -778,31 +954,33 @@ export function initDetector() {
     }
   }
 
-  function getVideoDuration(file, signal) {
-    if (signal?.aborted) return Promise.resolve(Number.NaN);
-    return new Promise((resolve) => {
-      const video = document.createElement('video');
-      const url = URL.createObjectURL(file);
-      let done = false;
-      const timer = window.setTimeout(() => cleanup(Number.NaN), 3000);
-      const onAbort = () => cleanup(Number.NaN);
-      const cleanup = (value) => {
-        if (done) return;
-        done = true;
-        window.clearTimeout(timer);
-        signal?.removeEventListener('abort', onAbort);
-        URL.revokeObjectURL(url);
-        video.removeAttribute('src');
-        video.load();
-        resolve(value);
-      };
-      signal?.addEventListener('abort', onAbort, { once: true });
-      video.preload = 'metadata';
-      video.muted = true;
-      video.onloadedmetadata = () => cleanup(video.duration);
-      video.onerror = () => cleanup(Number.NaN);
-      video.src = url;
-    });
+  async function extractVideoFrames(file, bytes, signal) {
+    throwIfAborted(signal);
+    if (typeof window.__AICHECK_TEST_FRAME_EXTRACTOR__ === 'function') {
+      return await raceWithAbort(
+        window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, bytes, signal),
+        signal,
+      );
+    }
+
+    let detectedDuration = Number.NaN;
+    try {
+      const nativeResult = await extractVideoFramesNative(file, signal);
+      detectedDuration = nativeResult.duration;
+      if (nativeResult.frames.length > 0) {
+        return nativeResult.frames;
+      }
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted) {
+        throw createAbortError();
+      }
+      if (Number.isFinite(error?.detectedDuration)) {
+        detectedDuration = error.detectedDuration;
+      }
+      console.warn('Native video frame extraction failed; falling back to FFmpeg', error);
+    }
+
+    return await extractVideoFramesWithFfmpeg(file, bytes, signal, detectedDuration);
   }
 
   function mergeFrameReports(baseReport, frameReports) {
@@ -878,35 +1056,43 @@ export function initDetector() {
     }
   }
 
-  // ─── Render: multi-file reports ──────────────────────────────────
-  function renderReports(results) {
-    reportEl._lastReports = results;
-    const previewMap = reportPreviews.sync(
-      results.map((r, idx) => ({
-        key: `${idx}::${fileQueueKey(r.file)}`,
-        file: r.file,
-      })),
-    );
+  // ─── Render: active report view ──────────────────────────────────
+  function renderActiveView({ flash = false } = {}) {
+    if (activeViewState.mode === 'empty') return;
+
     emptyStateEl.classList.add('hidden');
     reportEl.classList.remove('hidden');
 
-    // Draw the eye to the fresh report
-    const resultCard = document.getElementById('result-card');
-    if (resultCard) {
-      resultCard.classList.remove('flash');
-      void resultCard.offsetWidth; // restart the animation
-      resultCard.classList.add('flash');
+    if (flash) {
+      // Draw the eye to the fresh report
+      const resultCard = document.getElementById('result-card');
+      if (resultCard) {
+        resultCard.classList.remove('flash');
+        void resultCard.offsetWidth; // restart the animation
+        resultCard.classList.add('flash');
+      }
     }
 
-    if (results.length === 1) {
-      const singlePreview = previewMap.get(`0::${fileQueueKey(results[0].file)}`) || null;
-      renderSingleReport(results[0].report, { preview: singlePreview, preserveBatch: true });
+    const expertOn = expertModeEl?.checked ?? false;
+
+    if (activeViewState.mode === 'single' || activeViewState.mode === 'history') {
+      renderResult(reportEl, activeViewState.report, {
+        expert: expertOn,
+        preview: activeViewState.preview || null,
+      });
       return;
     }
 
+    if (activeViewState.mode !== 'batch') return;
+
+    const { results, previewMap } = activeViewState;
+    const getActiveFilter = () =>
+      activeViewState.mode === 'batch' && BATCH_FILTERS.includes(activeViewState.filter)
+        ? activeViewState.filter
+        : 'all';
+
     // Summary bar for batch
     const aiCount = results.filter((r) => r.report.ai_generated).length;
-    const expertOn = expertModeEl?.checked ?? false;
     const filterFallbacks = {
       all: 'All',
       ai: 'AI detected',
@@ -915,9 +1101,10 @@ export function initDetector() {
       medium: 'Medium',
       low: 'Low',
     };
+    const initialFilter = getActiveFilter();
     const filterPillsHtml = BATCH_FILTERS.map((key) => {
       const count = filterBatchResults(results, key).length;
-      const isActive = key === activeBatchFilter;
+      const isActive = key === initialFilter;
       const label = t(`batch.filter.${key}`) || filterFallbacks[key];
       return `<button type="button" class="batch-filter-pill${isActive ? ' is-active' : ''}" data-batch-filter="${key}" aria-pressed="${isActive ? 'true' : 'false'}">${escapeHtml(label)} <span class="batch-filter-count">${count}</span></button>`;
     }).join('');
@@ -970,16 +1157,19 @@ export function initDetector() {
     });
 
     const applyBatchFilter = (filter) => {
-      activeBatchFilter = BATCH_FILTERS.includes(filter) ? filter : 'all';
+      const nextFilter = BATCH_FILTERS.includes(filter) ? filter : 'all';
+      if (activeViewState.mode === 'batch') {
+        activeViewState.filter = nextFilter;
+      }
       let visibleCount = 0;
       reportEl.querySelectorAll('.batch-item').forEach((itemEl) => {
         const idx = Number(itemEl.dataset.batchIdx);
-        const visible = matchesBatchFilter(results[idx], activeBatchFilter);
+        const visible = matchesBatchFilter(results[idx], nextFilter);
         itemEl.classList.toggle('hidden', !visible);
         if (visible) visibleCount += 1;
       });
       reportEl.querySelectorAll('.batch-filter-pill').forEach((pillEl) => {
-        const active = pillEl.dataset.batchFilter === activeBatchFilter;
+        const active = pillEl.dataset.batchFilter === nextFilter;
         pillEl.classList.toggle('is-active', active);
         pillEl.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
@@ -999,7 +1189,7 @@ export function initDetector() {
       });
     };
 
-    applyBatchFilter(activeBatchFilter);
+    applyBatchFilter(initialFilter);
 
     reportEl.querySelector('.batch-filters')?.addEventListener('click', (event) => {
       const pill = event.target?.closest?.('.batch-filter-pill[data-batch-filter]');
@@ -1008,13 +1198,14 @@ export function initDetector() {
     });
 
     document.getElementById('share-btn')?.addEventListener('click', () => {
-      copyReport(filterBatchResults(results, activeBatchFilter));
+      copyReport(filterBatchResults(results, getActiveFilter()));
     });
     document.getElementById('export-csv-btn')?.addEventListener('click', () => {
-      const subset = filterBatchResults(results, activeBatchFilter);
+      const currentFilter = getActiveFilter();
+      const subset = filterBatchResults(results, currentFilter);
       if (!subset.length) return;
       const csv = buildBatchCsv(subset, deriveEvidenceState);
-      const suffix = activeBatchFilter === 'all' ? '' : `-${activeBatchFilter}`;
+      const suffix = currentFilter === 'all' ? '' : `-${currentFilter}`;
       downloadBlob(
         `aicheck365-batch-report${suffix}.csv`,
         new Blob([csv], { type: 'text/csv;charset=utf-8' }),
@@ -1022,10 +1213,11 @@ export function initDetector() {
       ga('report_exported', { format: 'batch_csv' });
     });
     document.getElementById('export-json-btn')?.addEventListener('click', () => {
-      const subset = filterBatchResults(results, activeBatchFilter);
+      const currentFilter = getActiveFilter();
+      const subset = filterBatchResults(results, currentFilter);
       if (!subset.length) return;
-      const json = buildBatchJson(results, subset, activeBatchFilter, deriveEvidenceState);
-      const suffix = activeBatchFilter === 'all' ? '' : `-${activeBatchFilter}`;
+      const json = buildBatchJson(results, subset, currentFilter, deriveEvidenceState);
+      const suffix = currentFilter === 'all' ? '' : `-${currentFilter}`;
       downloadBlob(
         `aicheck365-batch-report${suffix}.json`,
         new Blob([json], { type: 'application/json;charset=utf-8' }),
@@ -1034,15 +1226,44 @@ export function initDetector() {
     });
   }
 
-  function renderSingleReport(report, { preview = null, preserveBatch = false } = {}) {
-    if (!preserveBatch) {
-      reportEl._lastReports = null;
-      if (!preview) reportPreviews.clear();
+  // ─── Render: multi-file reports ──────────────────────────────────
+  function renderReports(results, { filter = 'all', flash = true } = {}) {
+    if (!results?.length) {
+      reportPreviews.clear();
+      activeViewState = { mode: 'empty' };
+      return;
     }
-    lastSingleReport = report;
-    lastSinglePreview = preview;
-    const expertOn = expertModeEl?.checked ?? false;
-    renderResult(reportEl, report, { expert: expertOn, preview });
+
+    const previewMap = reportPreviews.sync(
+      results.map((r, idx) => ({
+        key: `${idx}::${fileQueueKey(r.file)}`,
+        file: r.file,
+      })),
+    );
+
+    if (results.length === 1) {
+      const singlePreview = previewMap.get(`0::${fileQueueKey(results[0].file)}`) || null;
+      renderSingleReport(results[0].report, { mode: 'single', flash, preview: singlePreview });
+      return;
+    }
+
+    activeViewState = {
+      mode: 'batch',
+      results,
+      previewMap,
+      filter: BATCH_FILTERS.includes(filter) ? filter : 'all',
+    };
+    renderActiveView({ flash });
+  }
+
+  function renderSingleReport(report, { mode = 'single', flash = false, preview = null } = {}) {
+    if (!preview) reportPreviews.clear();
+    activeViewState = {
+      mode: mode === 'history' ? 'history' : 'single',
+      report,
+      preview,
+    };
+    renderActiveView({ flash });
   }
 
   // ─── Share / copy ────────────────────────────────────────────────

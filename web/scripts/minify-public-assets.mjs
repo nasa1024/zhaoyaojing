@@ -9,6 +9,8 @@ const rootDir = path.resolve(__dirname, '..');
 
 const CSS_FILES = ['tokens.css', 'style.css', 'polish.css'];
 const FULL_MINIFY_JS_FILES = [
+  'scripts/c2pa-provenance.js',
+  'scripts/client-helpers.js',
   'scripts/consent.js',
   'scripts/header-controls.js',
   'scripts/hero-tilt.js',

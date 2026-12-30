@@ -1,4 +1,6 @@
 ---
+import { escapeHtml } from '../scripts/format.js';
+
 interface Props {
   lang: string;
   pagePath: string;
@@ -4846,14 +4848,6 @@ const pageKey = (
   ['about', 'contact', 'privacy', 'terms'].includes(pagePath) ? pagePath : 'about'
 ) as keyof LocaleLegalContent;
 const data: LegalPageData = CONTENT[resolvedLang]?.[pageKey] ?? CONTENT.en[pageKey];
-
-function escapeHtml(str: string) {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 function renderInline(parts: InlinePart[]) {
   return parts

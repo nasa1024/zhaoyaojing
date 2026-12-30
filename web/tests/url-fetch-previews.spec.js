@@ -264,6 +264,7 @@ test.describe('Client-side URL fetch and object-URL media previews', () => {
       { name: 'fresh.png', mimeType: 'image/png', buffer: TINY_PNG },
     ]);
     await page.click('#analyze-btn');
+    await expect(page.locator('#report .batch-item')).toHaveCount(0);
     await expect(page.locator('#report .case-file-name')).toHaveText('fresh.png');
     const afterNewBatch = await page.evaluate(() => window.__OBJ_URL_SPY__.revoked.length);
     expect(afterNewBatch).toBeGreaterThanOrEqual(beforeNewBatch + 2);
