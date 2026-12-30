@@ -132,7 +132,7 @@ export function renderHistory({
       if (!item?.report) return;
       emptyStateEl.classList.add('hidden');
       reportEl.classList.remove('hidden');
-      renderSingleReport(item.report);
+      renderSingleReport(item.report, { mode: 'history' });
       reportEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
     el.addEventListener('click', openHistoryItem);

@@ -97,7 +97,7 @@ pub(crate) fn detect(data: &[u8]) -> Vec<Mp4MetadataHit> {
 
     let entries = extract_ilst_entries(data);
     let mdat_prefix = get_box(data, 0, data.len(), b"mdat").map(|(start, end)| {
-        let scan_end = end.min(start + 1_048_576);
+        let scan_end = end.min(start.saturating_add(1_048_576));
         &data[start..scan_end]
     });
     detect_from_parts(&entries, mdat_prefix)
@@ -149,29 +149,29 @@ pub(crate) fn inspect(data: &[u8]) -> Mp4Inspection {
 }
 
 fn read_u32_be(data: &[u8], offset: usize) -> Option<u32> {
-    if offset + 4 > data.len() {
-        return None;
-    }
-    Some(u32::from_be_bytes([
-        data[offset],
-        data[offset + 1],
-        data[offset + 2],
-        data[offset + 3],
-    ]))
+    let bytes: [u8; 4] = data.get(offset..offset.checked_add(4)?)?.try_into().ok()?;
+    Some(u32::from_be_bytes(bytes))
 }
 
 fn find_boxes(data: &[u8], start: usize, end: usize) -> Vec<BoxInfo> {
+    let end = end.min(data.len());
     let mut boxes = Vec::new();
     let mut pos = start;
-    while pos + 8 <= end {
+    while let Some(header_end) = pos.checked_add(8) {
+        if header_end > end {
+            break;
+        }
         let size = match read_u32_be(data, pos) {
             Some(s) => s as u64,
             None => break,
         };
         let mut box_type = [0u8; 4];
-        box_type.copy_from_slice(&data[pos + 4..pos + 8]);
+        box_type.copy_from_slice(&data[pos + 4..header_end]);
         let (content_start, actual_size) = if size == 1 {
-            if pos + 16 > end {
+            let Some(ext_end) = pos.checked_add(16) else {
+                break;
+            };
+            if ext_end > end {
                 break;
             }
             let ext = u64::from_be_bytes([
@@ -184,16 +184,22 @@ fn find_boxes(data: &[u8], start: usize, end: usize) -> Vec<BoxInfo> {
                 data[pos + 14],
                 data[pos + 15],
             ]);
-            (pos + 16, ext)
+            if ext < 16 {
+                break;
+            }
+            (ext_end, ext)
         } else if size == 0 {
-            (pos + 8, (end - pos) as u64)
+            (header_end, (end - pos) as u64)
         } else {
-            (pos + 8, size)
+            if size < 8 {
+                break;
+            }
+            (header_end, size)
         };
-        if actual_size < 8 {
+        let box_end = (pos as u64).saturating_add(actual_size).min(end as u64) as usize;
+        if box_end <= pos || content_start > box_end {
             break;
         }
-        let box_end = (pos as u64 + actual_size).min(end as u64) as usize;
         boxes.push(BoxInfo {
             box_start: pos,
             box_type,
@@ -231,7 +237,7 @@ fn parse_ftyp(data: &[u8]) -> (Option<String>, Option<u32>, Vec<String>) {
     let Some((start, end)) = get_box(data, 0, data.len().min(512), b"ftyp") else {
         return (None, None, Vec::new());
     };
-    if start + 8 > end {
+    if end.saturating_sub(start) < 8 {
         return (None, None, Vec::new());
     }
     let major_brand = std::str::from_utf8(&data[start..start + 4])
@@ -280,7 +286,7 @@ fn summarize_boxes(
         });
 
         let child_start = if &item.box_type == b"meta" {
-            (item.content_start + 4).min(item.box_end)
+            item.content_start.saturating_add(4).min(item.box_end)
         } else {
             item.content_start
         };
@@ -316,12 +322,12 @@ fn contains_ascii_case(data: &[u8], needle: &[u8]) -> bool {
         .any(|window| window.eq_ignore_ascii_case(needle))
 }
 
-fn parse_ilst_standard(data: &[u8], start: usize, end: usize) -> Vec<(String, String)> {
+pub(crate) fn parse_ilst_standard(data: &[u8], start: usize, end: usize) -> Vec<(String, String)> {
     let mut results = Vec::new();
     for item in find_boxes(data, start, end) {
         let key = box_type_to_string(&item.box_type);
         if let Some((data_cs, data_ce)) = get_box(data, item.content_start, item.box_end, b"data") {
-            if data_ce - data_cs >= 8 {
+            if data_ce.saturating_sub(data_cs) >= 8 {
                 let value = String::from_utf8_lossy(&data[data_cs + 8..data_ce])
                     .trim_matches('\0')
                     .to_string();
@@ -387,7 +393,7 @@ fn parse_ilst_keyed(
             format!("idx:{}", idx)
         };
         if let Some((data_cs, data_ce)) = get_box(data, item.content_start, item.box_end, b"data") {
-            if data_ce - data_cs >= 8 {
+            if data_ce.saturating_sub(data_cs) >= 8 {
                 let value = String::from_utf8_lossy(&data[data_cs + 8..data_ce])
                     .trim_matches('\0')
                     .to_string();
@@ -409,7 +415,9 @@ pub(crate) fn extract_ilst_entries_from_moov(moov_content: &[u8]) -> Vec<(String
         Some(m) => m,
         None => return vec![],
     };
-    let meta_content = meta.0 + 4;
+    let Some(meta_content) = meta.0.checked_add(4) else {
+        return vec![];
+    };
     if meta_content >= meta.1 {
         return vec![];
     }
@@ -431,7 +439,10 @@ fn extract_ilst_entries(data: &[u8]) -> Vec<(String, String)> {
         Some(m) => m,
         None => return vec![],
     };
-    extract_ilst_entries_from_moov(&data[moov.0..moov.1])
+    let Some(moov_content) = data.get(moov.0..moov.1) else {
+        return vec![];
+    };
+    extract_ilst_entries_from_moov(moov_content)
 }
 
 fn detect_ilst_tools(entries: &[(String, String)]) -> Vec<Mp4MetadataHit> {
@@ -808,5 +819,118 @@ mod tests {
         let hits = detect(&mp4);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].tool.as_deref(), Some("sora"));
+    }
+
+    fn build_mp4_ext_box(box_type: &[u8; 4], ext_size: u64, payload: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(16 + payload.len());
+        out.extend_from_slice(&1u32.to_be_bytes());
+        out.extend_from_slice(box_type);
+        out.extend_from_slice(&ext_size.to_be_bytes());
+        out.extend_from_slice(payload);
+        out
+    }
+
+    fn wrap_ilst_in_mp4(ilst_payload: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        let mut meta_payload = vec![0u8; 4]; // fullbox version + flags
+        meta_payload.extend_from_slice(&build_mp4_box(b"ilst", ilst_payload));
+        let moov_content = build_mp4_box(b"udta", &build_mp4_box(b"meta", &meta_payload));
+        let mut mp4 = build_mp4_box(b"ftyp", b"isom");
+        mp4.extend_from_slice(&build_mp4_box(b"moov", &moov_content));
+        (moov_content, mp4)
+    }
+
+    #[test]
+    fn test_find_boxes_extended_size_overflow_clamps_and_terminates() {
+        for ext_size in [0xFFFF_FFFF_FFFF_FFF8u64, u64::MAX] {
+            let mut ilst_payload = build_mp4_box(b"free", b"");
+            ilst_payload.extend_from_slice(&build_mp4_ext_box(
+                &[0xa9, b't', b'o', b'o'],
+                ext_size,
+                b"",
+            ));
+
+            let boxes = find_boxes(&ilst_payload, 0, ilst_payload.len());
+            assert_eq!(boxes.len(), 2);
+            assert_eq!(&boxes[0].box_type, b"free");
+            assert_eq!(&boxes[1].box_type, &[0xa9, b't', b'o', b'o']);
+            assert_eq!(boxes[1].box_start, 8);
+            assert_eq!(boxes[1].content_start, 24);
+            assert_eq!(boxes[1].box_end, ilst_payload.len());
+
+            let (moov_content, mp4) = wrap_ilst_in_mp4(&ilst_payload);
+            assert!(extract_ilst_entries_from_moov(&moov_content).is_empty());
+            assert!(detect(&mp4).is_empty());
+            let inspection = inspect(&mp4);
+            assert!(!inspection.boxes.is_empty());
+            assert!(inspection.ilst_entries.is_empty());
+            assert!(inspection.hits.is_empty());
+        }
+    }
+
+    #[test]
+    fn test_find_boxes_rejects_extended_size_below_16() {
+        for ext_size in 0u64..16 {
+            let buf = build_mp4_ext_box(b"data", ext_size, b"");
+            assert!(
+                find_boxes(&buf, 0, buf.len()).is_empty(),
+                "expected ext_size={ext_size} to be rejected"
+            );
+        }
+
+        // Case 2: 16-byte extended 'data' box with ext=8 inside ilst/©too must not panic
+        for ext_size in 8u64..=15 {
+            let bad_data = build_mp4_ext_box(b"data", ext_size, b"");
+            let ilst_item = build_mp4_box(&[0xa9, b't', b'o', b'o'], &bad_data);
+            let (moov_content, mp4) = wrap_ilst_in_mp4(&ilst_item);
+
+            assert!(extract_ilst_entries_from_moov(&moov_content).is_empty());
+            assert!(detect(&mp4).is_empty());
+            let inspection = inspect(&mp4);
+            assert!(inspection.ilst_entries.is_empty());
+            assert!(inspection.hits.is_empty());
+        }
+    }
+
+    #[test]
+    fn test_find_boxes_valid_extended_sizes_and_boundary_cases() {
+        // Empty valid extended box (ext = 16) followed by a normal box
+        let mut buf = build_mp4_ext_box(b"free", 16, b"");
+        buf.extend_from_slice(&build_mp4_box(b"skip", b"abcd"));
+        let boxes = find_boxes(&buf, 0, buf.len());
+        assert_eq!(boxes.len(), 2);
+        assert_eq!(&boxes[0].box_type, b"free");
+        assert_eq!(boxes[0].content_start, 16);
+        assert_eq!(boxes[0].box_end, 16);
+        assert_eq!(&boxes[1].box_type, b"skip");
+        assert_eq!(boxes[1].box_start, 16);
+        assert_eq!(boxes[1].box_end, buf.len());
+
+        // Valid extended 'data' box inside extended '©too' box detects normally
+        let mut data_payload = vec![0u8; 8];
+        data_payload.extend_from_slice(b"Runway Gen-3");
+        let ext_data = build_mp4_ext_box(b"data", (16 + data_payload.len()) as u64, &data_payload);
+        let ext_item = build_mp4_ext_box(
+            &[0xa9, b't', b'o', b'o'],
+            (16 + ext_data.len()) as u64,
+            &ext_data,
+        );
+        let (moov_content, mp4) = wrap_ilst_in_mp4(&ext_item);
+
+        let entries = extract_ilst_entries_from_moov(&moov_content);
+        assert_eq!(
+            entries,
+            vec![("\u{a9}too".to_string(), "Runway Gen-3".to_string())]
+        );
+        let hits = detect(&mp4);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].tool.as_deref(), Some("runway"));
+        let inspection = inspect(&mp4);
+        assert_eq!(inspection.ilst_entries, entries);
+        assert_eq!(inspection.hits.len(), 1);
+
+        // Edge cases: start > end and pos near usize::MAX must not panic or overflow
+        assert!(find_boxes(&buf, buf.len(), 0).is_empty());
+        assert!(find_boxes(&buf, usize::MAX - 4, usize::MAX).is_empty());
+        assert!(read_u32_be(&buf, usize::MAX - 2).is_none());
     }
 }

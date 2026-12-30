@@ -259,6 +259,38 @@ test.describe('Inline history controls and full localization', () => {
     expect(storageSnapshot.consent).toBe(JSON.stringify({ v: 1, analytics: true }));
   });
 
+  for (const key of ['Enter', 'Space']) {
+    test(`activating #history-clear via ${key} moves keyboard focus to #history-toggle`, async ({
+      page,
+    }) => {
+      const seed = makeSeedHistory(Date.now());
+      await page.addInitScript((items) => {
+        if (window !== window.top) return;
+        localStorage.setItem('aicheck_history', JSON.stringify(items));
+      }, seed);
+
+      await page.goto('/en/');
+
+      const clearBtn = page.locator('#history-clear');
+      const toggleBtn = page.locator('#history-toggle');
+
+      await expect(page.locator('#history-list .history-row')).toHaveCount(3);
+      await expect(clearBtn).toBeEnabled();
+
+      await clearBtn.focus();
+      await expect(clearBtn).toBeFocused();
+
+      await page.keyboard.press(key);
+
+      await expect(page.locator('#history-list .history-row')).toHaveCount(0);
+      await expect(clearBtn).toBeDisabled();
+      await expect(toggleBtn).toBeFocused();
+
+      const activeId = await page.evaluate(() => document.activeElement?.id);
+      expect(activeId).toBe('history-toggle');
+    });
+  }
+
   test('renders localized badges, relative timestamps, and controls across non-English locales and updates live on langchange', async ({
     page,
   }) => {
