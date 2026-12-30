@@ -47,17 +47,30 @@ test('extracts three 320x180 RGBA frames natively from a real MP4 without reques
     await route.abort('failed');
   });
 
+  await page.addInitScript(() => {
+    window.__capturedVideoFrames = [];
+    window.__frameExtractionElapsedMs = 0;
+    const ch = new BroadcastChannel('aicheck-video-frame-mock-test');
+    ch.addEventListener('message', (event) => {
+      const data = event.data;
+      if (!data) return;
+      if (data.type === 'frame') {
+        window.__capturedVideoFrames.push(data.frame);
+        window.__frameExtractionElapsedMs = data.elapsedMs;
+      }
+    });
+  });
+
   await page.route('**/pkg/aicheck.js', async (route) => {
     await route.fulfill({
       contentType: 'application/javascript',
       body: `
-        window.__capturedVideoFrames = [];
-        window.__frameExtractionStartMs = 0;
-        window.__frameExtractionEndMs = 0;
+        const __ch = new BroadcastChannel('aicheck-video-frame-mock-test');
+        let __frameExtractionStartMs = 0;
         export default async function init() {}
         export function initPanicHook() {}
         export async function analyzeMedia(bytes, name) {
-          window.__frameExtractionStartMs = performance.now();
+          __frameExtractionStartMs = performance.now();
           return { ...${JSON.stringify(MOCK_CLEAN_VIDEO_REPORT)}, file_name: name };
         }
         export async function analyzeVideoFrameRgba(rgba, width, height, timestamp) {
@@ -68,15 +81,18 @@ test('extracts three 320x180 RGBA frames natively from a real MP4 without reques
               if (nonZeroCount >= 16) break;
             }
           }
-          window.__capturedVideoFrames.push({
-            isUint8Array: rgba instanceof Uint8Array,
-            byteLength: rgba?.length ?? -1,
-            width,
-            height,
-            timestamp,
-            nonZeroCount,
+          __ch.postMessage({
+            type: 'frame',
+            frame: {
+              isUint8Array: rgba instanceof Uint8Array,
+              byteLength: rgba?.length ?? -1,
+              width,
+              height,
+              timestamp,
+              nonZeroCount,
+            },
+            elapsedMs: performance.now() - __frameExtractionStartMs,
           });
-          window.__frameExtractionEndMs = performance.now();
           return ${JSON.stringify(MOCK_FRAME_SIGNAL)};
         }
       `,
@@ -99,9 +115,13 @@ test('extracts three 320x180 RGBA frames natively from a real MP4 without reques
   // Zero requests to unpkg.com or cdn.jsdelivr.net for @ffmpeg/core.
   expect(ffmpegCdnRequests).toEqual([]);
 
+  await expect
+    .poll(async () => page.evaluate(() => (window.__capturedVideoFrames || []).length))
+    .toBe(3);
+
   const { frames, elapsedMs } = await page.evaluate(() => ({
     frames: window.__capturedVideoFrames || [],
-    elapsedMs: window.__frameExtractionEndMs - window.__frameExtractionStartMs,
+    elapsedMs: window.__frameExtractionElapsedMs || 0,
   }));
 
   expect(frames).toHaveLength(3);
@@ -130,6 +150,16 @@ test('passes natively extracted RGBA Uint8Array frames to real WASM analyzeVideo
     await route.abort('failed');
   });
 
+  await page.addInitScript(() => {
+    window.__realWasmFrameCalls = [];
+    const ch = new BroadcastChannel('aicheck-video-frame-real-test');
+    ch.addEventListener('message', (event) => {
+      if (event.data?.type === 'call') {
+        window.__realWasmFrameCalls.push(event.data.call);
+      }
+    });
+  });
+
   // Intercept /pkg/aicheck.js to wrap the real WASM module: keep real analyzeVideoFrameRgba
   // while forcing analyzeMedia to return an empty-signals video report so frame extraction runs.
   await page.route('**/pkg/aicheck.js', async (route) => {
@@ -138,7 +168,7 @@ test('passes natively extracted RGBA Uint8Array frames to real WASM analyzeVideo
     const wrappedBody =
       `${originalBody}
       const __origAnalyzeVideoFrameRgba = analyzeVideoFrameRgba;
-      window.__realWasmFrameCalls = [];
+      const __realCh = new BroadcastChannel('aicheck-video-frame-real-test');
       export { __origAnalyzeVideoFrameRgba as __rawAnalyzeVideoFrameRgba };
     `
         .replace('export function analyzeMedia(', 'export function __origAnalyzeMedia(')
@@ -152,14 +182,17 @@ test('passes natively extracted RGBA Uint8Array frames to real WASM analyzeVideo
       }
       export function analyzeVideoFrameRgba(rgba, width, height, timestamp) {
         const result = __implAnalyzeVideoFrameRgba(rgba, width, height, timestamp);
-        window.__realWasmFrameCalls.push({
-          isUint8Array: rgba instanceof Uint8Array,
-          byteLength: rgba.length,
-          width,
-          height,
-          timestamp,
-          mode: result?.mode,
-          mime_type: result?.mime_type,
+        __realCh.postMessage({
+          type: 'call',
+          call: {
+            isUint8Array: rgba instanceof Uint8Array,
+            byteLength: rgba.length,
+            width,
+            height,
+            timestamp,
+            mode: result?.mode,
+            mime_type: result?.mime_type,
+          },
         });
         return result;
       }
@@ -183,6 +216,10 @@ test('passes natively extracted RGBA Uint8Array frames to real WASM analyzeVideo
   await expect(page.locator('#status')).not.toHaveClass(/error/);
   await expect(page.locator('#status')).toContainText('Analysis complete.');
   expect(ffmpegCdnRequests).toEqual([]);
+
+  await expect
+    .poll(async () => page.evaluate(() => (window.__realWasmFrameCalls || []).length))
+    .toBe(3);
 
   const calls = await page.evaluate(() => window.__realWasmFrameCalls || []);
   expect(calls).toHaveLength(3);

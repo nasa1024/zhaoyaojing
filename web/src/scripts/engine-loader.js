@@ -12,6 +12,8 @@ const DEFAULT_FFMPEG_FETCH_TIMEOUT_MS = 20_000;
 
 let wasmReadyPromise = null;
 let wasmLoadAttempt = 0;
+let activeWasmWorker = null;
+let wasmRpcSeq = 0;
 let ffmpegLoader = null;
 let ffmpegCoreAssetUrls = null;
 
@@ -21,6 +23,12 @@ export class EngineLoadError extends Error {
     this.name = 'EngineLoadError';
     this.code = code;
   }
+}
+
+function createAbortError(message = 'Analysis cancelled') {
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
 }
 
 function readRuntimeConfig() {
@@ -56,6 +64,157 @@ function buildWasmModuleUrl(moduleUrl, attemptIndex) {
   return `${base}${separator}retry=${attemptIndex}${hash}`;
 }
 
+function resolveWasmModuleUrl(moduleUrl) {
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : typeof self !== 'undefined' && self.location?.origin
+        ? self.location.origin
+        : null;
+  if (!origin) return moduleUrl;
+  try {
+    return new URL(moduleUrl, origin).href;
+  } catch {
+    return moduleUrl;
+  }
+}
+
+function reconstructWorkerError(serialized) {
+  if (serialized?.name === 'EngineLoadError') {
+    return new EngineLoadError(
+      serialized.code || 'wasm_load_failed',
+      serialized.message || 'Failed to load the local analysis engine.',
+    );
+  }
+  if (serialized?.name === 'AbortError') {
+    return createAbortError(serialized.message || 'Analysis cancelled');
+  }
+  const err = new Error(serialized?.message || 'WASM worker execution failed.');
+  if (serialized?.name) err.name = serialized.name;
+  if (serialized?.code) err.code = serialized.code;
+  return err;
+}
+
+function collectTransferables(args) {
+  const seen = new Set();
+  for (const arg of args) {
+    if (
+      arg instanceof Uint8Array &&
+      arg.buffer instanceof ArrayBuffer &&
+      arg.byteOffset === 0 &&
+      arg.byteLength === arg.buffer.byteLength
+    ) {
+      seen.add(arg.buffer);
+    }
+  }
+  return Array.from(seen);
+}
+
+function teardownWorkerSession(session, rejectError) {
+  if (!session) return;
+  if (activeWasmWorker === session) {
+    activeWasmWorker = null;
+  }
+  session.terminated = true;
+  try {
+    session.worker.terminate();
+  } catch {
+    // Ignore errors when terminating an already-stopped worker.
+  }
+  if (session.pending.size > 0) {
+    const entries = Array.from(session.pending.values());
+    session.pending.clear();
+    for (const entry of entries) {
+      entry.reject(rejectError);
+    }
+  }
+}
+
+function createWasmWorkerSession() {
+  const worker = new Worker(new URL('./wasm-worker.js', import.meta.url), { type: 'module' });
+  const session = {
+    worker,
+    pending: new Map(),
+    terminated: false,
+  };
+
+  worker.addEventListener('message', (event) => {
+    const { id, ok, result, error } = event.data || {};
+    const entry = session.pending.get(id);
+    if (!entry) return;
+    session.pending.delete(id);
+    if (ok) {
+      entry.resolve(result);
+    } else {
+      const err = reconstructWorkerError(error);
+      if (error?.attemptsUsed) {
+        err.attemptsUsed = error.attemptsUsed;
+      }
+      entry.reject(err);
+    }
+  });
+
+  const handleFatalWorkerError = (message) => {
+    const err = new EngineLoadError('wasm_worker_error', message);
+    if (activeWasmWorker === session) {
+      wasmReadyPromise = null;
+    }
+    teardownWorkerSession(session, err);
+  };
+
+  worker.addEventListener('error', (event) => {
+    handleFatalWorkerError(event?.message || 'WASM analysis worker encountered an error.');
+  });
+
+  worker.addEventListener('messageerror', () => {
+    handleFatalWorkerError('WASM analysis worker received an unreadable message.');
+  });
+
+  return session;
+}
+
+function sendWorkerRpc(session, payload, transferables = []) {
+  if (!session || session.terminated) {
+    return Promise.reject(createAbortError('WASM worker was terminated.'));
+  }
+  const id = ++wasmRpcSeq;
+  return new Promise((resolve, reject) => {
+    session.pending.set(id, { resolve, reject });
+    try {
+      session.worker.postMessage({ ...payload, id }, transferables);
+    } catch (error) {
+      session.pending.delete(id);
+      reject(error);
+    }
+  });
+}
+
+function createWorkerProxy(session, availableMethods) {
+  const proxy = {};
+  for (const method of availableMethods) {
+    proxy[method] = (...args) => {
+      const transferables = collectTransferables(args);
+      return sendWorkerRpc(session, { type: 'call', method, args }, transferables);
+    };
+  }
+  const hasInspectorMethod =
+    availableMethods.includes('inspectExifXmp') ||
+    availableMethods.includes('verifyC2pa') ||
+    availableMethods.includes('inspectPngMetadata');
+  if (hasInspectorMethod) {
+    proxy.inspectAllImageMetadata = (bytes, mime) => {
+      const args = [bytes, mime];
+      const transferables = collectTransferables(args);
+      return sendWorkerRpc(
+        session,
+        { type: 'call', method: 'inspectAllImageMetadata', args },
+        transferables,
+      );
+    };
+  }
+  return proxy;
+}
+
 async function loadWasmOnce(moduleUrl, timeoutMs, attemptIndex = 0) {
   const requestUrl = buildWasmModuleUrl(moduleUrl, attemptIndex);
   const attempt = (async () => {
@@ -75,8 +234,9 @@ async function loadWasmOnce(moduleUrl, timeoutMs, attemptIndex = 0) {
 }
 
 /**
- * Lazily loads and initializes the WebAssembly analysis engine.
- * Applies a bounded timeout with one automatic retry before surfacing an error,
+ * Lazily loads and initializes the WebAssembly analysis engine inside a dedicated
+ * module Web Worker (falling back to main-thread import only when Worker is unavailable).
+ * Applies a bounded timeout with automatic retry before surfacing an error,
  * and clears the cached promise on any rejection so subsequent attempts recover cleanly.
  */
 export function ensureWasm(options = {}) {
@@ -88,30 +248,76 @@ export function ensureWasm(options = {}) {
       options.retryDelayMs ?? runtimeCfg.wasmRetryDelayMs ?? DEFAULT_WASM_RETRY_DELAY_MS;
     const maxRetries = options.maxRetries ?? runtimeCfg.wasmMaxRetries ?? DEFAULT_WASM_MAX_RETRIES;
 
-    wasmReadyPromise = (async () => {
-      let lastError = null;
-      for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        const attemptIndex = wasmLoadAttempt++;
-        try {
-          return await loadWasmOnce(moduleUrl, timeoutMs, attemptIndex);
-        } catch (error) {
-          lastError = error;
-          if (attempt < maxRetries && retryDelayMs > 0) {
-            await sleep(retryDelayMs);
+    const promise = (async () => {
+      if (typeof Worker === 'undefined') {
+        let lastError = null;
+        for (let attempt = 0; attempt <= maxRetries; attempt++) {
+          const attemptIndex = wasmLoadAttempt++;
+          try {
+            return await loadWasmOnce(moduleUrl, timeoutMs, attemptIndex);
+          } catch (error) {
+            lastError = error;
+            if (attempt < maxRetries && retryDelayMs > 0) {
+              await sleep(retryDelayMs);
+            }
           }
         }
+        throw lastError instanceof EngineLoadError
+          ? lastError
+          : new EngineLoadError('wasm_load_failed', 'Failed to load the local analysis engine.', {
+              cause: lastError,
+            });
       }
-      throw lastError instanceof EngineLoadError
-        ? lastError
-        : new EngineLoadError('wasm_load_failed', 'Failed to load the local analysis engine.', {
-            cause: lastError,
-          });
-    })().catch((error) => {
-      wasmReadyPromise = null;
+
+      const session = createWasmWorkerSession();
+      activeWasmWorker = session;
+      const initialAttempt = wasmLoadAttempt;
+      try {
+        const initResult = await sendWorkerRpc(session, {
+          type: 'init',
+          config: {
+            moduleUrl: resolveWasmModuleUrl(moduleUrl),
+            timeoutMs,
+            retryDelayMs,
+            maxRetries,
+            initialAttempt,
+          },
+        });
+        wasmLoadAttempt += initResult.attemptsUsed || 1;
+        return createWorkerProxy(session, initResult.availableMethods || []);
+      } catch (error) {
+        wasmLoadAttempt += error?.attemptsUsed || 1;
+        teardownWorkerSession(session, error);
+        if (error?.name === 'AbortError' || error instanceof EngineLoadError) {
+          throw error;
+        }
+        throw new EngineLoadError('wasm_load_failed', 'Failed to load the local analysis engine.', {
+          cause: error,
+        });
+      }
+    })();
+
+    const wrappedPromise = promise.catch((error) => {
+      if (wasmReadyPromise === wrappedPromise) {
+        wasmReadyPromise = null;
+      }
       throw error;
     });
+    wasmReadyPromise = wrappedPromise;
   }
   return wasmReadyPromise;
+}
+
+/**
+ * Terminates the active WASM Web Worker, immediately rejects any in-flight RPC
+ * promises with AbortError, and clears the cached promise so the next scan
+ * initializes a fresh worker cleanly.
+ */
+export function terminateWasmWorker() {
+  const session = activeWasmWorker;
+  activeWasmWorker = null;
+  wasmReadyPromise = null;
+  teardownWorkerSession(session, createAbortError('WASM worker terminated'));
 }
 
 function revokeAssetUrls(urls) {
@@ -272,6 +478,8 @@ export function terminateFfmpeg(ffmpegInstance = null) {
 export function getEngineLoaderState() {
   return {
     hasWasmPromise: wasmReadyPromise !== null,
+    hasWasmWorker: activeWasmWorker !== null,
+    wasmInFlightCount: activeWasmWorker ? activeWasmWorker.pending.size : 0,
     hasFfmpegLoader: ffmpegLoader !== null,
     hasFfmpegAssetUrls: ffmpegCoreAssetUrls !== null,
   };

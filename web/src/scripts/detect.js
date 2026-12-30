@@ -1,4 +1,10 @@
-import { ensureWasm, getFfmpeg, terminateFfmpeg, EngineLoadError } from './engine-loader.js';
+import {
+  ensureWasm,
+  terminateWasmWorker,
+  getFfmpeg,
+  terminateFfmpeg,
+  EngineLoadError,
+} from './engine-loader.js';
 import {
   saveHistory,
   renderHistory,
@@ -329,6 +335,20 @@ export function initDetector() {
     });
   }
 
+  async function runWasmCall(promiseFactory, signal) {
+    throwIfAborted(signal);
+    const onAbort = () => {
+      wasmApi = null;
+      terminateWasmWorker();
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      return await raceWithAbort(promiseFactory(), signal);
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
   // ─── Analyze ─────────────────────────────────────────────────────
   async function runAnalysis() {
     if (isAnalyzing) return;
@@ -357,7 +377,7 @@ export function initDetector() {
         }
       }
       setStatus(t('status.loading_engine') || '正在加载检测引擎…');
-      wasmApi = await raceWithAbort(ensureWasm(), signal);
+      wasmApi = await runWasmCall(() => ensureWasm(), signal);
       throwIfAborted(signal);
       setStatus(t('status.analyzing'));
       ga('analysis_started', { file_count: selectedFiles.length });
@@ -453,7 +473,7 @@ export function initDetector() {
       isAnalyzing = true;
       syncAnalyzeButton();
       setStatus(t('status.analyzing'));
-      wasmApi = await raceWithAbort(ensureWasm(), signal);
+      wasmApi = await runWasmCall(() => ensureWasm(), signal);
       throwIfAborted(signal);
 
       for (const entry of results) {
@@ -522,10 +542,13 @@ export function initDetector() {
 
   async function analyzeFile(file, bytes, signal) {
     throwIfAborted(signal);
-    const analyzePromise = wasmApi.analyzeMedia
-      ? wasmApi.analyzeMedia(bytes, file.name)
-      : wasmApi.analyzeImage(bytes, file.name);
-    const rawReport = await raceWithAbort(analyzePromise, signal);
+    const rawReport = await runWasmCall(
+      () =>
+        wasmApi.analyzeMedia
+          ? wasmApi.analyzeMedia(bytes, file.name)
+          : wasmApi.analyzeImage(bytes, file.name),
+      signal,
+    );
     throwIfAborted(signal);
     const report = await raceWithAbort(localizeEngineReport(rawReport), signal);
     throwIfAborted(signal);
@@ -535,7 +558,11 @@ export function initDetector() {
     }
 
     try {
-      const frameReports = await analyzeVideoFrames(file, bytes, signal);
+      // bytes.buffer may have been transferred to the WASM worker; re-read from file
+      // only when video frame extraction actually runs (matching retryVideoFrames).
+      const videoBytes = new Uint8Array(await raceWithAbort(file.arrayBuffer(), signal));
+      throwIfAborted(signal);
+      const frameReports = await analyzeVideoFrames(file, videoBytes, signal);
       throwIfAborted(signal);
       return {
         report: mergeFrameReports(report, frameReports),
@@ -567,13 +594,14 @@ export function initDetector() {
     for (const frame of frames) {
       throwIfAborted(signal);
       if (!frame?.rgba || !frame.width || !frame.height) continue;
-      const rawFrameReport = await raceWithAbort(
-        wasmApi.analyzeVideoFrameRgba(
-          frame.rgba,
-          Number(frame.width),
-          Number(frame.height),
-          Number(frame.timestamp ?? frame.timestamp_seconds ?? 0),
-        ),
+      const rawFrameReport = await runWasmCall(
+        () =>
+          wasmApi.analyzeVideoFrameRgba(
+            frame.rgba,
+            Number(frame.width),
+            Number(frame.height),
+            Number(frame.timestamp ?? frame.timestamp_seconds ?? 0),
+          ),
         signal,
       );
       throwIfAborted(signal);
