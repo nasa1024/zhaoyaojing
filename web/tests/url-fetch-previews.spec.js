@@ -164,6 +164,7 @@ test.describe('Client-side URL fetch and object-URL media previews', () => {
     });
 
     await page.goto('/en/');
+    await expect(page.locator('#status')).not.toHaveAttribute('data-i18n');
     await page.evaluate((url) => {
       const dt = new DataTransfer();
       dt.setData('text/plain', url);

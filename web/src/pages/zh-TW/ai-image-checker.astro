@@ -10,9 +10,9 @@ import Detector from '../../components/Detector.astro';
 // pattern as /ja/ai-illust-checker/: embeds the local detector, zh-TW only.
 const SITE_URL = 'https://www.aicheck365.com';
 const canonical = `${SITE_URL}/zh-TW/ai-image-checker/`;
-const updatedAt = '2026-12-26';
+const updatedAt = '2026-12-30';
 
-const title = 'AI 圖片辨識網站（免費）：判斷圖片是不是 AI 生成 | AICheck365';
+const title = 'AI 圖片辨識網站（免費・免註冊）：AI 圖片檢測器・不上傳檔案 | AICheck365';
 const description =
   '免費 AI 圖片辨識與檢測工具：在瀏覽器讀取 C2PA 簽章、Stable Diffusion／ComfyUI／NovelAI 的 PNG 生成參數與 EXIF/XMP，判斷圖片是不是 AI 生成。不靠畫風猜測，檔案不會上傳。';
 
@@ -33,17 +33,13 @@ const signals = [
 ];
 
 const tools = [
-  ['ChatGPT／DALL-E', '檢查 C2PA 簽章與生成工具（claim generator）。', '/zh-TW/platforms/dall-e/'],
+  ['ChatGPT／DALL-E', '檢查 C2PA 簽章與生成工具（claim generator）。'],
   ['Midjourney', '檢查 XMP、IPTC 欄位與檔名線索。', '/zh-TW/platforms/midjourney/'],
-  [
-    'Stable Diffusion',
-    'parameters 區塊裡有 prompt、seed、sampler 與模型名稱。',
-    '/zh-TW/platforms/stable-diffusion/',
-  ],
+  ['Stable Diffusion', 'parameters 區塊裡有 prompt、seed、sampler 與模型名稱。'],
   ['ComfyUI', 'prompt／workflow 區塊裡有節點結構的 JSON。', '/zh-TW/platforms/comfyui/'],
   ['NovelAI', 'PNG 文字的 Software、Comment 等欄位會留下 NovelAI 的紀錄。'],
-  ['Adobe Firefly', '檢查 C2PA 簽章與 digitalSourceType。', '/zh-TW/platforms/firefly/'],
-  ['Gemini／Imagen', '檢查 C2PA、XMP 與檔名。', '/zh-TW/platforms/gemini/'],
+  ['Adobe Firefly', '檢查 C2PA 簽章與 digitalSourceType。'],
+  ['Gemini／Imagen', '檢查 C2PA、XMP 與檔名。'],
 ];
 
 const steps = [

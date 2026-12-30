@@ -15,7 +15,7 @@ interface Props {
 const { lang } = Astro.props;
 const SITE_URL = 'https://www.aicheck365.com';
 const prefix = `/${lang}`;
-const dateModified = '2026-12-26';
+const dateModified = lang === 'de' ? '2026-12-30' : '2026-12-26';
 const copy = {
   en: {
     title: 'Free AI Image & Video Detector: C2PA & Metadata | AICheck365',
@@ -75,9 +75,9 @@ const copy = {
     ],
   },
   de: {
-    title: 'AIGC-Erkennung: KI-Bilder & Videos kostenlos prüfen | AICheck365',
+    title: 'KI-Video & KI-Bilder Erkenner kostenlos: AIGC-Erkennung | AICheck365',
     description:
-      'Kostenlose AIGC-Erkennung für Originaldateien: C2PA Content Credentials, EXIF/XMP, PNG-Parameter, MP4/MOV-Metadaten und Wasserzeichen lokal im Browser prüfen.',
+      'Kostenloser KI-Video- & KI-Bilder-Erkenner ohne Anmeldung und Upload: C2PA, EXIF/XMP, PNG-Parameter, MP4/MOV-Metadaten & Wasserzeichen lokal im Browser prüfen.',
     eyebrow: 'Kostenlose AIGC-Erkennung im Browser',
     h1: 'AIGC-Erkennung: KI-Bilder und KI-Videos kostenlos prüfen',
     lead: 'Legen Sie ein Originalbild oder -video ab. AICheck365 liest nachvollziehbare Dateibelege—Content Credentials, Metadaten, Generierungsparameter, Containerfelder und erhaltene Wasserzeichen—ohne die Datei hochzuladen.',

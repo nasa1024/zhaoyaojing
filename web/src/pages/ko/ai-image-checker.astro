@@ -10,9 +10,9 @@ import Detector from '../../components/Detector.astro';
 // embeds the local detector, Korean-only, so hreflang is suppressed.
 const SITE_URL = 'https://www.aicheck365.com';
 const canonical = `${SITE_URL}/ko/ai-image-checker/`;
-const updatedAt = '2026-12-26';
+const updatedAt = '2026-12-30';
 
-const title = 'AI 사진·그림 판독기 (무료): AI 생성 이미지 판별 사이트 | AICheck365';
+const title = 'AI 사진·그림 판독기 (무료·업로드 없음): AI 이미지 판별 사이트 | AICheck365';
 const description =
   '무료 AI 사진·그림 판독기. C2PA 서명, Stable Diffusion·ComfyUI·NovelAI의 PNG 생성 정보, EXIF/XMP로 AI로 만든 이미지인지 판별합니다. 그림체로 추측하지 않고 파일은 업로드되지 않습니다.';
 
@@ -36,11 +36,7 @@ const signals = [
 ];
 
 const tools = [
-  [
-    'ChatGPT / DALL-E',
-    'C2PA 서명과 생성 도구(claim generator)를 확인합니다.',
-    '/ko/platforms/dall-e/',
-  ],
+  ['ChatGPT / DALL-E', 'C2PA 서명과 생성 도구(claim generator)를 확인합니다.'],
   ['Midjourney', 'XMP·IPTC 필드와 파일명 단서를 확인합니다.', '/ko/platforms/midjourney/'],
   [
     'Stable Diffusion',
@@ -50,7 +46,7 @@ const tools = [
   ['ComfyUI', 'prompt / workflow 청크에 노드 구성 JSON이 들어 있습니다.', '/ko/platforms/comfyui/'],
   ['NovelAI', 'PNG 텍스트의 Software·Comment 등에 NovelAI 기록이 남습니다.'],
   ['Adobe Firefly', 'C2PA 서명과 digitalSourceType을 확인합니다.', '/ko/platforms/firefly/'],
-  ['Gemini / Imagen', 'C2PA, XMP, 파일명을 확인합니다.', '/ko/platforms/gemini/'],
+  ['Gemini / Imagen', 'C2PA, XMP, 파일명을 확인합니다.'],
 ];
 
 const steps = [

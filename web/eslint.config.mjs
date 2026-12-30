@@ -9,6 +9,7 @@ export default [
       'dist/**',
       '.astro/**',
       'node_modules/**',
+      'pkg/**',
       'public/pkg/**',
       'playwright-report/**',
       'test-results/**',

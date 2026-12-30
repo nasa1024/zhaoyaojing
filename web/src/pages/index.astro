@@ -110,9 +110,10 @@ const homeCopy = {
     tickerResume: 'Resume ticker',
   },
   ja: {
-    title: '無料のAI画像・動画判定ツール｜ブラウザ内で確認 | AICheck365',
+    title:
+      'AI動画・画像判定ツール（無料・登録不要）｜ブラウザ内でC2PA・メタデータ確認 | AICheck365',
     description:
-      '無料のAI画像・動画判定ツール。C2PA、EXIF/XMP、PNG テキスト、MP4/MOVメタデータをブラウザ内で確認できます。ファイルはアップロードされません。',
+      '無料・登録不要・アップロードなしのAI動画・画像判定ツール。MP4/MOV・C2PA署名・EXIF/XMP・PNG生成情報をブラウザ内で即解析。',
     eyebrow: 'AI画像/動画の出所検出',
     h1: '無料のAI画像・動画判定ツール：ブラウザ内でファイルの痕跡を確認',
     lead: 'オリジナルの画像や動画をドロップするだけ。AICheck365 が C2PA、EXIF、XMP、PNG テキスト、生成パラメータ、動画コンテナを調べ、AI 生成の痕跡が残っていないかを確認します。',
@@ -224,9 +225,9 @@ const homeCopy = {
     },
   },
   ko: {
-    title: '무료 AI 사진·이미지·영상 판독기 | 브라우저에서 판별 | AICheck365',
+    title: '무료 AI 영상·사진 판독기 (회원가입 없음) | 브라우저 로컬 판별 | AICheck365',
     description:
-      '무료 AI 사진·이미지 판독기입니다. 브라우저에서 사진과 영상의 EXIF, XMP, C2PA, PNG 텍스트, MP4/MOV 메타데이터를 확인합니다. 파일은 업로드되지 않습니다.',
+      '회원가입·업로드 없는 무료 AI 영상·사진 판독기. C2PA 서명, MP4/MOV, EXIF/XMP, PNG 생성 정보를 브라우저 안에서 바로 확인하세요.',
     eyebrow: 'AI 이미지/비디오 출처 감지',
     h1: '무료 AI 사진·이미지·영상 판독기: 브라우저에서 파일의 흔적 확인',
     lead: '원본 이미지나 동영상을 드롭해 AI 생성 여부를 판별하세요. AICheck365는 C2PA, EXIF, XMP, PNG 텍스트, 생성 파라미터, 동영상 컨테이너의 출처 단서를 검사합니다.',
@@ -438,9 +439,9 @@ const homeCopy = {
 
 homeCopy['zh-TW'] = {
   ...homeCopy['zh-CN'],
-  title: 'AICheck365 · AI 圖片/影片檢測辨識 | 免費判斷 AI 生成內容',
+  title: '免費 AI 影片・圖片辨識網站（免註冊・不上傳）| 本地 C2PA 檢測 | AICheck365',
   description:
-    '在瀏覽器本機辨識圖片/影片裡的 AI 來源線索，快速判斷內容是否由 AI 生成。支援 EXIF、XMP、C2PA、PNG 文字區塊、MP4/MOV metadata 與影片幀浮水印線索，不上傳檔案。',
+    '免費免註冊的 AI 影片與 AI 圖片辨識網站：在瀏覽器本機檢查 C2PA 簽章、MP4/MOV、EXIF/XMP 與 PNG 生成參數，檔案不上傳。',
   eyebrow: 'AI 圖片/影片來源檢測',
   h1: 'AI 圖片/影片辨識：不要問它像不像，看它留下了什麼',
   lead: '拖入原始圖片或影片，立即判斷是否為 AI 生成。AICheck365 會檢查 C2PA、EXIF、XMP、PNG 文字、生成參數和影片容器中的來源線索。',
@@ -500,7 +501,7 @@ homeCopy['zh-TW'] = {
 
 const copy = homeCopy[pageLang] ?? homeCopy.en;
 const dateModified =
-  { 'zh-TW': '2026-12-26', ja: '2026-12-26', ko: '2026-12-26', es: '2026-12-26' }[pageLang] ??
+  { 'zh-TW': '2026-12-30', ja: '2026-12-30', ko: '2026-12-30', es: '2026-12-26' }[pageLang] ??
   '2026-07-10';
 const deepfakeGuide = DEEPFAKE_GUIDE[pageLang];
 const faqJsonLd = copy.faq
@@ -690,8 +691,8 @@ const jsonLd = {
         {pageLang === 'ja' && (
           <>
             {' '}
-            · <a href="/ja/ai-image-checker/">AI画像判定ツール</a> ·{' '}
-            <a href="/ja/ai-illust-checker/">AIイラスト判定ツール</a>
+            · <a href="/ja/ai-illust-checker/">AIイラスト判定ツール</a> ·{' '}
+            <a href="/ja/ai-image-checker/">AI画像・写真判定ツール</a>
           </>
         )}
         {pageLang === 'ko' && (
