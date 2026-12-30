@@ -134,7 +134,7 @@ function trackDetectorView(mount, toolType) {
 function row(key, value, kind = 'text') {
   const v = value == null ? '' : String(value);
   const search = `${key} ${v}`.toLowerCase();
-  return `<tr data-search="${esc(search)}"><th>${esc(key)}</th><td class="tool-raw-val tool-raw-val--${esc(kind)}">${esc(v)}</td></tr>`;
+  return `<tr data-search="${esc(search)}"><th scope="row">${esc(key)}</th><td class="tool-raw-val tool-raw-val--${esc(kind)}">${esc(v)}</td></tr>`;
 }
 
 function table(rows) {
@@ -175,7 +175,7 @@ function groupedFields(fields = [], L = {}) {
         const source = field.source
           ? `<small class="tool-source">${esc(field.source)}</small>`
           : '';
-        return `<tr data-search="${esc(`${field.key || ''} ${field.value || ''} ${field.source || ''} ${group}`.toLowerCase())}"><th>${key}${source}</th><td class="tool-raw-val tool-raw-val--text">${esc(field.value ?? '')}</td></tr>`;
+        return `<tr data-search="${esc(`${field.key || ''} ${field.value || ''} ${field.source || ''} ${group}`.toLowerCase())}"><th scope="row">${key}${source}</th><td class="tool-raw-val tool-raw-val--text">${esc(field.value ?? '')}</td></tr>`;
       });
       return section(group, table(body));
     })
@@ -188,7 +188,7 @@ function renderSignals(signals = [], L) {
     const details = Array.isArray(signal.details)
       ? signal.details.map((d) => `${d.key}: ${d.value}`).join(' | ')
       : '';
-    return `<tr data-search="${esc(`${signal.source || ''} ${signal.confidence || ''} ${signal.description || ''} ${signal.tool || ''} ${details}`.toLowerCase())}"><th>${esc(signal.source || '')}<small class="tool-source">${esc(signal.confidence || '')}</small></th><td>${esc(signal.description || '')}${signal.tool ? ` <span class="tool-pill tool-pill--ai">${esc(signal.tool)}</span>` : ''}${details ? `<div class="tool-detail">${esc(details)}</div>` : ''}</td></tr>`;
+    return `<tr data-search="${esc(`${signal.source || ''} ${signal.confidence || ''} ${signal.description || ''} ${signal.tool || ''} ${details}`.toLowerCase())}"><th scope="row">${esc(signal.source || '')}<small class="tool-source">${esc(signal.confidence || '')}</small></th><td>${esc(signal.description || '')}${signal.tool ? ` <span class="tool-pill tool-pill--ai">${esc(signal.tool)}</span>` : ''}${details ? `<div class="tool-detail">${esc(details)}</div>` : ''}</td></tr>`;
   });
   return section(L.signals || 'AI-related signals', table(rows));
 }
@@ -403,12 +403,17 @@ export function renderProvenanceRaw(report, L = {}) {
     const rows = vs.map((s) => {
       const rawUrl = typeof s.url === 'string' ? s.url.trim() : '';
       const safeUrl = safeHttpUrl(rawUrl);
+      const refTpl = labels.validationRef || 'Specification reference for {code}';
+      const refCode = s.code || safeUrl || '';
+      const refLabel = refTpl.includes('{code}')
+        ? refTpl.replace('{code}', refCode)
+        : `${refTpl} ${refCode}`.trim();
       const urlRef = safeUrl
-        ? ` <a href="${esc(safeUrl)}" rel="noopener noreferrer" target="_blank">↗</a>`
+        ? ` <a href="${esc(safeUrl)}" rel="noopener noreferrer" target="_blank"><span class="sr-only">${esc(refLabel)}</span><span aria-hidden="true">↗</span></a>`
         : rawUrl
           ? ` <code class="tool-raw-ref">${esc(rawUrl)}</code>`
           : '';
-      return `<tr data-search="${esc(`${s.code || ''} ${s.explanation || ''} ${rawUrl}`.toLowerCase())}"><th>${esc(s.code || '')}</th><td>${esc(s.explanation || '')}${urlRef}</td></tr>`;
+      return `<tr data-search="${esc(`${s.code || ''} ${s.explanation || ''} ${rawUrl}`.toLowerCase())}"><th scope="row">${esc(s.code || '')}</th><td>${esc(s.explanation || '')}${urlRef}</td></tr>`;
     });
     blocks.push(section(labels.validation || 'Validation', table(rows)));
   }
@@ -777,6 +782,16 @@ function initToolInspector() {
   let lastFile = null;
   let isRunning = false;
   let isFetchingUrl = false;
+  let announcerMod = null;
+  let filterDebounceTimer = null;
+
+  const statusAnnouncerUrl = '/scripts/status-announcer.js';
+  const announcerPromise = import(/* @vite-ignore */ statusAnnouncerUrl)
+    .then((mod) => {
+      announcerMod = mod;
+      return mod;
+    })
+    .catch(() => null);
 
   function formatToolBytes(bytes) {
     if (!Number.isFinite(bytes) || bytes < 0) return '';
@@ -824,7 +839,28 @@ function initToolInspector() {
   function setStatus(msg, options = false) {
     if (!statusEl) return;
     const opts = typeof options === 'boolean' ? { isError: options } : options || {};
-    const isError = Boolean(opts.isError);
+    const link = opts.link
+      ? {
+          ...opts.link,
+          label: opts.link.label || L.urlOpenLink || 'Open media URL ↗',
+        }
+      : undefined;
+    const mergedOpts = {
+      ...opts,
+      link,
+      retryLabel: opts.retryLabel || L.retry || '重试',
+      canRetry: () => !isRunning,
+    };
+
+    if (announcerMod?.announceStatus) {
+      announcerMod.announceStatus(statusEl, msg, mergedOpts);
+      return;
+    }
+
+    const isError = Boolean(mergedOpts.isError);
+    statusEl.setAttribute('role', isError ? 'alert' : 'status');
+    statusEl.setAttribute('aria-live', isError ? 'assertive' : 'polite');
+    statusEl.setAttribute('aria-atomic', 'true');
 
     statusEl.replaceChildren();
     const textSpan = document.createElement('span');
@@ -832,15 +868,15 @@ function initToolInspector() {
     textSpan.textContent = msg;
     statusEl.appendChild(textSpan);
 
-    const hasAction = typeof opts.onRetry === 'function';
+    const hasAction = typeof mergedOpts.onRetry === 'function';
     if (hasAction) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'status-retry-btn';
-      btn.textContent = opts.retryLabel || L.retry || '重试';
+      btn.textContent = mergedOpts.retryLabel;
       btn.addEventListener('click', () => {
         if (isRunning) return;
-        opts.onRetry();
+        mergedOpts.onRetry();
       });
       statusEl.appendChild(btn);
     }
@@ -863,6 +899,21 @@ function initToolInspector() {
     statusEl.classList.toggle('has-action', hasAction || hasLink);
   }
 
+  function formatFilterAnnouncement(rawQuery, visible, total) {
+    if (!rawQuery) {
+      const clearedTpl = L.filterCleared || 'Filter cleared, showing all {total} items';
+      return clearedTpl.replace('{total}', String(total));
+    }
+    if (visible === 0) {
+      const noMatchTpl = L.filterNoMatches || 'No metadata matches "{query}".';
+      return noMatchTpl.includes('{query}')
+        ? noMatchTpl.replace(/\{query\}/g, rawQuery)
+        : noMatchTpl;
+    }
+    const matchTpl = L.filterMatches || 'Showing {visible} of {total} matching items';
+    return matchTpl.replace('{visible}', String(visible)).replace('{total}', String(total));
+  }
+
   function clearFilter() {
     if (!filterEl) return;
     filterEl.value = '';
@@ -870,12 +921,24 @@ function initToolInspector() {
     filterEl.focus();
   }
 
-  function applyFilter() {
-    filterToolOutput(outEl, filterEl?.value || '', {
+  function applyFilter({ announce = true } = {}) {
+    const { query, matched, total } = filterToolOutput(outEl, filterEl?.value || '', {
       labels: L,
       countEl,
       onClear: clearFilter,
     });
+
+    if (filterDebounceTimer !== null) {
+      window.clearTimeout(filterDebounceTimer);
+      filterDebounceTimer = null;
+    }
+    if (announce && total > 0) {
+      const message = formatFilterAnnouncement(query, matched, total);
+      filterDebounceTimer = window.setTimeout(() => {
+        filterDebounceTimer = null;
+        setStatus(message);
+      }, 250);
+    }
   }
 
   function render(report, file = lastFile) {
@@ -888,7 +951,7 @@ function initToolInspector() {
       filterEl.value = '';
       filterEl.disabled = false;
     }
-    applyFilter();
+    applyFilter({ announce: false });
     if (copyBtn) copyBtn.disabled = false;
     if (exportBtn) exportBtn.disabled = false;
   }
@@ -1106,7 +1169,7 @@ function initToolInspector() {
     }
   });
 
-  filterEl?.addEventListener('input', applyFilter);
+  filterEl?.addEventListener('input', () => applyFilter());
   filterEl?.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && filterEl.value) {
       e.preventDefault();
@@ -1162,16 +1225,21 @@ function initToolInspector() {
 
   copyBtn?.addEventListener('click', async () => {
     if (!lastReport) return;
+    await announcerPromise;
     const payload = cfg.copyPayload ? cfg.copyPayload(lastReport, L) : safeCopyPayload(lastReport);
     try {
       await writeClipboard(payloadText(payload));
       ga('copy_result', { copy_type: 'json_summary' });
-      copyBtn.textContent = L.copied || '✓';
+      const copiedText = L.copied || '✓';
+      copyBtn.textContent = copiedText;
+      setStatus(copiedText);
       setTimeout(() => {
         copyBtn.textContent = L.copy || 'Copy JSON';
       }, 1500);
     } catch {
-      copyBtn.textContent = L.copyFailed || L.error || 'Copy failed';
+      const failedText = L.copyFailed || L.error || 'Copy failed';
+      copyBtn.textContent = failedText;
+      setStatus(failedText, { isError: true });
       setTimeout(() => {
         copyBtn.textContent = L.copy || 'Copy JSON';
       }, 1500);

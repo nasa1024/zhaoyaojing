@@ -12,13 +12,7 @@ const h = homeStrings(resolveLang(Astro.url.pathname)).sample;
   ) : (
     <div class="sample-cards">
       {samples.map((s: any) => (
-        <article
-          class="sample-card card"
-          data-file-ref={s.fileRef}
-          data-sample-id={s.id}
-          tabindex="0"
-          role="button"
-        >
+        <article class="sample-card card" data-file-ref={s.fileRef} data-sample-id={s.id}>
           {/\.(jpe?g|png|webp|gif|avif)$/i.test(s.fileRef ?? '') ? (
             <img
               class="sample-thumb"
@@ -44,7 +38,16 @@ const h = homeStrings(resolveLang(Astro.url.pathname)).sample;
             </div>
           )}
           <div class="sample-card-header">
-            <strong class="sample-title">{s.title}</strong>
+            <h3 class="sample-title">
+              <button
+                type="button"
+                class="sample-card-trigger"
+                data-file-ref={s.fileRef}
+                data-sample-id={s.id}
+              >
+                {s.title}
+              </button>
+            </h3>
             <span class="tag-inline">{s.platform}</span>
           </div>
           <div class="sample-meta">

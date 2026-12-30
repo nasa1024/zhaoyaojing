@@ -204,7 +204,7 @@ export function renderResult(container, report, { expert = false, preview = null
     };
     const items = d.conflicts.map((c) => `<li>${esc(CONFLICT_LABEL[c] || c)}</li>`).join('');
     sections.push(
-      `<div class="conflict-block"><h4>${esc(tt('result.conflict', '失败 / 冲突详情'))}</h4><ul class="conflict-list">${items}</ul></div>`,
+      `<div class="conflict-block"><h3>${esc(tt('result.conflict', '失败 / 冲突详情'))}</h3><ul class="conflict-list">${items}</ul></div>`,
     );
   }
 
@@ -212,7 +212,7 @@ export function renderResult(container, report, { expert = false, preview = null
   const ll = special?.level || LEVEL_LABEL[sc.level];
   const levelLabel = tt(ll.key, ll.fallback);
   sections.push(`<div class="evidence-level-section">
-    <h4>${esc(tt('result.level', '证据等级'))}</h4>
+    <h3>${esc(tt('result.level', '证据等级'))}</h3>
     <div class="evidence-level"><span class="sig ${levelClass}">${esc(levelLabel)}</span> <span>${esc(levelLabel)}</span></div>
   </div>`);
 
@@ -341,7 +341,7 @@ function renderOrigin(a) {
     )
     .join('');
   return `<div class="origin-section">
-    <h4>${esc(tt('result.origin', '文件声明的来源'))}</h4>
+    <h3>${esc(tt('result.origin', '文件声明的来源'))}</h3>
     <dl class="origin-list">${items}</dl>
   </div>`;
 }
@@ -612,7 +612,7 @@ function renderSynthidHandoff(report, state) {
     <h3>${esc(tt('result.synthid.title', '再查一层：SynthID 水印'))}</h3>
     <p>${esc(body)}</p>
     <p class="muted">${esc(tt('result.synthid.note', 'SynthID Detector 需要登录并把文件上传给 Google；本站不会代为上传。'))}</p>
-    <nav class="related-links-inline">
+    <nav class="related-links-inline" aria-label="${esc(tt('result.synthid.title', '再查一层：SynthID 水印'))}">
       <a href="https://synthid.com/" target="_blank" rel="noopener" data-synthid-target="portal">${esc(tt('result.synthid.cta', '打开 SynthID Detector'))} ↗</a>
       <a href="${guide}" data-no-localize data-synthid-target="guide">${esc(tt('result.synthid.guide', 'SynthID Detector 使用说明'))} →</a>
     </nav>

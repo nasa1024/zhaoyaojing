@@ -147,7 +147,10 @@
     "urlHttpError": "이 URL을 가져올 수 없습니다(원격 서버 오류).",
     "urlUnsupported": "이 도구에서 지원하는 미디어 형식이 아닙니다(웹페이지가 아닌 직접 파일 URL을 사용하세요).",
     "urlTooLarge": "원격 미디어가 브라우저 가져오기 크기 제한을 초과합니다. 로컬에 저장한 후 파일을 선택하세요.",
-    "previewLabel": "미디어 미리보기"
+    "previewLabel": "미디어 미리보기",
+    "filterMatches": "전체 {total}개 중 {visible}개 일치",
+    "filterCleared": "필터가 해제되어 전체 {total}개 항목을 표시합니다",
+    "validationRef": "{code} 사양 참고 링크 열기"
   },
   "tools": {
     "c2pa-validator": {

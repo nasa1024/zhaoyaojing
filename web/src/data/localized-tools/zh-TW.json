@@ -147,7 +147,10 @@
     "urlHttpError": "無法取得該連結（伺服器回傳錯誤狀態）。",
     "urlUnsupported": "該連結回傳的不是目前工具支援的媒體格式（請使用直連而非網頁位址）。",
     "urlTooLarge": "遠端媒體超出瀏覽器本機讀取大小限制，請下載後本機選取。",
-    "previewLabel": "媒體預覽"
+    "previewLabel": "媒體預覽",
+    "filterMatches": "顯示 {visible} / {total} 項符合結果",
+    "filterCleared": "已清除篩選，顯示全部 {total} 項",
+    "validationRef": "檢視 {code} 規範參考"
   },
   "tools": {
     "c2pa-validator": {

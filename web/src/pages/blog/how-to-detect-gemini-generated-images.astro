@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import BreadcrumbNav from '../../components/BreadcrumbNav.astro';
 
 const faq = [
   {
@@ -88,9 +89,14 @@ const jsonLd = [
   jsonLd={jsonLd}
 >
   <main class="page content-page">
-    <nav class="breadcrumb">
-      <a href="/">首页</a> › <a href="/blog/">知识库</a> › Gemini C2PA 检测
-    </nav>
+    <BreadcrumbNav
+      lang="zh-CN"
+      items={[
+        { label: '首页', href: '/' },
+        { label: '知识库', href: '/blog/' },
+        { label: 'Gemini C2PA 检测' },
+      ]}
+    />
 
     <article class="card content-article">
       <h1>如何检测 Gemini 生成的图片和视频？C2PA、XMP Credit 与 SynthID 详解</h1>

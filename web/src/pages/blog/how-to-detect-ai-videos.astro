@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import BreadcrumbNav from '../../components/BreadcrumbNav.astro';
 
 const faq = [
   {
@@ -80,9 +81,14 @@ const jsonLd = [
   jsonLd={jsonLd}
 >
   <main class="page content-page">
-    <nav class="breadcrumb">
-      <a href="/">首页</a> › <a href="/blog/">知识库</a> › 如何检测 AI 视频
-    </nav>
+    <BreadcrumbNav
+      lang="zh-CN"
+      items={[
+        { label: '首页', href: '/' },
+        { label: '知识库', href: '/blog/' },
+        { label: '如何检测 AI 视频' },
+      ]}
+    />
 
     <article class="card content-article">
       <h1>如何检测 AI 生成视频？容器元数据、SEI marker 与帧水印逐层排查</h1>

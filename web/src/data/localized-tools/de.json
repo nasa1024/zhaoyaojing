@@ -147,7 +147,10 @@
     "urlHttpError": "Diese URL konnte nicht geladen werden (Serverfehler).",
     "urlUnsupported": "Diese URL liefert kein von diesem Tool unterstütztes Medienformat (bitte eine direkte Datei-URL verwenden).",
     "urlTooLarge": "Die Datei überschreitet das Größenlimit für den Browser-Abruf. Bitte lokal speichern und auswählen.",
-    "previewLabel": "Medienvorschau"
+    "previewLabel": "Medienvorschau",
+    "filterMatches": "{visible} von {total} passenden Einträgen angezeigt",
+    "filterCleared": "Filter zurückgesetzt, alle {total} Einträge angezeigt",
+    "validationRef": "Spezifikationsreferenz für {code}"
   },
   "tools": {
     "c2pa-validator": {

@@ -37,12 +37,18 @@ import {
 const i18nModuleUrl = '/scripts/i18n.js';
 const renderModuleUrl = '/scripts/render.js';
 const stateModuleUrl = '/scripts/state.js';
-const [{ t, applyI18n, getCurrentLang }, { renderResult, setTranslator }, { deriveEvidenceState }] =
-  await Promise.all([
-    import(/* @vite-ignore */ i18nModuleUrl),
-    import(/* @vite-ignore */ renderModuleUrl),
-    import(/* @vite-ignore */ stateModuleUrl),
-  ]);
+const announcerModuleUrl = '/scripts/status-announcer.js';
+const [
+  { t, applyI18n, getCurrentLang },
+  { renderResult, setTranslator },
+  { deriveEvidenceState },
+  { announceStatus },
+] = await Promise.all([
+  import(/* @vite-ignore */ i18nModuleUrl),
+  import(/* @vite-ignore */ renderModuleUrl),
+  import(/* @vite-ignore */ stateModuleUrl),
+  import(/* @vite-ignore */ announcerModuleUrl),
+]);
 setTranslator(t);
 
 // The translation table is only needed once a report exists, so it stays out of
@@ -102,6 +108,7 @@ export function initDetector() {
       locale: getCurrentLang(),
       renderSingleReport,
       clearBtnEl: historyClearEl,
+      announce: (msg, opts) => setStatus(msg, opts),
     });
   }
 
@@ -117,12 +124,18 @@ export function initDetector() {
     setHistoryEnabled(nextEnabled);
     syncHistoryToggle();
     refreshHistory();
+    setStatus(
+      nextEnabled
+        ? t('history.enabled_status') || 'Local history recording enabled.'
+        : t('history.paused_status') || 'Local history recording paused.',
+    );
   });
 
   historyClearEl?.addEventListener('click', () => {
     const wasFocused = document.activeElement === historyClearEl;
     clearHistory();
     refreshHistory();
+    setStatus(t('history.cleared') || 'Cleared all detection history.');
     if (wasFocused) {
       historyToggleEl?.focus();
     }
@@ -1156,7 +1169,7 @@ export function initDetector() {
       if (bodyEl) renderResult(bodyEl, r.report, { expert: expertOn, preview });
     });
 
-    const applyBatchFilter = (filter) => {
+    const applyBatchFilter = (filter, { announce = false } = {}) => {
       const nextFilter = BATCH_FILTERS.includes(filter) ? filter : 'all';
       if (activeViewState.mode === 'batch') {
         activeViewState.filter = nextFilter;
@@ -1174,11 +1187,19 @@ export function initDetector() {
         pillEl.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
       const countEl = reportEl.querySelector('[data-batch-visible-count]');
+      const tpl = t('batch.visible_count') || 'Showing {visible} of {total} files';
+      const visibleText = tpl
+        .replace('{visible}', String(visibleCount))
+        .replace('{total}', String(results.length));
       if (countEl) {
-        const tpl = t('batch.visible_count') || 'Showing {visible} of {total} files';
-        countEl.textContent = tpl
-          .replace('{visible}', String(visibleCount))
-          .replace('{total}', String(results.length));
+        countEl.textContent = visibleText;
+      }
+      if (announce) {
+        setStatus(
+          visibleCount === 0
+            ? t('batch.filter.empty') || 'No files match this filter.'
+            : visibleText,
+        );
       }
       const emptyEl = reportEl.querySelector('.batch-empty-filter');
       if (emptyEl) emptyEl.classList.toggle('hidden', visibleCount > 0);
@@ -1194,7 +1215,7 @@ export function initDetector() {
     reportEl.querySelector('.batch-filters')?.addEventListener('click', (event) => {
       const pill = event.target?.closest?.('.batch-filter-pill[data-batch-filter]');
       if (!pill) return;
-      applyBatchFilter(pill.dataset.batchFilter);
+      applyBatchFilter(pill.dataset.batchFilter, { announce: true });
     });
 
     document.getElementById('share-btn')?.addEventListener('click', () => {
@@ -1303,11 +1324,13 @@ export function initDetector() {
       ok = false;
     }
 
+    const feedbackText = ok
+      ? t('share.copied') || '✓ Copied!'
+      : t('share.copy_failed') || 'Copy failed';
+    setStatus(feedbackText, { isError: !ok });
+
     if (btn) {
       if (btn._copyResetTimer) window.clearTimeout(btn._copyResetTimer);
-      const feedbackText = ok
-        ? t('share.copied') || '✓ Copied!'
-        : t('share.copy_failed') || 'Copy failed';
       btn.textContent = feedbackText;
       btn.classList.toggle('copied', ok);
       btn.classList.toggle('copy-failed', !ok);
@@ -1398,47 +1421,19 @@ export function initDetector() {
 
   function setStatus(message, options = false) {
     const opts = typeof options === 'boolean' ? { isError: options } : options || {};
-    const isError = Boolean(opts.isError);
     lastStatusSpec = opts.messageKey ? { ...opts, message } : null;
-
-    // lang-init.js can load after this module. Its translation pass would put
-    // the "initializing" text from the markup back.
-    delete statusEl.dataset.i18n;
-    statusEl.replaceChildren();
-    const textSpan = document.createElement('span');
-    textSpan.className = 'status-text';
-    textSpan.textContent = message;
-    statusEl.appendChild(textSpan);
-
-    const hasAction = typeof opts.onRetry === 'function';
-    if (hasAction) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'status-retry-btn';
-      btn.textContent = opts.retryLabel || t('status.retry') || '重试';
-      btn.addEventListener('click', () => {
-        if (isAnalyzing) return;
-        opts.onRetry();
-      });
-      statusEl.appendChild(btn);
-    }
-
-    const hasLink = Boolean(
-      opts.link && typeof opts.link.href === 'string' && /^https:\/\//i.test(opts.link.href),
-    );
-    if (hasLink) {
-      const a = document.createElement('a');
-      a.className = 'status-link';
-      a.href = opts.link.href;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.textContent = opts.link.label || t('status.url_open_link') || 'Open media URL ↗';
-      statusEl.appendChild(a);
-    }
-
-    statusEl.classList.toggle('muted', !isError);
-    statusEl.classList.toggle('error', isError);
-    statusEl.classList.toggle('has-action', hasAction || hasLink);
+    const link = opts.link
+      ? {
+          ...opts.link,
+          label: opts.link.label || t('status.url_open_link') || 'Open media URL ↗',
+        }
+      : undefined;
+    announceStatus(statusEl, message, {
+      ...opts,
+      link,
+      retryLabel: opts.retryLabel || t('status.retry') || '重试',
+      canRetry: () => !isAnalyzing,
+    });
   }
 
   // ─── Open-sample button ──────────────────────────────────────────
@@ -1495,27 +1490,21 @@ export function initDetector() {
     await loadSampleIntoDetector(samplesData[0]?.fileRef, samplesData[0]?.id);
   });
 
-  // Click (or keyboard-activate) any sample card to analyze that specific sample.
-  function handleSampleCard(card) {
-    const fileRef = card?.dataset?.fileRef;
+  // Activate any sample trigger button (inside sample cards or tool pages) to analyze that sample.
+  function handleSampleCard(trigger) {
+    const fileRef = trigger?.dataset?.fileRef;
     if (!fileRef) return;
     ga('sample_opened', {
-      input_source: card.matches('button') ? 'tool_page' : 'card',
-      sample: card.dataset.sampleId || '',
+      input_source: trigger.closest('.sample-card') ? 'card' : 'tool_page',
+      sample: trigger.dataset.sampleId || '',
     });
     document.querySelector('#upload-zone')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    loadSampleIntoDetector(fileRef, card.dataset.sampleId);
+    loadSampleIntoDetector(fileRef, trigger.dataset.sampleId);
   }
   document.addEventListener('click', (e) => {
-    const card = e.target?.closest?.('.sample-card[data-file-ref], button[data-file-ref]');
-    if (card) handleSampleCard(card);
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    const card = e.target?.closest?.('.sample-card[data-file-ref]');
-    if (card) {
-      e.preventDefault();
-      handleSampleCard(card);
-    }
+    const trigger = e.target?.closest?.('button[data-file-ref]');
+    if (!trigger) return;
+    if (window.getSelection?.()?.toString().trim()) return;
+    handleSampleCard(trigger);
   });
 }

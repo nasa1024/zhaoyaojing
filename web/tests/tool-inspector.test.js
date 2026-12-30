@@ -17,6 +17,7 @@ import {
   SITE_CHROME_LOCALES,
   getSiteChrome,
 } from '../src/data/site-chrome-i18n.js';
+import { A11Y_LANGS, A11Y_LABELS, getA11yLabels } from '../src/i18n/a11y.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -267,6 +268,53 @@ test('localized-tools JSON files and site-chrome-i18n maintain full key parity',
     );
     assert.ok(getSiteChrome(lang).footerNote.includes('AICheck365'));
   }
+
+  const baseA11yKeys = Object.keys(A11Y_LABELS.en).sort();
+  assert.deepEqual(A11Y_LANGS, SITE_CHROME_LANGS);
+  for (const lang of A11Y_LANGS) {
+    assert.deepEqual(
+      Object.keys(A11Y_LABELS[lang]).sort(),
+      baseA11yKeys,
+      `a11y label key mismatch for ${lang}`,
+    );
+    assert.ok(getA11yLabels(lang).primaryNav);
+    assert.ok(getA11yLabels(lang).mobileNav);
+    assert.ok(getA11yLabels(lang).closeMenu);
+    assert.ok(getA11yLabels(lang).breadcrumb);
+  }
+});
+
+test('renderInspectorRaw and renderProvenanceRaw emit scope="row" on every th and descriptive validation links', () => {
+  const inspectorHtml = renderInspectorRaw({
+    fields: [{ key: 'Software', value: 'ComfyUI', source: 'PNG' }],
+    signals: [{ source: 'PNG', confidence: 'high', description: 'Workflow chunk' }],
+  });
+  assert.equal(inspectorHtml.match(/<th>/g), null);
+  assert.ok((inspectorHtml.match(/<th scope="row">/g) || []).length >= 2);
+
+  const provHtml = renderProvenanceRaw(
+    {
+      state: 'valid',
+      validation_status: [
+        {
+          code: 'claimSignature.validated',
+          url: 'https://c2pa.org/specifications/',
+          explanation: 'Signature valid',
+        },
+      ],
+      manifest: {
+        title: 'demo.png',
+        model: 'imagen-3',
+      },
+    },
+    { validationRef: 'Specification reference for {code}' },
+  );
+  assert.equal(provHtml.match(/<th>/g), null);
+  assert.ok((provHtml.match(/<th scope="row">/g) || []).length >= 6);
+  assert.match(
+    provHtml,
+    /<a href="https:\/\/c2pa\.org\/specifications\/" rel="noopener noreferrer" target="_blank"><span class="sr-only">Specification reference for claimSignature\.validated<\/span><span aria-hidden="true">↗<\/span><\/a>/,
+  );
 });
 
 // Minimal DOM harness for testing filterToolOutput without external DOM deps.

@@ -147,7 +147,10 @@
     "urlHttpError": "Could not fetch this URL (the remote server returned an error).",
     "urlUnsupported": "This URL did not return a media format supported by this tool (use a direct file URL, not a web page).",
     "urlTooLarge": "This remote media exceeds the browser fetch size limit. Save it locally and select the file instead.",
-    "previewLabel": "Media preview"
+    "previewLabel": "Media preview",
+    "filterMatches": "Showing {visible} of {total} matching items",
+    "filterCleared": "Filter cleared, showing all {total} items",
+    "validationRef": "Specification reference for {code}"
   },
   "samples": {
     "fireflyC2pa": "Try Adobe Firefly C2PA sample →",

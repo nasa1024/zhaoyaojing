@@ -147,7 +147,10 @@
     "urlHttpError": "无法获取该链接（服务器返回错误状态）。",
     "urlUnsupported": "该链接返回的不是当前工具支持的媒体格式（请使用直链而非网页地址）。",
     "urlTooLarge": "远程媒体超出浏览器本地读取大小限制，请下载后本地选择。",
-    "previewLabel": "媒体预览"
+    "previewLabel": "媒体预览",
+    "filterMatches": "显示 {visible} / {total} 项匹配结果",
+    "filterCleared": "已清除筛选，显示全部 {total} 项",
+    "validationRef": "查看 {code} 规范参考"
   },
   "samples": {
     "fireflyC2pa": "试用 Adobe Firefly C2PA 样本 →",

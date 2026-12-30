@@ -1,5 +1,6 @@
 ---
 import Base from './Base.astro';
+import BreadcrumbNav from '../components/BreadcrumbNav.astro';
 import { indexableLangsForPlatform } from '../data/platform-indexing.js';
 
 export interface FaqItem {
@@ -118,9 +119,14 @@ const jsonLd = [
   alternateLangs={indexableLangsForPlatform(slug)}
 >
   <main class="page content-page">
-    <nav class="breadcrumb">
-      <a href="/">首页</a> › <a href="/platforms/">平台指南</a> › {platformName}
-    </nav>
+    <BreadcrumbNav
+      lang="zh-CN"
+      items={[
+        { label: '首页', href: '/' },
+        { label: '平台指南', href: '/platforms/' },
+        { label: platformName },
+      ]}
+    />
 
     <article class="card content-article">
       <h1>{heading}</h1>

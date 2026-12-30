@@ -1,4 +1,5 @@
 import { deriveEvidenceState } from './state.js';
+import { announceStatus } from './status-announcer.js';
 import { downloadBlob, ga } from '/scripts/client-helpers.js';
 
 async function copyToClipboard(text) {
@@ -230,6 +231,7 @@ export function mountReceipt(container, report, translate) {
       liveStatus.textContent = '';
       liveStatus.textContent = feedbackText;
     }
+    announceStatus('#status', feedbackText, { isError: !ok });
     const timer = window.setTimeout(() => {
       btn.textContent = original;
       btn.classList.remove('copied', 'copy-failed');

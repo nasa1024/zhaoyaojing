@@ -2129,6 +2129,75 @@ for (const [lang, labels] of Object.entries(HISTORY_AND_CONFIDENCE_LABELS)) {
   if (translations[lang]) Object.assign(translations[lang], labels);
 }
 
+const LIVE_STATUS_LABELS = {
+  'zh-CN': {
+    'history.recalled': '已重新加载历史记录：{name}',
+    'history.deleted': '已从历史记录删除：{name}',
+    'history.cleared': '已清空全部检测历史。',
+    'history.enabled_status': '已开启本地历史记录。',
+    'history.paused_status': '已暂停本地历史记录。',
+  },
+  'zh-TW': {
+    'history.recalled': '已重新載入歷史記錄：{name}',
+    'history.deleted': '已從歷史記錄刪除：{name}',
+    'history.cleared': '已清空全部檢測歷史。',
+    'history.enabled_status': '已開啟本機歷史記錄。',
+    'history.paused_status': '已暫停本機歷史記錄。',
+  },
+  en: {
+    'history.recalled': 'Loaded report for {name}.',
+    'history.deleted': 'Deleted {name} from history.',
+    'history.cleared': 'Cleared all detection history.',
+    'history.enabled_status': 'Local history recording enabled.',
+    'history.paused_status': 'Local history recording paused.',
+  },
+  ja: {
+    'history.recalled': '{name} の履歴レポートを読み込みました。',
+    'history.deleted': '{name} を履歴から削除しました。',
+    'history.cleared': 'すべての検出履歴を消去しました。',
+    'history.enabled_status': 'ローカル履歴の保存を有効にしました。',
+    'history.paused_status': 'ローカル履歴の保存を一時停止しました。',
+  },
+  ko: {
+    'history.recalled': '{name} 기록 리포트를 불러왔습니다.',
+    'history.deleted': '기록에서 {name} 항목을 삭제했습니다.',
+    'history.cleared': '모든 감지 기록을 지웠습니다.',
+    'history.enabled_status': '로컬 기록 저장을 켰습니다.',
+    'history.paused_status': '로컬 기록 저장을 일시 중지했습니다.',
+  },
+  de: {
+    'history.recalled': 'Bericht für {name} geladen.',
+    'history.deleted': '{name} aus dem Verlauf gelöscht.',
+    'history.cleared': 'Gesamten Prüfverlauf gelöscht.',
+    'history.enabled_status': 'Lokale Verlaufsspeicherung aktiviert.',
+    'history.paused_status': 'Lokale Verlaufsspeicherung pausiert.',
+  },
+  fr: {
+    'history.recalled': 'Rapport chargé pour {name}.',
+    'history.deleted': '{name} supprimé de l’historique.',
+    'history.cleared': 'Tout l’historique de détection a été effacé.',
+    'history.enabled_status': 'Enregistrement de l’historique local activé.',
+    'history.paused_status': 'Enregistrement de l’historique local mis en pause.',
+  },
+  es: {
+    'history.recalled': 'Informe cargado para {name}.',
+    'history.deleted': 'Se eliminó {name} del historial.',
+    'history.cleared': 'Se borró todo el historial de detecciones.',
+    'history.enabled_status': 'Guardado del historial local activado.',
+    'history.paused_status': 'Guardado del historial local en pausa.',
+  },
+  'pt-BR': {
+    'history.recalled': 'Relatório carregado para {name}.',
+    'history.deleted': '{name} excluído do histórico.',
+    'history.cleared': 'Todo o histórico de detecções foi limpo.',
+    'history.enabled_status': 'Salvamento do histórico local ativado.',
+    'history.paused_status': 'Salvamento do histórico local pausado.',
+  },
+};
+for (const [lang, labels] of Object.entries(LIVE_STATUS_LABELS)) {
+  if (translations[lang]) Object.assign(translations[lang], labels);
+}
+
 const URL_AND_PREVIEW_LABELS = {
   'zh-CN': {
     'upload.url.label': '或输入公开图片/视频链接（仅浏览器本地获取）',

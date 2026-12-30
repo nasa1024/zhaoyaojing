@@ -147,7 +147,10 @@
     "urlHttpError": "この URL を取得できませんでした（サーバーがエラーを返しました）。",
     "urlUnsupported": "この URL は本ツールが対応するメディア形式ではありません（ウェブページではなく直リンクを指定してください）。",
     "urlTooLarge": "リモートファイルがブラウザ取得の上限サイズを超えています。保存してからローカルファイルを選択してください。",
-    "previewLabel": "メディアプレビュー"
+    "previewLabel": "メディアプレビュー",
+    "filterMatches": "{total} 件中 {visible} 件が一致",
+    "filterCleared": "フィルターを解除し、全 {total} 件を表示中",
+    "validationRef": "{code} の仕様リファレンスを開く"
   },
   "tools": {
     "c2pa-validator": {
