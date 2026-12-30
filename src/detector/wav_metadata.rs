@@ -17,14 +17,6 @@ pub(crate) struct WavFmt {
     pub bits_per_sample: u16,
 }
 
-#[allow(dead_code)]
-pub(crate) struct WavFile {
-    pub fmt: WavFmt,
-    pub info_entries: Vec<(String, String)>,
-    pub pcm_start: usize,
-    pub pcm_end: usize,
-}
-
 pub(crate) struct WavHeader {
     pub fmt: WavFmt,
     pub info_entries: Vec<(String, String)>,
@@ -125,89 +117,6 @@ pub(crate) fn parse_wav_reader<R: Read + Seek>(reader: &mut R) -> Result<Option<
         pcm_start: data_start,
         pcm_end: data_end,
     }))
-}
-
-#[allow(dead_code)]
-pub(crate) fn parse_wav_full(data: &[u8]) -> Option<WavFile> {
-    let (fmt, info_entries, pcm_start, pcm_end) = parse_wav_inner(data)?;
-    Some(WavFile {
-        fmt,
-        info_entries,
-        pcm_start,
-        pcm_end,
-    })
-}
-
-#[cfg(test)]
-fn parse_wav(data: &[u8]) -> Option<(WavFmt, Vec<(String, String)>)> {
-    let (fmt, info, _, _) = parse_wav_inner(data)?;
-    Some((fmt, info))
-}
-
-#[allow(clippy::type_complexity)]
-fn parse_wav_inner(data: &[u8]) -> Option<(WavFmt, Vec<(String, String)>, usize, usize)> {
-    if data.len() < 36 {
-        return None;
-    }
-    if &data[0..4] != b"RIFF" || &data[8..12] != b"WAVE" {
-        return None;
-    }
-
-    let mut fmt = None;
-    let mut info_entries = Vec::new();
-    let mut data_start = 0usize;
-    let mut data_end = 0usize;
-    let mut pos = 12;
-
-    while pos + 8 <= data.len() {
-        let chunk_id = &data[pos..pos + 4];
-        let chunk_size =
-            u32::from_le_bytes([data[pos + 4], data[pos + 5], data[pos + 6], data[pos + 7]])
-                as usize;
-        let chunk_data_start = pos + 8;
-        let chunk_data_end = (chunk_data_start + chunk_size).min(data.len());
-
-        if chunk_id == b"fmt " && chunk_size >= 16 {
-            let d = &data[chunk_data_start..chunk_data_end];
-            fmt = Some(WavFmt {
-                channels: u16::from_le_bytes([d[2], d[3]]),
-                sample_rate: u32::from_le_bytes([d[4], d[5], d[6], d[7]]),
-                bits_per_sample: u16::from_le_bytes([d[14], d[15]]),
-            });
-        } else if chunk_id == b"data" {
-            data_start = chunk_data_start;
-            data_end = chunk_data_end;
-        } else if chunk_id == b"LIST" && chunk_size >= 4 {
-            let list_type = &data[chunk_data_start..chunk_data_start + 4];
-            if list_type == b"INFO" {
-                let mut sub_pos = chunk_data_start + 4;
-                while sub_pos + 8 <= chunk_data_end {
-                    let sub_id = std::str::from_utf8(&data[sub_pos..sub_pos + 4])
-                        .unwrap_or("????")
-                        .to_string();
-                    let sub_size = u32::from_le_bytes([
-                        data[sub_pos + 4],
-                        data[sub_pos + 5],
-                        data[sub_pos + 6],
-                        data[sub_pos + 7],
-                    ]) as usize;
-                    let sub_data_start = sub_pos + 8;
-                    let sub_data_end = (sub_data_start + sub_size).min(chunk_data_end);
-                    if sub_data_start < sub_data_end {
-                        let value = String::from_utf8_lossy(&data[sub_data_start..sub_data_end])
-                            .trim_matches('\0')
-                            .to_string();
-                        if !value.is_empty() {
-                            info_entries.push((sub_id, value));
-                        }
-                    }
-                    sub_pos = sub_data_start + ((sub_size + 1) & !1);
-                }
-            }
-        }
-        pos = chunk_data_start + ((chunk_size + 1) & !1);
-    }
-    fmt.map(|f| (f, info_entries, data_start, data_end))
 }
 
 pub fn detect(path: &Path) -> Result<Vec<Signal>> {
@@ -358,22 +267,26 @@ mod tests {
     #[test]
     fn test_parse_wav_basic() {
         let wav = make_wav(1, 24000, 16, &[]);
-        let (fmt, info) = parse_wav(&wav).unwrap();
-        assert_eq!(fmt.channels, 1);
-        assert_eq!(fmt.sample_rate, 24000);
-        assert_eq!(fmt.bits_per_sample, 16);
-        assert!(info.is_empty());
+        let header = parse_wav_reader(&mut std::io::Cursor::new(&wav))
+            .unwrap()
+            .unwrap();
+        assert_eq!(header.fmt.channels, 1);
+        assert_eq!(header.fmt.sample_rate, 24000);
+        assert_eq!(header.fmt.bits_per_sample, 16);
+        assert!(header.info_entries.is_empty());
     }
 
     #[test]
     fn test_parse_wav_with_info() {
         let wav = make_wav(2, 44100, 16, &[("ISFT", "Test Software")]);
-        let (fmt, info) = parse_wav(&wav).unwrap();
-        assert_eq!(fmt.channels, 2);
-        assert_eq!(fmt.sample_rate, 44100);
-        assert_eq!(info.len(), 1);
-        assert_eq!(info[0].0, "ISFT");
-        assert_eq!(info[0].1, "Test Software");
+        let header = parse_wav_reader(&mut std::io::Cursor::new(&wav))
+            .unwrap()
+            .unwrap();
+        assert_eq!(header.fmt.channels, 2);
+        assert_eq!(header.fmt.sample_rate, 44100);
+        assert_eq!(header.info_entries.len(), 1);
+        assert_eq!(header.info_entries[0].0, "ISFT");
+        assert_eq!(header.info_entries[0].1, "Test Software");
     }
 
     #[test]
@@ -409,7 +322,9 @@ mod tests {
     #[test]
     fn test_not_wav() {
         let data = b"not a wav file at all";
-        assert!(parse_wav(data).is_none());
+        assert!(parse_wav_reader(&mut std::io::Cursor::new(data))
+            .unwrap()
+            .is_none());
     }
 
     #[test]
