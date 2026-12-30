@@ -1,13 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SUPPORTED_LANGS } from '../src/data/site-chrome-i18n.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const distDir = path.join(rootDir, 'dist');
 const contentDir = path.join(rootDir, 'src/data/content');
 const SITE_URL = 'https://www.aicheck365.com';
-const SUPPORTED_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 const META_DESCRIPTION_MIN_LENGTH = 50;
 const COMPACT_DESCRIPTION_MIN_LENGTH = 35;
 const META_DESCRIPTION_MAX_LENGTH = 170;

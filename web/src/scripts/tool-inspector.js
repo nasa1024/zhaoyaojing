@@ -3,6 +3,8 @@
 // A/B/C/D state. Distinct from the homepage Detector by construction:
 // it never imports state.js / deriveEvidenceState and renders under .tool-raw-*.
 import { escapeHtml as esc } from './format.js';
+import { ga } from './analytics.js';
+import { downloadBlob } from './batch-export.js';
 import { ensureWasm, EngineLoadError } from './engine-loader.js';
 import { localizeInspectorReport } from './engine-messages.js';
 import { parseC2paProvenance, renderProvenanceHtml } from '../../public/scripts/c2pa-provenance.js';
@@ -32,10 +34,6 @@ function guessMime(name = '') {
     webm: 'video/webm',
   };
   return map[ext] || 'application/octet-stream';
-}
-
-function ga(name, params = {}) {
-  if (typeof window.gtag === 'function') window.gtag('event', name, params);
 }
 
 function cleanToken(value, fallback = 'unknown') {
@@ -523,6 +521,9 @@ function isPngBytes(bytes) {
 }
 
 async function inspectAllImageMetadata(api, bytes, mime) {
+  if (typeof api.inspectAllImageMetadata === 'function') {
+    return await api.inspectAllImageMetadata(bytes, mime);
+  }
   const [exifRes, c2paRes, pngRes] = await Promise.all([
     Promise.resolve()
       .then(() => api.inspectExifXmp(bytes))
@@ -985,15 +986,8 @@ function initToolInspector() {
       if (!ok) return;
     }
     const blob = new Blob([payloadText(payload)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = cfg.exportName || `${mount.dataset.tool}-report.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    downloadBlob(cfg.exportName || `${mount.dataset.tool}-report.json`, blob, 1000);
     ga('export_result', { export_type: 'json_full' });
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 
   setStatus(L.empty || '选择一个文件开始');

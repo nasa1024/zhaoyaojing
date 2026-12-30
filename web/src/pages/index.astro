@@ -14,8 +14,8 @@ import MethodologyBlock from '../components/MethodologyBlock.astro';
 import AdSlot from '../components/AdSlot.astro';
 import SampleExperience from '../components/SampleExperience.astro';
 import LatestExperiments from '../components/LatestExperiments.astro';
+import { SUPPORTED_LANGS } from '../data/site-chrome-i18n.js';
 
-const SUPPORTED_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 const urlLang = Astro.url.pathname.split('/').filter(Boolean)[0];
 const pageLang = SUPPORTED_LANGS.includes(urlLang) ? urlLang : 'zh-CN';
 const prefix = pageLang === 'zh-CN' ? '' : `/${pageLang}`;

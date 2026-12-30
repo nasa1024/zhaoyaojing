@@ -46,36 +46,7 @@ pub fn detect(path: &Path) -> Result<Vec<Signal>> {
         }
     }
 
-    if signals.is_empty() && detect_elevenlabs_pattern(&lower) {
-        signals.push(
-            SignalBuilder::new(
-                SignalSource::Filename,
-                Confidence::Low,
-                "signal_filename_elevenlabs",
-            )
-            .tool("elevenlabs")
-            .detail("filename", filename)
-            .build(),
-        );
-    }
-
     Ok(signals)
-}
-
-fn detect_elevenlabs_pattern(lower: &str) -> bool {
-    if !lower.starts_with("elevenlabs_") {
-        return false;
-    }
-    let rest = &lower["elevenlabs_".len()..];
-    if rest.len() < 20 {
-        return false;
-    }
-    let bytes = rest.as_bytes();
-    bytes[4] == b'-'
-        && bytes[7] == b'-'
-        && bytes[10] == b't'
-        && bytes[13] == b'_'
-        && bytes[16] == b'_'
 }
 
 #[cfg(test)]
@@ -113,14 +84,5 @@ mod tests {
         let signals = detect(&path).unwrap();
         assert_eq!(signals.len(), 1);
         assert_eq!(signals[0].tool, Some("midjourney".to_string()));
-    }
-
-    #[test]
-    fn test_elevenlabs_pattern_detection() {
-        assert!(detect_elevenlabs_pattern(
-            "elevenlabs_2026-03-11t04_15_43_something"
-        ));
-        assert!(!detect_elevenlabs_pattern("elevenlabs_short"));
-        assert!(!detect_elevenlabs_pattern("something_else"));
     }
 }

@@ -338,8 +338,12 @@ mod tests {
         }
 
         // Full-file reference calculation
-        let wav_full = wav_metadata::parse_wav_full(&buf).unwrap();
-        let full_samples = decode_pcm_16le(&buf[wav_full.pcm_start..wav_full.pcm_end], 1);
+        let wav_full = wav_metadata::parse_wav_reader(&mut std::io::Cursor::new(&buf))
+            .unwrap()
+            .unwrap();
+        let pcm_start = usize::try_from(wav_full.pcm_start).unwrap();
+        let pcm_end = usize::try_from(wav_full.pcm_end).unwrap();
+        let full_samples = decode_pcm_16le(&buf[pcm_start..pcm_end], 1);
         let full_spectrum = compute_avg_spectrum(&full_samples, FFT_SIZE);
         let full_cutoff = find_bandwidth_cutoff(&full_spectrum, sample_rate);
         assert!(full_cutoff.is_some());
