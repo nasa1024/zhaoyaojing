@@ -455,7 +455,7 @@ function formattedManifestJson(report, L) {
   );
 }
 
-function renderC2paViewerRaw(report, L) {
+export function renderC2paViewerRaw(report, L) {
   const raw = formattedManifestJson(report, L);
   return `<pre class="tool-raw-json mono" data-search="${esc(raw.toLowerCase())}">${esc(raw)}</pre>`;
 }
@@ -523,7 +523,7 @@ async function inspectAllImageMetadata(api, bytes, mime) {
   };
 }
 
-function renderAllImageMetadata(report, L) {
+export function renderAllImageMetadata(report, L) {
   const blocks = [];
   if (
     report.c2pa &&
@@ -571,6 +571,107 @@ const TOOL_CONFIG = {
   },
 };
 
+function formatFilterMatchCount(matched, total, L = {}) {
+  const template = L.filterMatchCount || '{matched} of {total} matches';
+  return template.replace(/\{matched\}/g, String(matched)).replace(/\{total\}/g, String(total));
+}
+
+function buildFilterEmptyState(doc, rawQuery, L = {}, onClear = null) {
+  const panel = doc.createElement('div');
+  panel.className = 'tool-filter-empty';
+  panel.setAttribute('role', 'status');
+
+  const msg = doc.createElement('p');
+  msg.className = 'tool-filter-empty-text';
+  const template = L.filterNoMatches || 'No metadata matches "{query}".';
+  const parts = template.split('{query}');
+  if (parts.length > 1) {
+    parts.forEach((part, idx) => {
+      if (part) msg.appendChild(doc.createTextNode(part));
+      if (idx < parts.length - 1) {
+        const queryEl = doc.createElement('strong');
+        queryEl.className = 'tool-filter-empty-query';
+        queryEl.textContent = rawQuery;
+        msg.appendChild(queryEl);
+      }
+    });
+  } else {
+    msg.textContent = `${template} ${rawQuery}`.trim();
+  }
+  panel.appendChild(msg);
+
+  const btn = doc.createElement('button');
+  btn.type = 'button';
+  btn.className = 'ghost tool-filter-clear';
+  btn.textContent = L.filterClear || 'Clear filter';
+  if (typeof onClear === 'function') {
+    btn.addEventListener('click', () => onClear());
+  }
+  panel.appendChild(btn);
+
+  return panel;
+}
+
+export function filterToolOutput(outEl, query = '', options = {}) {
+  const { labels = {}, countEl = null, onClear = null } = options;
+  const rawQuery = String(query ?? '').trim();
+  const q = rawQuery.toLowerCase();
+
+  if (!outEl) {
+    if (countEl) {
+      countEl.textContent = '';
+      countEl.hidden = true;
+    }
+    return { query: rawQuery, matched: 0, total: 0, isEmptyState: false };
+  }
+
+  outEl.querySelectorAll('.tool-filter-empty').forEach((el) => el.remove());
+
+  const items = [...outEl.querySelectorAll('[data-search]')];
+  let matched = 0;
+  for (const el of items) {
+    const haystack = (el.dataset?.search ?? el.getAttribute?.('data-search') ?? '').toLowerCase();
+    const isMatch = !q || haystack.includes(q);
+    el.style.display = isMatch ? '' : 'none';
+    if (isMatch) matched += 1;
+  }
+
+  // Collapse empty sections from deepest child to outermost parent so nested
+  // sections (e.g. C2PA inside ai-image-metadata-viewer) prune cleanly.
+  const sections = [...outEl.querySelectorAll('.tool-raw-section')].reverse();
+  for (const sec of sections) {
+    if (!q) {
+      sec.style.display = '';
+      continue;
+    }
+    const hasVisibleItem = [...sec.querySelectorAll('[data-search]')].some(
+      (el) => el.style.display !== 'none',
+    );
+    sec.style.display = hasVisibleItem ? '' : 'none';
+  }
+
+  const total = items.length;
+  if (countEl) {
+    if (q && total > 0) {
+      countEl.textContent = formatFilterMatchCount(matched, total, labels);
+      countEl.hidden = false;
+    } else {
+      countEl.textContent = '';
+      countEl.hidden = true;
+    }
+  }
+
+  const isEmptyState = Boolean(q && total > 0 && matched === 0);
+  if (isEmptyState) {
+    const doc = outEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    if (doc) {
+      outEl.appendChild(buildFilterEmptyState(doc, rawQuery, labels, onClear));
+    }
+  }
+
+  return { query: rawQuery, matched, total, isEmptyState };
+}
+
 function initToolInspector() {
   const mount = document.querySelector('#tool-inspector');
   if (!mount) return;
@@ -587,6 +688,21 @@ function initToolInspector() {
   const filterEl = mount.querySelector('#tool-filter');
   const copyBtn = mount.querySelector('#tool-copy');
   const exportBtn = mount.querySelector('#tool-export');
+  let countEl = mount.querySelector('#tool-filter-count');
+  if (!countEl && filterEl) {
+    countEl = document.createElement('p');
+    countEl.id = 'tool-filter-count';
+    countEl.className = 'tool-filter-count';
+    countEl.setAttribute('role', 'status');
+    countEl.setAttribute('aria-live', 'polite');
+    countEl.hidden = true;
+    const toolbarEl = filterEl.closest('.tool-toolbar');
+    if (toolbarEl) {
+      toolbarEl.insertAdjacentElement('afterend', countEl);
+    } else {
+      filterEl.insertAdjacentElement('afterend', countEl);
+    }
+  }
 
   let lastReport = null;
   let lastFile = null;
@@ -621,10 +737,18 @@ function initToolInspector() {
     statusEl.classList.toggle('has-action', hasAction);
   }
 
+  function clearFilter() {
+    if (!filterEl) return;
+    filterEl.value = '';
+    applyFilter();
+    filterEl.focus();
+  }
+
   function applyFilter() {
-    const q = (filterEl?.value || '').trim().toLowerCase();
-    outEl.querySelectorAll('[data-search]').forEach((el) => {
-      el.style.display = !q || el.dataset.search.includes(q) ? '' : 'none';
+    filterToolOutput(outEl, filterEl?.value || '', {
+      labels: L,
+      countEl,
+      onClear: clearFilter,
     });
   }
 
@@ -637,6 +761,7 @@ function initToolInspector() {
       filterEl.value = '';
       filterEl.disabled = false;
     }
+    applyFilter();
     if (copyBtn) copyBtn.disabled = false;
     if (exportBtn) exportBtn.disabled = false;
   }
@@ -729,6 +854,12 @@ function initToolInspector() {
   });
 
   filterEl?.addEventListener('input', applyFilter);
+  filterEl?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && filterEl.value) {
+      e.preventDefault();
+      clearFilter();
+    }
+  });
 
   function hasSensitiveReportData(report) {
     return Boolean(

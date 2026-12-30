@@ -1659,8 +1659,10 @@ fn extract_xml_attributes(tag_head: &str) -> Vec<(String, String)> {
         };
         let eq = pos + eq_rel;
         let key_start = tag_head[..eq]
-            .rfind(|c: char| c.is_whitespace() || c == '<')
-            .map(|idx| idx + 1)
+            .char_indices()
+            .rev()
+            .find(|&(_, c)| c.is_whitespace() || c == '<')
+            .map(|(idx, c)| idx + c.len_utf8())
             .unwrap_or(0);
         let key = tag_head[key_start..eq].trim();
         let quote_pos = eq + 1;
@@ -1724,4 +1726,94 @@ fn normalize_xml_text(value: &str) -> String {
         .replace("&gt;", ">")
         .trim()
         .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wasm_bindgen_test::*;
+
+    fn build_xmp_jpeg(xml: &str) -> Vec<u8> {
+        let mut payload = b"http://ns.adobe.com/xap/1.0/\0".to_vec();
+        payload.extend_from_slice(xml.as_bytes());
+        let app1_len = (payload.len() + 2) as u16;
+
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        jpeg.extend_from_slice(&app1_len.to_be_bytes());
+        jpeg.extend_from_slice(&payload);
+        jpeg.extend_from_slice(&[0xFF, 0xD9]);
+        jpeg
+    }
+
+    #[wasm_bindgen_test]
+    fn extract_xml_attributes_handles_multibyte_unicode_whitespace() {
+        let nbsp = "rdf:Description\u{00A0}x=\"1\"/";
+        assert_eq!(
+            extract_xml_attributes(nbsp),
+            vec![("x".to_string(), "1".to_string())]
+        );
+
+        let ideographic = "rdf:Description\u{3000}xmp:CreatorTool=\"TestTool\"/";
+        assert_eq!(
+            extract_xml_attributes(ideographic),
+            vec![("xmp:CreatorTool".to_string(), "TestTool".to_string())]
+        );
+
+        let mixed = "rdf:Description \t\u{00A0}\u{3000}a=\"1\"\u{00A0}b='2'/";
+        assert_eq!(
+            extract_xml_attributes(mixed),
+            vec![
+                ("a".to_string(), "1".to_string()),
+                ("b".to_string(), "2".to_string()),
+            ]
+        );
+    }
+
+    #[wasm_bindgen_test]
+    fn extract_xml_attributes_handles_edge_delimiters() {
+        // Multi-byte whitespace directly before '=' yields an empty key that is skipped.
+        let empty_key = "rdf:Description\u{00A0}=\"ignored\"\u{3000}valid=\"ok\"/";
+        assert_eq!(
+            extract_xml_attributes(empty_key),
+            vec![("valid".to_string(), "ok".to_string())]
+        );
+
+        // '<' immediately preceding an attribute name (1-byte delimiter).
+        let angle_delim = "<attr=\"val\"/";
+        assert_eq!(
+            extract_xml_attributes(angle_delim),
+            vec![("attr".to_string(), "val".to_string())]
+        );
+
+        // Standard ASCII-delimited attributes continue to parse identically.
+        let ascii = "rdf:Description xmp:CreatorTool=\"Adobe Photoshop\" dc:format=\"image/jpeg\"/";
+        assert_eq!(
+            extract_xml_attributes(ascii),
+            vec![
+                ("xmp:CreatorTool".to_string(), "Adobe Photoshop".to_string()),
+                ("dc:format".to_string(), "image/jpeg".to_string()),
+            ]
+        );
+    }
+
+    #[wasm_bindgen_test]
+    fn inspect_exif_xmp_report_handles_unicode_whitespace_in_xmp() {
+        let xml = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description\u{00A0}x=\"1\"\u{3000}xmp:CreatorTool=\"UnicodeSpaceTest\"/></rdf:RDF></x:xmpmeta>";
+        let jpeg = build_xmp_jpeg(xml);
+        let report = inspect_exif_xmp_report(&jpeg).expect("should parse XMP without panicking");
+
+        assert!(
+            report
+                .fields
+                .iter()
+                .any(|f| f.source == "XMP" && f.key == "x" && f.value == "1"),
+            "expected XMP attribute 'x' to be extracted"
+        );
+        assert!(
+            report.fields.iter().any(|f| f.source == "XMP"
+                && f.key == "xmp:CreatorTool"
+                && f.value == "UnicodeSpaceTest"),
+            "expected XMP attribute 'xmp:CreatorTool' to be extracted"
+        );
+    }
 }
