@@ -3,7 +3,8 @@ main = "web/worker.js"
 compatibility_date = "2026-05-19"
 
 [build]
-command = "cd web && npm ci && npm run build"
+cwd = "."
+command = "[ -n \"$WRANGLER_SKIP_BUILD\" ] || (cd web && npm ci && npm run build)"
 
 [assets]
 directory = "web/dist"

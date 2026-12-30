@@ -53,6 +53,9 @@ npm run build
 # Run wasm engine, canonical-host Worker, tool-link localization, and llms.txt unit tests
 npm run test:worker
 
+# Validate root wrangler.toml, web/worker.js bundle, and web/dist assets (dry-run, no Cloudflare credentials required)
+npm run check:worker
+
 # Run country performance report unit tests
 npm run test:market-report
 
@@ -63,6 +66,13 @@ npx playwright install --with-deps chromium
 npm test
 ```
 
+### Cloudflare Worker Deployment (`.github/workflows/deploy-web.yml`)
+
+- Merges to `main` touching `web/**`, `wrangler.toml`, or `.github/workflows/deploy-web.yml` automatically build `web/dist`, run SEO QA, run `npm run test:worker` and `npm run check:worker`, and deploy the `aicheck365` Worker to `www.aicheck365.com` via the GitHub `production` environment.
+- Maintainers can also trigger a manual redeploy via `workflow_dispatch` in GitHub Actions without pushing an empty commit.
+- Deployment requires `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets in GitHub Actions (repository or `production` environment secrets). Keep runtime Worker secrets such as `AFFILIATE_LINKS_JSON` managed in Cloudflare (`npx wrangler secret put AFFILIATE_LINKS_JSON`) rather than in this repository.
+- Do not enable Cloudflare Git auto-deploys alongside `.github/workflows/deploy-web.yml` to avoid duplicate concurrent production deployments.
+
 ### Additional `web/package.json` Scripts
 
 - `npm run dev` — Start the Astro development server.
@@ -70,4 +80,6 @@ npm test
 - `npm run build:astro` — Run `astro build` without post-build asset/SEO steps.
 - `npm run qa:seo` — Run `node scripts/seo-qa.mjs` against the built site.
 - `npm run preview` — Preview the built Astro site locally.
+- `npm run check:worker` — Run `wrangler deploy --dry-run --config ../wrangler.toml` after `npm run build` to validate Worker config, bundling, and assets.
+- `npm run deploy:worker` — Deploy the built site and Worker to Cloudflare using `wrangler deploy --config ../wrangler.toml` (requires `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`).
 - `npm run report:countries` — Generate the country performance report (`node scripts/build-country-performance-report.mjs`).
