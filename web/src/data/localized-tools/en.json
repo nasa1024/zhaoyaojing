@@ -34,6 +34,9 @@
     "noFile": "Please choose a file",
     "empty": "Choose a file to begin",
     "filterPlaceholder": "Search fields, values, or sources…",
+    "filterMatchCount": "{matched} of {total} matches",
+    "filterNoMatches": "No metadata matches \"{query}\".",
+    "filterClear": "Clear filter",
     "copy": "Copy safe summary",
     "copied": "Copied ✓",
     "copyFailed": "Copy failed",
@@ -82,7 +85,6 @@
       "unsigned": "Unsigned"
     },
     "filterMatches": "Showing {visible} of {total} matching items",
-    "filterNoMatches": "No matching items found",
     "filterCleared": "Filter cleared, showing all {total} items",
     "validationRef": "Specification reference for {code}"
   },

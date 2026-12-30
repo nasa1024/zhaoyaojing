@@ -1083,6 +1083,19 @@ button.ghost:disabled, .tool-toolbar button:disabled {
   color: var(--muted);
   border-style: dashed;
 }
+.tool-filter-count {
+  font: 500 12px/1.4 var(--font-mono);
+  color: var(--muted);
+}
+.tool-filter-empty {
+  border: 1.5px dashed var(--pop-ink);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+}
+.tool-filter-empty-query {
+  color: var(--text-strong);
+}
 .tool-drop-zone {
   border: 2px dashed var(--border-strong);
   border-radius: 16px;

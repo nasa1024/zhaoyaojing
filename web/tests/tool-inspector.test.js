@@ -5,6 +5,9 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
+  filterToolOutput,
+  renderAllImageMetadata,
+  renderC2paViewerRaw,
   renderInspectorRaw,
   renderProvenanceRaw,
   safeHttpUrl,
@@ -184,6 +187,9 @@ test('localized-tools JSON files and site-chrome-i18n maintain full key parity',
     assert.ok(dicts[lang].ui.localParser, `missing ui.localParser for ${lang}`);
     assert.ok(dicts[lang].ui.fieldsGroup, `missing ui.fieldsGroup for ${lang}`);
     assert.ok(dicts[lang].ui.sensitive, `missing ui.sensitive for ${lang}`);
+    assert.ok(dicts[lang].ui.filterMatchCount, `missing ui.filterMatchCount for ${lang}`);
+    assert.ok(dicts[lang].ui.filterNoMatches, `missing ui.filterNoMatches for ${lang}`);
+    assert.ok(dicts[lang].ui.filterClear, `missing ui.filterClear for ${lang}`);
   }
 
   const baseChromeKeys = Object.keys(SITE_CHROME_LOCALES.en).sort();
@@ -253,4 +259,282 @@ test('renderInspectorRaw and renderProvenanceRaw emit scope="row" on every th an
     provHtml,
     /<a href="https:\/\/c2pa\.org\/specifications\/" rel="noopener noreferrer" target="_blank"><span class="sr-only">Specification reference for claimSignature\.validated<\/span><span aria-hidden="true">↗<\/span><\/a>/,
   );
+});
+
+// Minimal DOM harness for testing filterToolOutput without external DOM deps.
+function createMockDocument() {
+  class MockText {
+    constructor(value) {
+      this.nodeType = 3;
+      this._text = String(value);
+      this.parentNode = null;
+    }
+    get textContent() {
+      return this._text;
+    }
+    set textContent(v) {
+      this._text = String(v);
+    }
+  }
+
+  class MockElement {
+    constructor(tagName, ownerDocument) {
+      this.nodeType = 1;
+      this.tagName = tagName.toUpperCase();
+      this.ownerDocument = ownerDocument;
+      this.attributes = new Map();
+      this.dataset = {};
+      this.style = { display: '' };
+      this.children = [];
+      this.childNodes = [];
+      this.parentNode = null;
+      this.hidden = false;
+      this.listeners = new Map();
+    }
+    get className() {
+      return this.attributes.get('class') || '';
+    }
+    set className(val) {
+      this.attributes.set('class', String(val));
+    }
+    get textContent() {
+      return this.childNodes.map((n) => n.textContent).join('');
+    }
+    set textContent(val) {
+      this.children = [];
+      this.childNodes = val === '' ? [] : [new MockText(val)];
+    }
+    setAttribute(name, value) {
+      const str = String(value);
+      this.attributes.set(name, str);
+      if (name.startsWith('data-')) {
+        const key = name.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+        this.dataset[key] = str;
+      }
+    }
+    getAttribute(name) {
+      return this.attributes.has(name) ? this.attributes.get(name) : null;
+    }
+    appendChild(node) {
+      node.parentNode = this;
+      this.childNodes.push(node);
+      if (node.nodeType === 1) this.children.push(node);
+      return node;
+    }
+    remove() {
+      if (!this.parentNode) return;
+      this.parentNode.childNodes = this.parentNode.childNodes.filter((n) => n !== this);
+      this.parentNode.children = this.parentNode.children.filter((n) => n !== this);
+      this.parentNode = null;
+    }
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, []);
+      this.listeners.get(type).push(fn);
+    }
+    click() {
+      for (const fn of this.listeners.get('click') || []) fn({ target: this });
+    }
+    matches(selector) {
+      if (selector === '[data-search]') return this.attributes.has('data-search');
+      if (selector.startsWith('.')) {
+        const cls = selector.slice(1);
+        return this.className.split(/\s+/).includes(cls);
+      }
+      return this.tagName.toLowerCase() === selector.toLowerCase();
+    }
+    querySelectorAll(selector) {
+      const out = [];
+      const walk = (node) => {
+        for (const child of node.children) {
+          if (child.matches(selector)) out.push(child);
+          walk(child);
+        }
+      };
+      walk(this);
+      return out;
+    }
+    querySelector(selector) {
+      return this.querySelectorAll(selector)[0] || null;
+    }
+  }
+
+  const doc = {
+    createElement(tag) {
+      return new MockElement(tag, doc);
+    },
+    createTextNode(text) {
+      return new MockText(text);
+    },
+  };
+
+  function el(tag, attrs = {}, children = []) {
+    const node = doc.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'class') node.className = v;
+      else node.setAttribute(k, v);
+    }
+    for (const child of children) {
+      node.appendChild(typeof child === 'string' ? doc.createTextNode(child) : child);
+    }
+    return node;
+  }
+
+  return { doc, el };
+}
+
+test('filterToolOutput collapses empty flat sections, updates count, and restores on reset', () => {
+  const { doc, el } = createMockDocument();
+  const summaryBadge = el('div', { class: 'tool-summary' }, [
+    el('span', { class: 'tool-raw-badge' }, ['EXIF found']),
+  ]);
+  const cameraSec = el('section', { class: 'tool-raw-section' }, [
+    el('h3', { class: 'tool-raw-h' }, ['Camera']),
+    el('table', {}, [
+      el('tr', { 'data-search': 'make canon camera' }),
+      el('tr', { 'data-search': 'model eos r5 camera' }),
+    ]),
+  ]);
+  const gpsSec = el('section', { class: 'tool-raw-section' }, [
+    el('h3', { class: 'tool-raw-h' }, ['GPS']),
+    el('table', {}, [el('tr', { 'data-search': 'gpslatitude 35.68 gps' })]),
+  ]);
+  const outEl = el('div', { id: 'tool-output' }, [summaryBadge, cameraSec, gpsSec]);
+  const countEl = doc.createElement('p');
+  countEl.hidden = true;
+
+  const partial = filterToolOutput(outEl, 'canon', {
+    countEl,
+    labels: { filterMatchCount: '{matched} of {total} matches' },
+  });
+  assert.deepEqual(partial, { query: 'canon', matched: 1, total: 3, isEmptyState: false });
+  assert.equal(cameraSec.style.display, '');
+  assert.equal(gpsSec.style.display, 'none');
+  assert.equal(summaryBadge.style.display, '');
+  assert.equal(countEl.hidden, false);
+  assert.equal(countEl.textContent, '1 of 3 matches');
+  assert.equal(outEl.querySelector('.tool-filter-empty'), null);
+
+  const reset = filterToolOutput(outEl, '', { countEl });
+  assert.deepEqual(reset, { query: '', matched: 3, total: 3, isEmptyState: false });
+  assert.equal(cameraSec.style.display, '');
+  assert.equal(gpsSec.style.display, '');
+  assert.equal(countEl.hidden, true);
+  assert.equal(countEl.textContent, '');
+});
+
+test('filterToolOutput collapses nested C2PA sections bottom-up in ai-image-metadata-viewer', () => {
+  const { doc, el } = createMockDocument();
+  // Confirm renderAllImageMetadata indeed produces nested .tool-raw-section markup.
+  const rendered = renderAllImageMetadata(
+    {
+      c2pa: {
+        state: 'valid',
+        manifest: { title: 'firefly.jpg', claim_generator: 'Adobe Firefly' },
+      },
+      fields: [{ group: 'EXIF', key: 'Software', value: 'Photoshop' }],
+    },
+    {},
+  );
+  assert.match(rendered, /C2PA Content Credentials/);
+
+  const innerStatusSec = el('section', { class: 'tool-raw-section' }, [
+    el('h3', { class: 'tool-raw-h' }, ['Status summary']),
+    el('tr', { 'data-search': 'manifest found' }),
+  ]);
+  const innerManifestSec = el('section', { class: 'tool-raw-section' }, [
+    el('h3', { class: 'tool-raw-h' }, ['Manifest']),
+    el('tr', { 'data-search': 'claim_generator adobe firefly' }),
+  ]);
+  const outerC2paSec = el('section', { class: 'tool-raw-section' }, [
+    el('h3', { class: 'tool-raw-h' }, ['C2PA Content Credentials']),
+    el('div', { class: 'tool-raw-badge' }, ['State: valid']),
+    innerStatusSec,
+    innerManifestSec,
+  ]);
+  const exifSec = el('section', { class: 'tool-raw-section' }, [
+    el('h3', { class: 'tool-raw-h' }, ['EXIF']),
+    el('tr', { 'data-search': 'software photoshop exif' }),
+  ]);
+  const outEl = el('div', { id: 'tool-output' }, [outerC2paSec, exifSec]);
+  const countEl = doc.createElement('p');
+
+  // Filter matching only EXIF collapses inner C2PA sections AND outer C2PA wrapper.
+  const exifOnly = filterToolOutput(outEl, 'photoshop', { countEl });
+  assert.equal(exifOnly.matched, 1);
+  assert.equal(exifOnly.total, 3);
+  assert.equal(innerStatusSec.style.display, 'none');
+  assert.equal(innerManifestSec.style.display, 'none');
+  assert.equal(outerC2paSec.style.display, 'none');
+  assert.equal(exifSec.style.display, '');
+
+  // Filter matching an inner C2PA item keeps that inner section and the outer wrapper visible.
+  const c2paMatch = filterToolOutput(outEl, 'firefly', { countEl });
+  assert.equal(c2paMatch.matched, 1);
+  assert.equal(innerStatusSec.style.display, 'none');
+  assert.equal(innerManifestSec.style.display, '');
+  assert.equal(outerC2paSec.style.display, '');
+  assert.equal(exifSec.style.display, 'none');
+});
+
+test('filterToolOutput renders localized XSS-safe zero-match panel for c2pa-viewer and triggers onClear', () => {
+  const { doc, el } = createMockDocument();
+  const rawHtml = renderC2paViewerRaw({ state: 'valid', raw_json: '{"manifests":{"a":1}}' }, {});
+  assert.match(rawHtml, /<pre class="tool-raw-json mono" data-search=/);
+
+  const pre = el('pre', {
+    class: 'tool-raw-json mono',
+    'data-search': '{"manifests":{"a":1}}',
+  });
+  const outEl = el('div', { id: 'tool-output' }, [pre]);
+  const countEl = doc.createElement('p');
+  let cleared = false;
+
+  const xssQuery = '<img src=x onerror=alert(1)>';
+  const result = filterToolOutput(outEl, xssQuery, {
+    countEl,
+    labels: {
+      filterMatchCount: '匹配 {matched} / {total} 项',
+      filterNoMatches: '未找到与“{query}”匹配的元数据。',
+      filterClear: '清除筛选',
+    },
+    onClear: () => {
+      cleared = true;
+    },
+  });
+
+  assert.deepEqual(result, { query: xssQuery, matched: 0, total: 1, isEmptyState: true });
+  assert.equal(pre.style.display, 'none');
+  assert.equal(countEl.hidden, false);
+  assert.equal(countEl.textContent, '匹配 0 / 1 项');
+
+  const emptyPanel = outEl.querySelector('.tool-filter-empty');
+  assert.ok(emptyPanel);
+  assert.equal(emptyPanel.querySelector('img'), null);
+  assert.equal(emptyPanel.querySelector('.tool-filter-empty-query')?.textContent, xssQuery);
+  assert.equal(
+    emptyPanel.querySelector('.tool-filter-empty-text')?.textContent,
+    `未找到与“${xssQuery}”匹配的元数据。`,
+  );
+
+  const clearBtn = emptyPanel.querySelector('.tool-filter-clear');
+  assert.ok(clearBtn);
+  assert.equal(clearBtn.textContent, '清除筛选');
+  clearBtn.click();
+  assert.equal(cleared, true);
+});
+
+test('filterToolOutput preserves file-level empty state when report has zero searchable items', () => {
+  const { doc, el } = createMockDocument();
+  const emptyReportHtml = renderInspectorRaw({}, { none: 'No readable metadata found.' });
+  assert.match(emptyReportHtml, /tool-raw-empty/);
+
+  const fileEmptyEl = el('p', { class: 'tool-raw-empty' }, ['No readable metadata found.']);
+  const outEl = el('div', { id: 'tool-output' }, [fileEmptyEl]);
+  const countEl = doc.createElement('p');
+
+  const result = filterToolOutput(outEl, 'anything', { countEl });
+  assert.deepEqual(result, { query: 'anything', matched: 0, total: 0, isEmptyState: false });
+  assert.equal(outEl.querySelector('.tool-filter-empty'), null);
+  assert.equal(fileEmptyEl.style.display, '');
+  assert.equal(countEl.hidden, true);
 });
