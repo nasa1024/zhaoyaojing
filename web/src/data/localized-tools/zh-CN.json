@@ -133,7 +133,21 @@
       "digitalArt": "人工数字艺术创作",
       "humanEdits": "人工编辑",
       "compositeSynthetic": "合成虚拟媒体"
-    }
+    },
+    "urlLabel": "或输入公开媒体链接（仅浏览器本地获取）",
+    "urlPlaceholder": "粘贴 https:// 媒体直链…",
+    "urlAria": "输入 https:// 媒体链接",
+    "urlButton": "加载链接",
+    "urlLoading": "加载中…",
+    "urlFetching": "正在浏览器本地获取远程媒体…",
+    "urlInvalid": "请输入有效的 https:// 媒体链接。",
+    "urlHttpsOnly": "出于隐私与安全考虑，仅支持 https:// 链接。",
+    "urlCorsBlocked": "目标网站禁止浏览器跨域直读（分析全程保持本地，不经服务器代理）。请点击链接打开媒体，复制或保存后粘贴/拖入此处。",
+    "urlOpenLink": "打开媒体链接 ↗",
+    "urlHttpError": "无法获取该链接（服务器返回错误状态）。",
+    "urlUnsupported": "该链接返回的不是当前工具支持的媒体格式（请使用直链而非网页地址）。",
+    "urlTooLarge": "远程媒体超出浏览器本地读取大小限制，请下载后本地选择。",
+    "previewLabel": "媒体预览"
   },
   "samples": {
     "fireflyC2pa": "试用 Adobe Firefly C2PA 样本 →",

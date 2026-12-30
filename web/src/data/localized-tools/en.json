@@ -133,7 +133,21 @@
       "digitalArt": "Human-created digital art",
       "humanEdits": "Human edits",
       "compositeSynthetic": "Composite synthetic media"
-    }
+    },
+    "urlLabel": "Or load a public media URL (fetched locally in your browser)",
+    "urlPlaceholder": "Paste an https:// media URL…",
+    "urlAria": "Enter an https:// media URL",
+    "urlButton": "Load URL",
+    "urlLoading": "Loading…",
+    "urlFetching": "Fetching remote media directly in your browser…",
+    "urlInvalid": "Please enter a valid https:// media URL.",
+    "urlHttpsOnly": "Only https:// URLs are supported for local browser fetching.",
+    "urlCorsBlocked": "The remote host blocks direct browser access (analysis stays 100% local with no server proxy). Open the link, copy or save the media, then paste or drop it here.",
+    "urlOpenLink": "Open media URL ↗",
+    "urlHttpError": "Could not fetch this URL (the remote server returned an error).",
+    "urlUnsupported": "This URL did not return a media format supported by this tool (use a direct file URL, not a web page).",
+    "urlTooLarge": "This remote media exceeds the browser fetch size limit. Save it locally and select the file instead.",
+    "previewLabel": "Media preview"
   },
   "samples": {
     "fireflyC2pa": "Try Adobe Firefly C2PA sample →",
