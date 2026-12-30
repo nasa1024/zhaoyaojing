@@ -95,8 +95,12 @@ export function initDetector() {
   });
 
   historyClearEl?.addEventListener('click', () => {
+    const wasFocused = document.activeElement === historyClearEl;
     clearHistory();
     refreshHistory();
+    if (wasFocused) {
+      historyToggleEl?.focus();
+    }
   });
   setStatus(t('status.ready'));
   if (fileInput?.files?.length) {
