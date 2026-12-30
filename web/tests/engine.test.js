@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test, { mock } from 'node:test';
 
-import init, { analyzeMedia, verifyC2pa } from '../public/pkg/aicheck.js';
+import init, { analyzeMedia, inspectExifXmp, verifyC2pa } from '../public/pkg/aicheck.js';
 import { deriveEvidenceState } from '../public/scripts/state.js';
 
 // The engine reads the clock from JS. The signing certificates in the fixtures
@@ -98,4 +98,33 @@ test('keeps the declared model when only the certificate has expired', async (t)
     assert.equal(changed.attribution.model, undefined, name);
     assert.equal(deriveEvidenceState(changed).certificateExpired, false, name);
   }
+});
+
+test('inspectExifXmp handles multi-byte Unicode whitespace before XMP attributes', () => {
+  const xml =
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/">' +
+    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+    '<rdf:Description\u00A0x="1"\u3000xmp:CreatorTool="UnicodeSpaceTest"\u00A0="skip"/>' +
+    '</rdf:RDF></x:xmpmeta>';
+  const header = Buffer.from('http://ns.adobe.com/xap/1.0/\0', 'utf8');
+  const payload = Buffer.concat([header, Buffer.from(xml, 'utf8')]);
+  const app1Len = payload.length + 2;
+  const jpeg = Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe1, (app1Len >> 8) & 0xff, app1Len & 0xff]),
+    payload,
+    Buffer.from([0xff, 0xd9]),
+  ]);
+
+  const report = inspectExifXmp(new Uint8Array(jpeg));
+  assert.ok(Array.isArray(report.fields));
+  assert.ok(
+    report.fields.some((f) => f.source === 'XMP' && f.key === 'x' && f.value === '1'),
+    'expected XMP attribute x to be extracted',
+  );
+  assert.ok(
+    report.fields.some(
+      (f) => f.source === 'XMP' && f.key === 'xmp:CreatorTool' && f.value === 'UnicodeSpaceTest',
+    ),
+    'expected XMP attribute xmp:CreatorTool to be extracted',
+  );
 });

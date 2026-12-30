@@ -416,6 +416,108 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
       expect(parseRgb(info.color).slice(0, 3)).toEqual(parseRgb(info.muted).slice(0, 3));
       expect(contrastRatio(parseRgb(info.color), parseRgb(info.card))).toBeGreaterThanOrEqual(3.0);
     });
+
+    test(`active .batch-filter-pill meets WCAG 2.2 AA non-text and text contrast in ${theme} mode`, async ({
+      page,
+    }) => {
+      await page.route('**/pkg/aicheck.js', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/javascript',
+          body: `
+            export default async function init() {}
+            export function initPanicHook() {}
+            export async function analyzeImage(bytes, name) {
+              return {
+                ai_generated: name.includes('ai'),
+                overall_confidence: name.includes('ai') ? 'high' : 'none',
+                file_name: name,
+                mime_type: 'image/png',
+                media_type: 'image',
+                mode: 'browser-image',
+                signals: [],
+                limitations: [],
+              };
+            }
+            export async function analyzeMedia(bytes, name) {
+              return analyzeImage(bytes, name);
+            }
+          `,
+        });
+      });
+
+      await page.goto('/en/');
+      await page.evaluate((t) => {
+        document.documentElement.setAttribute('data-theme', t);
+        document.body.setAttribute('data-theme', t);
+      }, theme);
+
+      await page.setInputFiles('#file-input', [
+        { name: 'ai-sample.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) },
+        { name: 'clean-sample.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) },
+      ]);
+      await page.locator('#analyze-btn').click();
+      await expect(page.locator('.batch-summary')).toBeVisible();
+
+      const activePill = page.locator('.batch-filter-pill[aria-pressed="true"]').first();
+      await expect(activePill).toBeVisible();
+
+      const readPillStyles = () =>
+        activePill.evaluate((el) => {
+          const resolveVar = (cssVar) => {
+            const probe = document.createElement('div');
+            probe.style.color = cssVar;
+            document.body.appendChild(probe);
+            const c = getComputedStyle(probe).color;
+            probe.remove();
+            return c;
+          };
+          const pillStyle = getComputedStyle(el);
+          const countEl = el.querySelector('.batch-filter-count');
+          const countStyle = countEl ? getComputedStyle(countEl) : null;
+          return {
+            bgColor: pillStyle.backgroundColor,
+            borderColor: pillStyle.borderTopColor,
+            textColor: pillStyle.color,
+            countColor: countStyle?.color ?? pillStyle.color,
+            countOpacity: countStyle ? Number.parseFloat(countStyle.opacity) : 1,
+            surface: resolveVar('var(--surface)'),
+            bg: resolveVar('var(--bg)'),
+            surface2: resolveVar('var(--surface-2)'),
+          };
+        });
+
+      const assertContrast = (styles) => {
+        const pillBg = parseRgb(styles.bgColor);
+        const pillBorder = parseRgb(styles.borderColor);
+        const pillText = parseRgb(styles.textColor);
+        const rawCount = parseRgb(styles.countColor);
+        const countEffective = compositeOver(
+          [rawCount[0], rawCount[1], rawCount[2], rawCount[3] * styles.countOpacity],
+          pillBg,
+        );
+
+        for (const adjacent of [
+          parseRgb(styles.surface),
+          parseRgb(styles.bg),
+          parseRgb(styles.surface2),
+        ]) {
+          expect(contrastRatio(pillBg, adjacent)).toBeGreaterThanOrEqual(3.0);
+          expect(contrastRatio(pillBorder, adjacent)).toBeGreaterThanOrEqual(3.0);
+        }
+
+        expect(contrastRatio(pillText, pillBg)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(countEffective, pillBg)).toBeGreaterThanOrEqual(4.5);
+      };
+
+      const restStyles = await readPillStyles();
+      assertContrast(restStyles);
+
+      // Hovering an active pill must preserve high-contrast fill and text
+      await activePill.hover();
+      const hoverStyles = await readPillStyles();
+      assertContrast(hoverStyles);
+    });
   }
 
   test('homepage .signal-ticker provides keyboard-accessible pause/resume control with session persistence', async ({

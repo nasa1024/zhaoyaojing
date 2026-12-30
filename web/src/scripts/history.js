@@ -76,6 +76,7 @@ export function renderHistory({
   locale = 'en',
   renderSingleReport,
   clearBtnEl = null,
+  announce = null,
 }) {
   if (!historyListEl) return;
   const items = loadHistoryRaw();
@@ -132,8 +133,15 @@ export function renderHistory({
       if (!item?.report) return;
       emptyStateEl.classList.add('hidden');
       reportEl.classList.remove('hidden');
-      renderSingleReport(item.report);
+      renderSingleReport(item.report, { mode: 'history' });
       reportEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (typeof announce === 'function') {
+        const recalledTpl = t?.('history.recalled') || 'Loaded report for {name}.';
+        const msg = recalledTpl.includes('{name}')
+          ? recalledTpl.replace('{name}', item.name || '')
+          : `${recalledTpl} ${item.name || ''}`.trim();
+        announce(msg);
+      }
     };
     el.addEventListener('click', openHistoryItem);
     el.addEventListener('keydown', (event) => {
@@ -147,6 +155,7 @@ export function renderHistory({
   historyListEl.querySelectorAll('.history-delete').forEach((btn) => {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.idx);
+      const targetItem = loadHistoryRaw()[idx];
       const wasFocused = document.activeElement === btn;
       deleteHistoryItem(idx);
       renderHistory({
@@ -157,7 +166,15 @@ export function renderHistory({
         locale,
         renderSingleReport,
         clearBtnEl,
+        announce,
       });
+      if (typeof announce === 'function' && targetItem) {
+        const deletedTpl = t?.('history.deleted') || 'Deleted {name} from history.';
+        const msg = deletedTpl.includes('{name}')
+          ? deletedTpl.replace('{name}', targetItem.name || '')
+          : `${deletedTpl} ${targetItem.name || ''}`.trim();
+        announce(msg);
+      }
       if (wasFocused) {
         const remainingDeletes = historyListEl.querySelectorAll('.history-delete');
         if (remainingDeletes.length) {

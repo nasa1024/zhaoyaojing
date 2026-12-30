@@ -9,6 +9,8 @@ const rootDir = path.resolve(__dirname, '..');
 
 const CSS_FILES = ['tokens.css', 'style.css', 'polish.css'];
 const FULL_MINIFY_JS_FILES = [
+  'scripts/c2pa-provenance.js',
+  'scripts/client-helpers.js',
   'scripts/consent.js',
   'scripts/header-controls.js',
   'scripts/hero-tilt.js',
@@ -19,6 +21,7 @@ const FULL_MINIFY_JS_FILES = [
   'scripts/render.js',
   'scripts/scroll-narrative.js',
   'scripts/state.js',
+  'scripts/status-announcer.js',
 ];
 // Preserve top-level `translations` identifier for tests/i18n-coverage.spec.js while
 // stripping all comments, whitespace, and redundant syntax.

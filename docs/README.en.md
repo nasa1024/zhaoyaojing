@@ -177,6 +177,7 @@ aic info photo.jpg
 | `-r, --recursive` | Recurse into directories |
 | `--deep` | Force invisible watermark and audio spectral analysis on all files |
 | `--min-confidence <LEVEL>` | Filter by confidence level (low, medium, high; default: low) |
+| `-j, --jobs <N>` | Number of parallel worker threads (defaults to available CPU cores; must be `>= 1`). With `AIC_DEBUG=1`, stderr debug lines may interleave across workers unless `--jobs 1` is passed |
 
 ### Exit Codes
 

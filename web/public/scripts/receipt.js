@@ -1,12 +1,6 @@
 import { deriveEvidenceState } from './state.js';
-
-// Revoke object URLs a while after the download click so slow disks/browsers
-// have time to start the download before the blob is freed.
-const OBJECT_URL_TTL_MS = 30_000;
-
-function ga(name, params) {
-  if (typeof window.gtag === 'function') window.gtag('event', name, params);
-}
+import { announceStatus } from './status-announcer.js';
+import { downloadBlob, ga } from '/scripts/client-helpers.js';
 
 async function copyToClipboard(text) {
   try {
@@ -79,39 +73,118 @@ export function receiptToCitation(model) {
   return `AICheck365 provenance reading of "${model.file}" (${model.checked}): state ${model.state}. ${model.disclaimer} — aicheck365.com`;
 }
 
+export function wrapCanvasText(ctx, text, maxWidth) {
+  if (text == null) return [];
+  const raw = String(text);
+  if (!raw.trim()) return [];
+  const lines = [];
+  for (const paragraph of raw.split('\n')) {
+    const trimmed = paragraph.trim();
+    if (!trimmed) continue;
+    const words = trimmed.split(/\s+/);
+    let current = '';
+    for (const word of words) {
+      if (current && ctx.measureText(`${current} ${word}`).width <= maxWidth) {
+        current = `${current} ${word}`;
+        continue;
+      }
+      if (current) {
+        lines.push(current);
+        current = '';
+      }
+      if (ctx.measureText(word).width <= maxWidth) {
+        current = word;
+      } else {
+        for (const ch of word) {
+          if (current && ctx.measureText(current + ch).width > maxWidth) {
+            lines.push(current);
+            current = ch;
+          } else {
+            current += ch;
+          }
+        }
+      }
+    }
+    if (current) lines.push(current);
+  }
+  return lines;
+}
+
 export async function receiptToPngBlob(model) {
   const W = 720,
     pad = 32,
-    lh = 30;
+    lh = 30,
+    maxWidth = W - pad * 2,
+    sectionGap = Math.round(lh * 0.5),
+    headerY = pad + 20;
   const canvas = document.createElement('canvas');
   canvas.width = W;
-  canvas.height = pad * 2 + lh * (model.lines.length + 6);
   const ctx = canvas.getContext('2d');
+  ctx.font = '15px monospace';
+
+  const fieldLines = (model.lines || []).flatMap((l) =>
+    wrapCanvasText(ctx, `${l.label}: ${l.value}`, maxWidth),
+  );
+  const conclusionLines = wrapCanvasText(ctx, model.conclusion, maxWidth);
+  const disclaimerLines = wrapCanvasText(ctx, model.disclaimer, maxWidth);
+
+  let layoutY = headerY + lh;
+  let lastBaseline = headerY;
+  if (fieldLines.length > 0) {
+    lastBaseline = layoutY + (fieldLines.length - 1) * lh;
+    layoutY += fieldLines.length * lh;
+  }
+  if (conclusionLines.length > 0) {
+    layoutY += sectionGap;
+    lastBaseline = layoutY + conclusionLines.length * lh;
+    layoutY += (1 + conclusionLines.length) * lh;
+  }
+  if (disclaimerLines.length > 0) {
+    layoutY += sectionGap;
+    lastBaseline = layoutY + (disclaimerLines.length - 1) * lh;
+  }
+
+  // Setting canvas.height resets the 2D context state, so all fill styles and
+  // fonts are applied after resizing.
+  canvas.height = Math.ceil(lastBaseline + pad + 4);
+
   ctx.fillStyle = '#151515';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+
   ctx.fillStyle = '#C8FF3D';
   ctx.font = '700 22px monospace';
-  ctx.fillText('AICheck365 — SIGNAL RECEIPT', pad, pad + 20);
+  ctx.fillText('AICheck365 — SIGNAL RECEIPT', pad, headerY);
+
   ctx.fillStyle = '#ECE7DC';
   ctx.font = '15px monospace';
-  let y = pad + 20 + lh;
-  for (const l of model.lines) {
-    ctx.fillText(`${l.label}: ${l.value}`, pad, y);
+  let y = headerY + lh;
+  for (const line of fieldLines) {
+    ctx.fillText(line, pad, y);
     y += lh;
   }
-  y += lh * 0.5;
-  ctx.fillStyle = '#8B86A8';
-  ctx.fillText(model.disclaimer, pad, y);
-  return await new Promise((res) => canvas.toBlob(res, 'image/png'));
-}
 
-function download(filename, blob) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), OBJECT_URL_TTL_MS);
+  if (conclusionLines.length > 0) {
+    y += sectionGap;
+    ctx.fillStyle = '#C8FF3D';
+    ctx.fillText('Conclusion:', pad, y);
+    y += lh;
+    ctx.fillStyle = '#ECE7DC';
+    for (const line of conclusionLines) {
+      ctx.fillText(line, pad, y);
+      y += lh;
+    }
+  }
+
+  if (disclaimerLines.length > 0) {
+    y += sectionGap;
+    ctx.fillStyle = '#8B86A8';
+    for (const line of disclaimerLines) {
+      ctx.fillText(line, pad, y);
+      y += lh;
+    }
+  }
+
+  return await new Promise((res) => canvas.toBlob(res, 'image/png'));
 }
 
 export function mountReceipt(container, report, translate) {
@@ -158,6 +231,7 @@ export function mountReceipt(container, report, translate) {
       liveStatus.textContent = '';
       liveStatus.textContent = feedbackText;
     }
+    announceStatus('#status', feedbackText, { isError: !ok });
     const timer = window.setTimeout(() => {
       btn.textContent = original;
       btn.classList.remove('copied', 'copy-failed');
@@ -179,13 +253,13 @@ export function mountReceipt(container, report, translate) {
       showCopyFeedback(btn, ok);
       if (ok) ga('report_exported', { format: 'citation' });
     } else if (act === 'json') {
-      download(
+      downloadBlob(
         'aicheck365-receipt.json',
         new Blob([receiptToJSON(model)], { type: 'application/json' }),
       );
       ga('report_exported', { format: 'json' });
     } else if (act === 'png') {
-      download('aicheck365-receipt.png', await receiptToPngBlob(model));
+      downloadBlob('aicheck365-receipt.png', await receiptToPngBlob(model));
       ga('report_exported', { format: 'png' });
     } else if (act === 'print') {
       window.print();

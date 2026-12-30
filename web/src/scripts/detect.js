@@ -1,4 +1,10 @@
-import { ensureWasm, getFfmpeg, terminateFfmpeg, EngineLoadError } from './engine-loader.js';
+import {
+  ensureWasm,
+  terminateWasmWorker,
+  getFfmpeg,
+  terminateFfmpeg,
+  EngineLoadError,
+} from './engine-loader.js';
 import {
   saveHistory,
   renderHistory,
@@ -7,6 +13,7 @@ import {
   clearHistory,
 } from './history.js';
 import { escapeHtml, labelForConfidence } from './format.js';
+import { ga } from './analytics.js';
 import {
   BATCH_FILTERS,
   matchesBatchFilter,
@@ -15,16 +22,33 @@ import {
   buildBatchJson,
   downloadBlob,
 } from './batch-export.js';
+import {
+  fetchRemoteMedia,
+  extractClipboardUrl,
+  isEditableElement,
+  MediaUrlError,
+} from './media-url.js';
+import {
+  createPreviewManager,
+  bindPageHideCleanup,
+  renderMediaThumbHtml,
+} from './preview-manager.js';
 
 const i18nModuleUrl = '/scripts/i18n.js';
 const renderModuleUrl = '/scripts/render.js';
 const stateModuleUrl = '/scripts/state.js';
-const [{ t, applyI18n, getCurrentLang }, { renderResult, setTranslator }, { deriveEvidenceState }] =
-  await Promise.all([
-    import(/* @vite-ignore */ i18nModuleUrl),
-    import(/* @vite-ignore */ renderModuleUrl),
-    import(/* @vite-ignore */ stateModuleUrl),
-  ]);
+const announcerModuleUrl = '/scripts/status-announcer.js';
+const [
+  { t, applyI18n, getCurrentLang },
+  { renderResult, setTranslator },
+  { deriveEvidenceState },
+  { announceStatus },
+] = await Promise.all([
+  import(/* @vite-ignore */ i18nModuleUrl),
+  import(/* @vite-ignore */ renderModuleUrl),
+  import(/* @vite-ignore */ stateModuleUrl),
+  import(/* @vite-ignore */ announcerModuleUrl),
+]);
 setTranslator(t);
 
 // The translation table is only needed once a report exists, so it stays out of
@@ -50,6 +74,9 @@ export function initDetector() {
   const emptyStateEl = document.querySelector('#empty-state');
   const fileMetaEl = document.querySelector('#file-meta');
   const uploadZoneEl = document.querySelector('#upload-zone');
+  const urlFormEl = document.querySelector('#url-fetch-form');
+  const urlInputEl = document.querySelector('#url-input');
+  const urlLoadBtn = document.querySelector('#url-load-btn');
   const historyListEl = document.querySelector('#history-list');
   const historyToggleEl = document.querySelector('#history-toggle');
   const historyClearEl = document.querySelector('#history-clear');
@@ -58,10 +85,14 @@ export function initDetector() {
   let wasmApi = null;
   let selectedFiles = [];
   let isAnalyzing = false;
+  let isFetchingUrl = false;
   let activeAbortController = null;
-  let lastSingleReport = null;
+  let activeViewState = { mode: 'empty' };
   let lastStatusSpec = null;
-  let activeBatchFilter = 'all';
+
+  const queuePreviews = createPreviewManager();
+  const reportPreviews = createPreviewManager();
+  bindPageHideCleanup(queuePreviews, reportPreviews);
 
   function syncHistoryToggle() {
     if (!historyToggleEl) return;
@@ -77,6 +108,7 @@ export function initDetector() {
       locale: getCurrentLang(),
       renderSingleReport,
       clearBtnEl: historyClearEl,
+      announce: (msg, opts) => setStatus(msg, opts),
     });
   }
 
@@ -92,11 +124,21 @@ export function initDetector() {
     setHistoryEnabled(nextEnabled);
     syncHistoryToggle();
     refreshHistory();
+    setStatus(
+      nextEnabled
+        ? t('history.enabled_status') || 'Local history recording enabled.'
+        : t('history.paused_status') || 'Local history recording paused.',
+    );
   });
 
   historyClearEl?.addEventListener('click', () => {
+    const wasFocused = document.activeElement === historyClearEl;
     clearHistory();
     refreshHistory();
+    setStatus(t('history.cleared') || 'Cleared all detection history.');
+    if (wasFocused) {
+      historyToggleEl?.focus();
+    }
   });
   setStatus(t('status.ready'));
   if (fileInput?.files?.length) {
@@ -106,8 +148,8 @@ export function initDetector() {
   syncAnalyzeButton();
 
   expertModeEl?.addEventListener('change', () => {
-    if (lastSingleReport && !reportEl.classList.contains('hidden')) {
-      renderResult(reportEl, lastSingleReport, { expert: expertModeEl.checked });
+    if (!reportEl.classList.contains('hidden')) {
+      renderActiveView({ flash: false });
     }
   });
 
@@ -119,40 +161,103 @@ export function initDetector() {
       const retryLabel = lastStatusSpec.retryKey
         ? t(lastStatusSpec.retryKey)
         : lastStatusSpec.retryLabel;
-      setStatus(t(lastStatusSpec.messageKey), { ...lastStatusSpec, retryLabel });
+      const link = lastStatusSpec.link
+        ? {
+            ...lastStatusSpec.link,
+            label: lastStatusSpec.link.labelKey
+              ? t(lastStatusSpec.link.labelKey)
+              : lastStatusSpec.link.label,
+          }
+        : undefined;
+      setStatus(t(lastStatusSpec.messageKey), { ...lastStatusSpec, retryLabel, link });
     }
-    if (!reportEl.classList.contains('hidden') && reportEl._lastReports) {
-      renderReports(reportEl._lastReports);
-    } else if (lastSingleReport && !reportEl.classList.contains('hidden')) {
-      renderResult(reportEl, lastSingleReport, { expert: expertModeEl?.checked ?? false });
+    if (!reportEl.classList.contains('hidden')) {
+      renderActiveView({ flash: false });
     }
   });
-
-  // ─── GA4 helper ──────────────────────────────────────────────────
-  function ga(name, params = {}) {
-    if (typeof window.gtag === 'function') window.gtag('event', name, params);
-  }
 
   // ─── File selection & additive queue ─────────────────────────────
   function fileQueueKey(file) {
     return `${file.name}::${file.size}::${file.lastModified}`;
   }
 
-  function isEditableElement(el) {
-    if (!el || el.nodeType !== 1) return false;
-    if (el.isContentEditable) return true;
-    const tag = el.tagName;
-    if (tag === 'TEXTAREA') return true;
-    if (tag === 'INPUT') {
-      const type = (el.getAttribute('type') || 'text').toLowerCase();
-      return !['file', 'checkbox', 'radio', 'button', 'submit', 'reset'].includes(type);
-    }
-    return Boolean(
-      el.closest?.(
-        '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]',
-      ),
-    );
+  function syncQueuePreviews(files) {
+    return queuePreviews.sync(files.map((file) => ({ key: fileQueueKey(file), file })));
   }
+
+  function syncUrlControls() {
+    const busy = isAnalyzing || isFetchingUrl;
+    if (urlInputEl) urlInputEl.disabled = busy;
+    if (urlLoadBtn) {
+      urlLoadBtn.disabled = busy;
+      urlLoadBtn.textContent = isFetchingUrl
+        ? t('upload.url.loading') || 'Loading…'
+        : t('upload.url.button') || 'Load URL';
+    }
+  }
+
+  function statusForUrlError(error) {
+    if (error instanceof MediaUrlError) {
+      switch (error.code) {
+        case 'insecure_scheme':
+          return { messageKey: 'status.url_https_only', isError: true };
+        case 'invalid_url':
+          return { messageKey: 'status.url_invalid', isError: true };
+        case 'cors_blocked':
+          return {
+            messageKey: 'status.url_cors_blocked',
+            isError: true,
+            link: error.url
+              ? {
+                  href: error.url,
+                  labelKey: 'status.url_open_link',
+                  label: t('status.url_open_link'),
+                }
+              : undefined,
+          };
+        case 'http_error':
+          return { messageKey: 'status.url_http_error', isError: true };
+        case 'unsupported_type':
+          return { messageKey: 'status.url_unsupported', isError: true };
+        case 'too_large':
+          return { messageKey: 'status.url_too_large', isError: true };
+        default:
+          break;
+      }
+    }
+    return { messageKey: 'status.url_http_error', isError: true };
+  }
+
+  async function loadMediaFromUrl(rawUrl, { inputSource = 'url' } = {}) {
+    if (isAnalyzing || isFetchingUrl) return;
+    isFetchingUrl = true;
+    syncAnalyzeButton();
+    setStatus(t('status.url_fetching'), { messageKey: 'status.url_fetching' });
+    let fetchedFile;
+    try {
+      const { file } = await fetchRemoteMedia(rawUrl);
+      fetchedFile = file;
+      if (urlInputEl) urlInputEl.value = '';
+    } catch (error) {
+      if (error?.code === 'aborted') return;
+      const spec = statusForUrlError(error);
+      setStatus(t(spec.messageKey), spec);
+      ga('url_fetch_failed', { error_code: error?.code || 'unknown' });
+      return;
+    } finally {
+      isFetchingUrl = false;
+      syncAnalyzeButton();
+    }
+
+    if (fetchedFile) {
+      appendFilesToQueue([fetchedFile], { inputSource, autoRunSingle: true });
+    }
+  }
+
+  urlFormEl?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    loadMediaFromUrl(urlInputEl?.value || '', { inputSource: 'url' });
+  });
 
   function fallbackExtensionForMime(mime) {
     const map = {
@@ -266,16 +371,24 @@ export function initDetector() {
   });
 
   document.addEventListener('paste', (event) => {
-    if (isAnalyzing) return;
+    if (isAnalyzing || isFetchingUrl) return;
     if (isEditableElement(event.target) || isEditableElement(document.activeElement)) return;
     const files = extractClipboardFiles(event.clipboardData);
-    if (!files.length) return;
-    event.preventDefault();
-    appendFilesToQueue(files, {
-      inputSource: 'paste',
-      autoRunSingle: true,
-      normalizeClipboard: true,
-    });
+    if (files.length) {
+      event.preventDefault();
+      appendFilesToQueue(files, {
+        inputSource: 'paste',
+        autoRunSingle: true,
+        normalizeClipboard: true,
+      });
+      return;
+    }
+    const pastedUrl = extractClipboardUrl(event.clipboardData);
+    if (pastedUrl) {
+      event.preventDefault();
+      if (urlInputEl) urlInputEl.value = pastedUrl;
+      loadMediaFromUrl(pastedUrl, { inputSource: 'paste_url' });
+    }
   });
 
   fileMetaEl.addEventListener('click', (event) => {
@@ -328,6 +441,20 @@ export function initDetector() {
     });
   }
 
+  async function runWasmCall(promiseFactory, signal) {
+    throwIfAborted(signal);
+    const onAbort = () => {
+      wasmApi = null;
+      terminateWasmWorker();
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      return await raceWithAbort(promiseFactory(), signal);
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
   // ─── Analyze ─────────────────────────────────────────────────────
   async function runAnalysis() {
     if (isAnalyzing) return;
@@ -356,7 +483,7 @@ export function initDetector() {
         }
       }
       setStatus(t('status.loading_engine') || '正在加载检测引擎…');
-      wasmApi = await raceWithAbort(ensureWasm(), signal);
+      wasmApi = await runWasmCall(() => ensureWasm(), signal);
       throwIfAborted(signal);
       setStatus(t('status.analyzing'));
       ga('analysis_started', { file_count: selectedFiles.length });
@@ -391,8 +518,7 @@ export function initDetector() {
         file_count: results.length,
       });
 
-      activeBatchFilter = 'all';
-      renderReports(results);
+      renderReports(results, { filter: 'all', flash: true });
       saveHistory(results);
       refreshHistory();
 
@@ -410,7 +536,7 @@ export function initDetector() {
     } catch (error) {
       if (isAbortError(error) || signal.aborted) {
         if (results.length > 0) {
-          renderReports(results);
+          renderReports(results, { filter: 'all', flash: true });
         } else if (reportEl.classList.contains('hidden')) {
           emptyStateEl.classList.remove('hidden');
         }
@@ -453,7 +579,7 @@ export function initDetector() {
       isAnalyzing = true;
       syncAnalyzeButton();
       setStatus(t('status.analyzing'));
-      wasmApi = await raceWithAbort(ensureWasm(), signal);
+      wasmApi = await runWasmCall(() => ensureWasm(), signal);
       throwIfAborted(signal);
 
       for (const entry of results) {
@@ -474,7 +600,8 @@ export function initDetector() {
         }
       }
 
-      renderReports(results);
+      const preservedFilter = activeViewState.mode === 'batch' ? activeViewState.filter : 'all';
+      renderReports(results, { filter: preservedFilter, flash: true });
       saveHistory(results);
       refreshHistory();
 
@@ -521,10 +648,13 @@ export function initDetector() {
 
   async function analyzeFile(file, bytes, signal) {
     throwIfAborted(signal);
-    const analyzePromise = wasmApi.analyzeMedia
-      ? wasmApi.analyzeMedia(bytes, file.name)
-      : wasmApi.analyzeImage(bytes, file.name);
-    const rawReport = await raceWithAbort(analyzePromise, signal);
+    const rawReport = await runWasmCall(
+      () =>
+        wasmApi.analyzeMedia
+          ? wasmApi.analyzeMedia(bytes, file.name)
+          : wasmApi.analyzeImage(bytes, file.name),
+      signal,
+    );
     throwIfAborted(signal);
     const report = await raceWithAbort(localizeEngineReport(rawReport), signal);
     throwIfAborted(signal);
@@ -534,7 +664,11 @@ export function initDetector() {
     }
 
     try {
-      const frameReports = await analyzeVideoFrames(file, bytes, signal);
+      // bytes.buffer may have been transferred to the WASM worker; re-read from file
+      // only when video frame extraction actually runs (matching retryVideoFrames).
+      const videoBytes = new Uint8Array(await raceWithAbort(file.arrayBuffer(), signal));
+      throwIfAborted(signal);
+      const frameReports = await analyzeVideoFrames(file, videoBytes, signal);
       throwIfAborted(signal);
       return {
         report: mergeFrameReports(report, frameReports),
@@ -566,13 +700,14 @@ export function initDetector() {
     for (const frame of frames) {
       throwIfAborted(signal);
       if (!frame?.rgba || !frame.width || !frame.height) continue;
-      const rawFrameReport = await raceWithAbort(
-        wasmApi.analyzeVideoFrameRgba(
-          frame.rgba,
-          Number(frame.width),
-          Number(frame.height),
-          Number(frame.timestamp ?? frame.timestamp_seconds ?? 0),
-        ),
+      const rawFrameReport = await runWasmCall(
+        () =>
+          wasmApi.analyzeVideoFrameRgba(
+            frame.rgba,
+            Number(frame.width),
+            Number(frame.height),
+            Number(frame.timestamp ?? frame.timestamp_seconds ?? 0),
+          ),
         signal,
       );
       throwIfAborted(signal);
@@ -581,15 +716,176 @@ export function initDetector() {
     return reports;
   }
 
-  async function extractVideoFrames(file, bytes, signal) {
+  const VIDEO_FRAME_WIDTH = 320;
+  const VIDEO_FRAME_HEIGHT = 180;
+  const NATIVE_VIDEO_METADATA_TIMEOUT_MS = 3000;
+  const NATIVE_VIDEO_SEEK_TIMEOUT_MS = 3000;
+
+  function computeSampleTimestamps(duration) {
+    return Number.isFinite(duration) && duration > 0
+      ? [duration * 0.25, duration * 0.5, duration * 0.75]
+      : [1, 2, 3];
+  }
+
+  function clampSeekTarget(targetSeconds, duration, seekableEnd = Number.NaN) {
+    const safeTarget = Number.isFinite(targetSeconds) ? Math.max(0, targetSeconds) : 0;
+    let upperBound = Number.POSITIVE_INFINITY;
+    if (Number.isFinite(duration) && duration > 0) {
+      upperBound = Math.min(upperBound, Math.max(0, duration - 0.001));
+    }
+    if (Number.isFinite(seekableEnd) && seekableEnd > 0) {
+      upperBound = Math.min(upperBound, Math.max(0, seekableEnd - 0.001));
+    }
+    return Number.isFinite(upperBound) ? Math.min(safeTarget, upperBound) : safeTarget;
+  }
+
+  function waitForVideoEvent(video, eventNames, timeoutMs, signal) {
+    if (signal?.aborted) return Promise.reject(createAbortError());
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        if (timer !== null) window.clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        for (const name of eventNames) {
+          video.removeEventListener(name, onSuccess);
+        }
+        video.removeEventListener('error', onError);
+      };
+      const finish = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        fn(value);
+      };
+      const onSuccess = () => finish(resolve);
+      const onError = () => finish(reject, new Error('Native video decode error'));
+      const onAbort = () => finish(reject, createAbortError());
+      const timer = window.setTimeout(
+        () => finish(reject, new Error(`Timed out waiting for video ${eventNames[0]}`)),
+        timeoutMs,
+      );
+
+      signal?.addEventListener('abort', onAbort, { once: true });
+      for (const name of eventNames) {
+        video.addEventListener(name, onSuccess, { once: true });
+      }
+      video.addEventListener('error', onError, { once: true });
+    });
+  }
+
+  async function extractVideoFramesNative(file, signal) {
     throwIfAborted(signal);
-    if (typeof window.__AICHECK_TEST_FRAME_EXTRACTOR__ === 'function') {
-      return await raceWithAbort(
-        window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, bytes, signal),
+    const video = document.createElement('video');
+    const canvas = document.createElement('canvas');
+    canvas.width = VIDEO_FRAME_WIDTH;
+    canvas.height = VIDEO_FRAME_HEIGHT;
+    const url = URL.createObjectURL(file);
+    let detectedDuration = Number.NaN;
+
+    try {
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) {
+        throw new Error('2D canvas context unavailable');
+      }
+
+      video.preload = 'auto';
+      video.muted = true;
+      video.playsInline = true;
+
+      const metadataPromise = waitForVideoEvent(
+        video,
+        ['loadedmetadata'],
+        NATIVE_VIDEO_METADATA_TIMEOUT_MS,
         signal,
       );
-    }
+      video.src = url;
+      video.load();
+      await metadataPromise;
+      throwIfAborted(signal);
 
+      detectedDuration = video.duration;
+      if (!video.videoWidth || !video.videoHeight) {
+        throw new Error('Video stream has no decodable dimensions');
+      }
+
+      const seekableEnd =
+        video.seekable && video.seekable.length > 0
+          ? video.seekable.end(video.seekable.length - 1)
+          : Number.NaN;
+      const timestamps = computeSampleTimestamps(detectedDuration);
+      const frames = [];
+
+      for (const timestampSeconds of timestamps) {
+        throwIfAborted(signal);
+        const seekTarget = clampSeekTarget(timestampSeconds, detectedDuration, seekableEnd);
+        const timestamp = Math.max(0, Math.round(seekTarget * 10) / 10);
+
+        try {
+          if (Math.abs(video.currentTime - seekTarget) < 0.001) {
+            if (video.readyState < 2) {
+              await waitForVideoEvent(
+                video,
+                ['loadeddata', 'canplay', 'seeked'],
+                NATIVE_VIDEO_SEEK_TIMEOUT_MS,
+                signal,
+              );
+            }
+          } else {
+            const seekPromise = waitForVideoEvent(
+              video,
+              ['seeked'],
+              NATIVE_VIDEO_SEEK_TIMEOUT_MS,
+              signal,
+            );
+            video.currentTime = seekTarget;
+            await seekPromise;
+          }
+          throwIfAborted(signal);
+
+          ctx.clearRect(0, 0, VIDEO_FRAME_WIDTH, VIDEO_FRAME_HEIGHT);
+          ctx.drawImage(video, 0, 0, VIDEO_FRAME_WIDTH, VIDEO_FRAME_HEIGHT);
+          const imageData = ctx.getImageData(0, 0, VIDEO_FRAME_WIDTH, VIDEO_FRAME_HEIGHT);
+          const rgba = new Uint8Array(
+            imageData.data.buffer,
+            imageData.data.byteOffset,
+            imageData.data.byteLength,
+          );
+          if (rgba.length === VIDEO_FRAME_WIDTH * VIDEO_FRAME_HEIGHT * 4) {
+            frames.push({
+              rgba,
+              width: VIDEO_FRAME_WIDTH,
+              height: VIDEO_FRAME_HEIGHT,
+              timestamp,
+            });
+          }
+        } catch (error) {
+          if (isAbortError(error) || signal?.aborted) throw createAbortError();
+          if (video.error) throw error;
+          // Skip an unseekable timestamp and continue to remaining samples.
+        }
+      }
+
+      return { frames, duration: detectedDuration };
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted) {
+        throw createAbortError();
+      }
+      error.detectedDuration = detectedDuration;
+      throw error;
+    } finally {
+      try {
+        video.pause();
+      } catch {}
+      video.removeAttribute('src');
+      video.load();
+      URL.revokeObjectURL(url);
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
+
+  async function extractVideoFramesWithFfmpeg(file, bytes, signal, duration = Number.NaN) {
+    throwIfAborted(signal);
     let activeFfmpeg = null;
     const onAbort = () => {
       terminateFfmpeg(activeFfmpeg);
@@ -605,18 +901,10 @@ export function initDetector() {
         }
         return instance;
       });
-      const [ffmpeg, duration] = await raceWithAbort(
-        Promise.all([ffmpegPromise, getVideoDuration(file, signal)]),
-        signal,
-      );
+      const ffmpeg = await raceWithAbort(ffmpegPromise, signal);
       throwIfAborted(signal);
       const inputName = `input-${Date.now()}-${safeFfmpegName(file.name)}`;
-      const outputWidth = 320;
-      const outputHeight = 180;
-      const timestamps =
-        Number.isFinite(duration) && duration > 0
-          ? [duration * 0.25, duration * 0.5, duration * 0.75]
-          : [1, 2, 3];
+      const timestamps = computeSampleTimestamps(duration);
       const frames = [];
 
       await raceWithAbort(ffmpeg.writeFile(inputName, bytes), signal);
@@ -633,7 +921,7 @@ export function initDetector() {
             '-frames:v',
             '1',
             '-vf',
-            `scale=${outputWidth}:${outputHeight},format=rgba`,
+            `scale=${VIDEO_FRAME_WIDTH}:${VIDEO_FRAME_HEIGHT},format=rgba`,
             '-f',
             'rawvideo',
             outputName,
@@ -643,8 +931,13 @@ export function initDetector() {
           if (code !== 0) continue;
           const data = await raceWithAbort(ffmpeg.readFile(outputName), signal);
           throwIfAborted(signal);
-          if (data?.length === outputWidth * outputHeight * 4) {
-            frames.push({ rgba: data, width: outputWidth, height: outputHeight, timestamp });
+          if (data?.length === VIDEO_FRAME_WIDTH * VIDEO_FRAME_HEIGHT * 4) {
+            frames.push({
+              rgba: data,
+              width: VIDEO_FRAME_WIDTH,
+              height: VIDEO_FRAME_HEIGHT,
+              timestamp,
+            });
           }
           try {
             await ffmpeg.deleteFile(outputName);
@@ -674,31 +967,33 @@ export function initDetector() {
     }
   }
 
-  function getVideoDuration(file, signal) {
-    if (signal?.aborted) return Promise.resolve(Number.NaN);
-    return new Promise((resolve) => {
-      const video = document.createElement('video');
-      const url = URL.createObjectURL(file);
-      let done = false;
-      const timer = window.setTimeout(() => cleanup(Number.NaN), 3000);
-      const onAbort = () => cleanup(Number.NaN);
-      const cleanup = (value) => {
-        if (done) return;
-        done = true;
-        window.clearTimeout(timer);
-        signal?.removeEventListener('abort', onAbort);
-        URL.revokeObjectURL(url);
-        video.removeAttribute('src');
-        video.load();
-        resolve(value);
-      };
-      signal?.addEventListener('abort', onAbort, { once: true });
-      video.preload = 'metadata';
-      video.muted = true;
-      video.onloadedmetadata = () => cleanup(video.duration);
-      video.onerror = () => cleanup(Number.NaN);
-      video.src = url;
-    });
+  async function extractVideoFrames(file, bytes, signal) {
+    throwIfAborted(signal);
+    if (typeof window.__AICHECK_TEST_FRAME_EXTRACTOR__ === 'function') {
+      return await raceWithAbort(
+        window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, bytes, signal),
+        signal,
+      );
+    }
+
+    let detectedDuration = Number.NaN;
+    try {
+      const nativeResult = await extractVideoFramesNative(file, signal);
+      detectedDuration = nativeResult.duration;
+      if (nativeResult.frames.length > 0) {
+        return nativeResult.frames;
+      }
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted) {
+        throw createAbortError();
+      }
+      if (Number.isFinite(error?.detectedDuration)) {
+        detectedDuration = error.detectedDuration;
+      }
+      console.warn('Native video frame extraction failed; falling back to FFmpeg', error);
+    }
+
+    return await extractVideoFramesWithFfmpeg(file, bytes, signal, detectedDuration);
   }
 
   function mergeFrameReports(baseReport, frameReports) {
@@ -731,6 +1026,7 @@ export function initDetector() {
 
   // ─── Render: selected files ──────────────────────────────────────
   function renderSelectedFiles(files, { updateStatus = true } = {}) {
+    const previewMap = syncQueuePreviews(files);
     if (!files.length) {
       fileMetaEl.classList.add('hidden');
       fileMetaEl.innerHTML = '';
@@ -740,7 +1036,7 @@ export function initDetector() {
     fileMetaEl.classList.remove('hidden');
     const total = files.reduce((s, f) => s + f.size, 0);
     const removePrefix = t('queue.remove_aria') || 'Remove';
-    const disabledAttr = isAnalyzing ? 'disabled' : '';
+    const disabledAttr = isAnalyzing || isFetchingUrl ? 'disabled' : '';
     const headerHtml =
       files.length >= 2
         ? `
@@ -754,15 +1050,18 @@ export function initDetector() {
       `
         : '';
     const chipsHtml = files
-      .map(
-        (file, idx) => `
+      .map((file, idx) => {
+        const preview = previewMap.get(fileQueueKey(file));
+        const thumbHtml = renderMediaThumbHtml(preview, { variant: 'chip', alt: '' });
+        return `
       <li class="file-chip">
+        ${thumbHtml}
         <span class="file-chip-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
         <span class="file-chip-size">${escapeHtml(formatBytes(file.size))}</span>
         <button type="button" class="file-chip-remove" data-remove-index="${idx}" aria-label="${escapeHtml(`${removePrefix} ${file.name}`)}" ${disabledAttr}>&times;</button>
       </li>
-    `,
-      )
+    `;
+      })
       .join('');
     fileMetaEl.innerHTML = `${headerHtml}<ul class="file-queue-list" role="list">${chipsHtml}</ul>`;
     if (updateStatus) {
@@ -770,28 +1069,43 @@ export function initDetector() {
     }
   }
 
-  // ─── Render: multi-file reports ──────────────────────────────────
-  function renderReports(results) {
-    reportEl._lastReports = results;
+  // ─── Render: active report view ──────────────────────────────────
+  function renderActiveView({ flash = false } = {}) {
+    if (activeViewState.mode === 'empty') return;
+
     emptyStateEl.classList.add('hidden');
     reportEl.classList.remove('hidden');
 
-    // Draw the eye to the fresh report
-    const resultCard = document.getElementById('result-card');
-    if (resultCard) {
-      resultCard.classList.remove('flash');
-      void resultCard.offsetWidth; // restart the animation
-      resultCard.classList.add('flash');
+    if (flash) {
+      // Draw the eye to the fresh report
+      const resultCard = document.getElementById('result-card');
+      if (resultCard) {
+        resultCard.classList.remove('flash');
+        void resultCard.offsetWidth; // restart the animation
+        resultCard.classList.add('flash');
+      }
     }
 
-    if (results.length === 1) {
-      renderSingleReport(results[0].report);
+    const expertOn = expertModeEl?.checked ?? false;
+
+    if (activeViewState.mode === 'single' || activeViewState.mode === 'history') {
+      renderResult(reportEl, activeViewState.report, {
+        expert: expertOn,
+        preview: activeViewState.preview || null,
+      });
       return;
     }
 
+    if (activeViewState.mode !== 'batch') return;
+
+    const { results, previewMap } = activeViewState;
+    const getActiveFilter = () =>
+      activeViewState.mode === 'batch' && BATCH_FILTERS.includes(activeViewState.filter)
+        ? activeViewState.filter
+        : 'all';
+
     // Summary bar for batch
     const aiCount = results.filter((r) => r.report.ai_generated).length;
-    const expertOn = expertModeEl?.checked ?? false;
     const filterFallbacks = {
       all: 'All',
       ai: 'AI detected',
@@ -800,9 +1114,10 @@ export function initDetector() {
       medium: 'Medium',
       low: 'Low',
     };
+    const initialFilter = getActiveFilter();
     const filterPillsHtml = BATCH_FILTERS.map((key) => {
       const count = filterBatchResults(results, key).length;
-      const isActive = key === activeBatchFilter;
+      const isActive = key === initialFilter;
       const label = t(`batch.filter.${key}`) || filterFallbacks[key];
       return `<button type="button" class="batch-filter-pill${isActive ? ' is-active' : ''}" data-batch-filter="${key}" aria-pressed="${isActive ? 'true' : 'false'}">${escapeHtml(label)} <span class="batch-filter-count">${count}</span></button>`;
     }).join('');
@@ -828,17 +1143,20 @@ export function initDetector() {
       </div>
       <div class="batch-results">
         ${results
-          .map(
-            (r, i) => `
+          .map((r, i) => {
+            const preview = previewMap.get(`${i}::${fileQueueKey(r.file)}`) || null;
+            const thumbHtml = renderMediaThumbHtml(preview, { variant: 'batch', alt: '' });
+            return `
           <details class="batch-item" data-batch-idx="${i}" ${i === 0 ? 'open' : ''}>
             <summary class="batch-item-header">
+              ${thumbHtml}
               <span class="badge ${r.report.overall_confidence || 'none'}">${escapeHtml(labelForConfidence(r.report.overall_confidence, t))}</span>
               <span class="batch-item-name">${escapeHtml(r.file.name)}</span>
             </summary>
             <div class="batch-item-body" data-batch-idx="${i}"></div>
           </details>
-        `,
-          )
+        `;
+          })
           .join('')}
         <div class="batch-empty-filter hidden" role="status">${escapeHtml(t('batch.filter.empty') || 'No files match this filter.')}</div>
       </div>
@@ -847,29 +1165,41 @@ export function initDetector() {
     // Render each batch item via renderResult
     results.forEach((r, i) => {
       const bodyEl = reportEl.querySelector(`.batch-item-body[data-batch-idx="${i}"]`);
-      if (bodyEl) renderResult(bodyEl, r.report, { expert: expertOn });
+      const preview = previewMap.get(`${i}::${fileQueueKey(r.file)}`) || null;
+      if (bodyEl) renderResult(bodyEl, r.report, { expert: expertOn, preview });
     });
 
-    const applyBatchFilter = (filter) => {
-      activeBatchFilter = BATCH_FILTERS.includes(filter) ? filter : 'all';
+    const applyBatchFilter = (filter, { announce = false } = {}) => {
+      const nextFilter = BATCH_FILTERS.includes(filter) ? filter : 'all';
+      if (activeViewState.mode === 'batch') {
+        activeViewState.filter = nextFilter;
+      }
       let visibleCount = 0;
       reportEl.querySelectorAll('.batch-item').forEach((itemEl) => {
         const idx = Number(itemEl.dataset.batchIdx);
-        const visible = matchesBatchFilter(results[idx], activeBatchFilter);
+        const visible = matchesBatchFilter(results[idx], nextFilter);
         itemEl.classList.toggle('hidden', !visible);
         if (visible) visibleCount += 1;
       });
       reportEl.querySelectorAll('.batch-filter-pill').forEach((pillEl) => {
-        const active = pillEl.dataset.batchFilter === activeBatchFilter;
+        const active = pillEl.dataset.batchFilter === nextFilter;
         pillEl.classList.toggle('is-active', active);
         pillEl.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
       const countEl = reportEl.querySelector('[data-batch-visible-count]');
+      const tpl = t('batch.visible_count') || 'Showing {visible} of {total} files';
+      const visibleText = tpl
+        .replace('{visible}', String(visibleCount))
+        .replace('{total}', String(results.length));
       if (countEl) {
-        const tpl = t('batch.visible_count') || 'Showing {visible} of {total} files';
-        countEl.textContent = tpl
-          .replace('{visible}', String(visibleCount))
-          .replace('{total}', String(results.length));
+        countEl.textContent = visibleText;
+      }
+      if (announce) {
+        setStatus(
+          visibleCount === 0
+            ? t('batch.filter.empty') || 'No files match this filter.'
+            : visibleText,
+        );
       }
       const emptyEl = reportEl.querySelector('.batch-empty-filter');
       if (emptyEl) emptyEl.classList.toggle('hidden', visibleCount > 0);
@@ -880,22 +1210,23 @@ export function initDetector() {
       });
     };
 
-    applyBatchFilter(activeBatchFilter);
+    applyBatchFilter(initialFilter);
 
     reportEl.querySelector('.batch-filters')?.addEventListener('click', (event) => {
       const pill = event.target?.closest?.('.batch-filter-pill[data-batch-filter]');
       if (!pill) return;
-      applyBatchFilter(pill.dataset.batchFilter);
+      applyBatchFilter(pill.dataset.batchFilter, { announce: true });
     });
 
     document.getElementById('share-btn')?.addEventListener('click', () => {
-      copyReport(filterBatchResults(results, activeBatchFilter));
+      copyReport(filterBatchResults(results, getActiveFilter()));
     });
     document.getElementById('export-csv-btn')?.addEventListener('click', () => {
-      const subset = filterBatchResults(results, activeBatchFilter);
+      const currentFilter = getActiveFilter();
+      const subset = filterBatchResults(results, currentFilter);
       if (!subset.length) return;
       const csv = buildBatchCsv(subset, deriveEvidenceState);
-      const suffix = activeBatchFilter === 'all' ? '' : `-${activeBatchFilter}`;
+      const suffix = currentFilter === 'all' ? '' : `-${currentFilter}`;
       downloadBlob(
         `aicheck365-batch-report${suffix}.csv`,
         new Blob([csv], { type: 'text/csv;charset=utf-8' }),
@@ -903,10 +1234,11 @@ export function initDetector() {
       ga('report_exported', { format: 'batch_csv' });
     });
     document.getElementById('export-json-btn')?.addEventListener('click', () => {
-      const subset = filterBatchResults(results, activeBatchFilter);
+      const currentFilter = getActiveFilter();
+      const subset = filterBatchResults(results, currentFilter);
       if (!subset.length) return;
-      const json = buildBatchJson(results, subset, activeBatchFilter, deriveEvidenceState);
-      const suffix = activeBatchFilter === 'all' ? '' : `-${activeBatchFilter}`;
+      const json = buildBatchJson(results, subset, currentFilter, deriveEvidenceState);
+      const suffix = currentFilter === 'all' ? '' : `-${currentFilter}`;
       downloadBlob(
         `aicheck365-batch-report${suffix}.json`,
         new Blob([json], { type: 'application/json;charset=utf-8' }),
@@ -915,10 +1247,44 @@ export function initDetector() {
     });
   }
 
-  function renderSingleReport(report) {
-    lastSingleReport = report;
-    const expertOn = expertModeEl?.checked ?? false;
-    renderResult(reportEl, report, { expert: expertOn });
+  // ─── Render: multi-file reports ──────────────────────────────────
+  function renderReports(results, { filter = 'all', flash = true } = {}) {
+    if (!results?.length) {
+      reportPreviews.clear();
+      activeViewState = { mode: 'empty' };
+      return;
+    }
+
+    const previewMap = reportPreviews.sync(
+      results.map((r, idx) => ({
+        key: `${idx}::${fileQueueKey(r.file)}`,
+        file: r.file,
+      })),
+    );
+
+    if (results.length === 1) {
+      const singlePreview = previewMap.get(`0::${fileQueueKey(results[0].file)}`) || null;
+      renderSingleReport(results[0].report, { mode: 'single', flash, preview: singlePreview });
+      return;
+    }
+
+    activeViewState = {
+      mode: 'batch',
+      results,
+      previewMap,
+      filter: BATCH_FILTERS.includes(filter) ? filter : 'all',
+    };
+    renderActiveView({ flash });
+  }
+
+  function renderSingleReport(report, { mode = 'single', flash = false, preview = null } = {}) {
+    if (!preview) reportPreviews.clear();
+    activeViewState = {
+      mode: mode === 'history' ? 'history' : 'single',
+      report,
+      preview,
+    };
+    renderActiveView({ flash });
   }
 
   // ─── Share / copy ────────────────────────────────────────────────
@@ -958,11 +1324,13 @@ export function initDetector() {
       ok = false;
     }
 
+    const feedbackText = ok
+      ? t('share.copied') || '✓ Copied!'
+      : t('share.copy_failed') || 'Copy failed';
+    setStatus(feedbackText, { isError: !ok });
+
     if (btn) {
       if (btn._copyResetTimer) window.clearTimeout(btn._copyResetTimer);
-      const feedbackText = ok
-        ? t('share.copied') || '✓ Copied!'
-        : t('share.copy_failed') || 'Copy failed';
       btn.textContent = feedbackText;
       btn.classList.toggle('copied', ok);
       btn.classList.toggle('copy-failed', !ok);
@@ -980,13 +1348,14 @@ export function initDetector() {
 
   // ─── Utils ───────────────────────────────────────────────────────
   function syncQueueControls() {
+    const busy = isAnalyzing || isFetchingUrl;
     fileMetaEl.querySelectorAll('.file-chip-remove, .queue-clear-btn').forEach((btn) => {
-      btn.disabled = isAnalyzing;
+      btn.disabled = busy;
     });
   }
 
   function syncAnalyzeButton() {
-    analyzeBtn.disabled = !selectedFiles.length || isAnalyzing;
+    analyzeBtn.disabled = !selectedFiles.length || isAnalyzing || isFetchingUrl;
     analyzeBtn.textContent = isAnalyzing ? t('btn.running') : t('btn.idle');
     if (cancelBtn) {
       cancelBtn.classList.toggle('hidden', !isAnalyzing);
@@ -994,6 +1363,7 @@ export function initDetector() {
       cancelBtn.textContent = t('btn.cancel');
     }
     syncQueueControls();
+    syncUrlControls();
   }
 
   function isSupportedMedia(file) {
@@ -1051,34 +1421,19 @@ export function initDetector() {
 
   function setStatus(message, options = false) {
     const opts = typeof options === 'boolean' ? { isError: options } : options || {};
-    const isError = Boolean(opts.isError);
     lastStatusSpec = opts.messageKey ? { ...opts, message } : null;
-
-    // lang-init.js can load after this module. Its translation pass would put
-    // the "initializing" text from the markup back.
-    delete statusEl.dataset.i18n;
-    statusEl.replaceChildren();
-    const textSpan = document.createElement('span');
-    textSpan.className = 'status-text';
-    textSpan.textContent = message;
-    statusEl.appendChild(textSpan);
-
-    const hasAction = typeof opts.onRetry === 'function';
-    if (hasAction) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'status-retry-btn';
-      btn.textContent = opts.retryLabel || t('status.retry') || '重试';
-      btn.addEventListener('click', () => {
-        if (isAnalyzing) return;
-        opts.onRetry();
-      });
-      statusEl.appendChild(btn);
-    }
-
-    statusEl.classList.toggle('muted', !isError);
-    statusEl.classList.toggle('error', isError);
-    statusEl.classList.toggle('has-action', hasAction);
+    const link = opts.link
+      ? {
+          ...opts.link,
+          label: opts.link.label || t('status.url_open_link') || 'Open media URL ↗',
+        }
+      : undefined;
+    announceStatus(statusEl, message, {
+      ...opts,
+      link,
+      retryLabel: opts.retryLabel || t('status.retry') || '重试',
+      canRetry: () => !isAnalyzing,
+    });
   }
 
   // ─── Open-sample button ──────────────────────────────────────────
@@ -1135,27 +1490,21 @@ export function initDetector() {
     await loadSampleIntoDetector(samplesData[0]?.fileRef, samplesData[0]?.id);
   });
 
-  // Click (or keyboard-activate) any sample card to analyze that specific sample.
-  function handleSampleCard(card) {
-    const fileRef = card?.dataset?.fileRef;
+  // Activate any sample trigger button (inside sample cards or tool pages) to analyze that sample.
+  function handleSampleCard(trigger) {
+    const fileRef = trigger?.dataset?.fileRef;
     if (!fileRef) return;
     ga('sample_opened', {
-      input_source: card.matches('button') ? 'tool_page' : 'card',
-      sample: card.dataset.sampleId || '',
+      input_source: trigger.closest('.sample-card') ? 'card' : 'tool_page',
+      sample: trigger.dataset.sampleId || '',
     });
     document.querySelector('#upload-zone')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    loadSampleIntoDetector(fileRef, card.dataset.sampleId);
+    loadSampleIntoDetector(fileRef, trigger.dataset.sampleId);
   }
   document.addEventListener('click', (e) => {
-    const card = e.target?.closest?.('.sample-card[data-file-ref], button[data-file-ref]');
-    if (card) handleSampleCard(card);
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    const card = e.target?.closest?.('.sample-card[data-file-ref]');
-    if (card) {
-      e.preventDefault();
-      handleSampleCard(card);
-    }
+    const trigger = e.target?.closest?.('button[data-file-ref]');
+    if (!trigger) return;
+    if (window.getSelection?.()?.toString().trim()) return;
+    handleSampleCard(trigger);
   });
 }

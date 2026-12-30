@@ -1,0 +1,35 @@
+---
+import { A11Y_LANGS, getA11yLabels } from '../i18n/a11y.js';
+
+export interface BreadcrumbItem {
+  label: string;
+  href?: string;
+}
+
+interface Props {
+  items: BreadcrumbItem[];
+  lang?: string;
+  label?: string;
+}
+
+const { items, lang, label } = Astro.props;
+const urlSegment = Astro.url.pathname.split('/').filter(Boolean)[0];
+const resolvedLang = lang ?? (A11Y_LANGS.includes(urlSegment) ? urlSegment : 'zh-CN');
+const navLabel = label ?? getA11yLabels(resolvedLang).breadcrumb;
+---
+
+<nav class="breadcrumb" aria-label={navLabel}>
+  {items.map((item, idx) => {
+    const isLast = idx === items.length - 1;
+    return (
+      <>
+        {idx > 0 && <span aria-hidden="true"> › </span>}
+        {item.href && !isLast ? (
+          <a href={item.href}>{item.label}</a>
+        ) : (
+          <span aria-current={isLast ? 'page' : undefined}>{item.label}</span>
+        )}
+      </>
+    );
+  })}
+</nav>

@@ -15,8 +15,16 @@ use cli::{Cli, Command};
 #[cfg(not(target_arch = "wasm32"))]
 use colored::control::set_override;
 #[cfg(not(target_arch = "wasm32"))]
+use rayon::prelude::*;
+#[cfg(not(target_arch = "wasm32"))]
+use std::num::NonZeroUsize;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::{Path, PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
 use std::process::ExitCode;
 
+#[cfg(not(target_arch = "wasm32"))]
+use aicheck::detector::{Confidence, FileReport};
 #[cfg(not(target_arch = "wasm32"))]
 use aicheck::{detector, i18n, scanner};
 
@@ -33,6 +41,62 @@ fn main() -> ExitCode {
     match args.command {
         Command::Check(ref check_args) => cmd_check(&args, check_args),
         Command::Info(ref info_args) => cmd_info(info_args),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn resolve_jobs(jobs: Option<NonZeroUsize>) -> usize {
+    jobs.map(NonZeroUsize::get).unwrap_or_else(|| {
+        std::thread::available_parallelism()
+            .map(NonZeroUsize::get)
+            .unwrap_or(1)
+    })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn analyze_file(path: &Path, deep: bool, min_confidence: Confidence) -> FileReport {
+    let mut report = detector::run_all_detectors(path, deep);
+    // Filter signals below min confidence
+    report.signals.retain(|s| s.confidence >= min_confidence);
+    // Recompute derived fields after filtering
+    report.recompute();
+    report
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn analyze_files(
+    files: &[PathBuf],
+    deep: bool,
+    min_confidence: Confidence,
+    jobs: usize,
+) -> Vec<FileReport> {
+    let workers = jobs.min(files.len());
+    if workers <= 1 {
+        return files
+            .iter()
+            .map(|f| analyze_file(f, deep, min_confidence))
+            .collect();
+    }
+
+    match rayon::ThreadPoolBuilder::new().num_threads(workers).build() {
+        Ok(pool) => pool.install(|| {
+            files
+                .par_iter()
+                .map(|f| analyze_file(f, deep, min_confidence))
+                .collect()
+        }),
+        Err(e) => {
+            if std::env::var("AIC_DEBUG").is_ok() {
+                eprintln!(
+                    "  [debug] Failed to build rayon thread pool ({} workers): {}; falling back to sequential execution",
+                    workers, e
+                );
+            }
+            files
+                .iter()
+                .map(|f| analyze_file(f, deep, min_confidence))
+                .collect()
+        }
     }
 }
 
@@ -56,18 +120,8 @@ fn cmd_check(args: &Cli, check_args: &cli::CheckArgs) -> ExitCode {
     }
 
     let min_confidence = check_args.min_confidence.to_confidence();
-
-    let reports: Vec<_> = files
-        .iter()
-        .map(|f| {
-            let mut report = detector::run_all_detectors(f, check_args.deep);
-            // Filter signals below min confidence
-            report.signals.retain(|s| s.confidence >= min_confidence);
-            // Recompute derived fields after filtering
-            report.recompute();
-            report
-        })
-        .collect();
+    let jobs = resolve_jobs(check_args.jobs);
+    let reports = analyze_files(&files, check_args.deep, min_confidence, jobs);
 
     if args.quiet {
         // Quiet mode: just exit code
@@ -114,4 +168,80 @@ fn cmd_info(info_args: &cli::InfoArgs) -> ExitCode {
     );
 
     ExitCode::from(0)
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use clap::Parser;
+    use image::{Rgb, RgbImage};
+
+    #[test]
+    fn check_args_parses_jobs_flag_and_rejects_zero() {
+        // Default: None (resolves to >= 1)
+        let cli_default = Cli::try_parse_from(["aic", "check", "a.png"]).unwrap();
+        let Command::Check(check_default) = cli_default.command else {
+            panic!("expected Check command");
+        };
+        assert_eq!(check_default.jobs, None);
+        assert!(resolve_jobs(check_default.jobs) >= 1);
+
+        // Explicit --jobs 1
+        let cli_one = Cli::try_parse_from(["aic", "check", "--jobs", "1", "a.png"]).unwrap();
+        let Command::Check(check_one) = cli_one.command else {
+            panic!("expected Check command");
+        };
+        assert_eq!(check_one.jobs.map(NonZeroUsize::get), Some(1));
+        assert_eq!(resolve_jobs(check_one.jobs), 1);
+
+        // Explicit -j 4
+        let cli_four = Cli::try_parse_from(["aic", "check", "-j", "4", "a.png"]).unwrap();
+        let Command::Check(check_four) = cli_four.command else {
+            panic!("expected Check command");
+        };
+        assert_eq!(check_four.jobs.map(NonZeroUsize::get), Some(4));
+        assert_eq!(resolve_jobs(check_four.jobs), 4);
+
+        // Invalid --jobs 0 must fail clap parsing
+        assert!(Cli::try_parse_from(["aic", "check", "--jobs", "0", "a.png"]).is_err());
+        assert!(Cli::try_parse_from(["aic", "check", "-j", "0", "a.png"]).is_err());
+    }
+
+    #[test]
+    fn analyze_files_parallel_preserves_order_and_matches_sequential() {
+        i18n::init_locale(Some("en"));
+        let dir = tempfile::tempdir().unwrap();
+
+        let names = [
+            "01_midjourney_test.png",
+            "02_plain_image.png",
+            "03_dalle_sample.png",
+            "04_another_plain.png",
+            "05_suno_clip.png",
+        ];
+        let mut files = Vec::with_capacity(names.len());
+        for (idx, name) in names.iter().enumerate() {
+            let path = dir.path().join(name);
+            let img = RgbImage::from_pixel(64, 64, Rgb([idx as u8 * 30, 120, 180]));
+            img.save(&path).unwrap();
+            files.push(path);
+        }
+        files.sort();
+
+        let seq = analyze_files(&files, true, Confidence::Low, 1);
+        let par = analyze_files(&files, true, Confidence::Low, 4);
+
+        assert_eq!(seq.len(), files.len());
+        assert_eq!(par.len(), files.len());
+
+        // Order must match sorted input files
+        let par_paths: Vec<&PathBuf> = par.iter().map(|r| &r.path).collect();
+        let expected_paths: Vec<&PathBuf> = files.iter().collect();
+        assert_eq!(par_paths, expected_paths);
+
+        // Serialized JSON reports must be identical
+        let seq_json = serde_json::to_string(&seq).unwrap();
+        let par_json = serde_json::to_string(&par).unwrap();
+        assert_eq!(seq_json, par_json);
+    }
 }
