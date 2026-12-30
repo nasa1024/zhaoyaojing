@@ -2871,6 +2871,16 @@ select:focus-visible {
 .tool-raw-badge--invalid { background: rgb(var(--fail-rgb) / 0.10); border-color: rgb(var(--fail-rgb) / 0.35); }
 .tool-raw-badge--unsigned { background: rgb(var(--muted-rgb) / 0.10); }
 .tool-raw-empty { color: var(--muted); font-size: 14px; }
+.tool-filter-count { margin: 0 0 10px; color: var(--muted); font-size: 12px; font-family: var(--font-mono); }
+.tool-filter-count[hidden] { display: none; }
+.tool-filter-empty {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 14px 0; padding: 16px 18px; border: 1px dashed var(--border); border-radius: 12px;
+  background: var(--surface); color: var(--muted); font-size: 14px;
+}
+.tool-filter-empty-text { margin: 0; line-height: 1.5; word-break: break-word; }
+.tool-filter-empty-query { color: var(--text); font-family: var(--font-mono); }
+.tool-filter-clear { flex: 0 0 auto; }
 .tool-state-summary .tool-raw-table { max-width: 720px; }
 .tool-state-summary .tool-raw-table td { font-family: inherit; }
 .tool-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
