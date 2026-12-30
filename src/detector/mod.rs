@@ -304,7 +304,7 @@ impl FileReport {
             attribution_core::summarize(self.signals.iter().map(Signal::view));
     }
 
-    #[allow(dead_code)]
+    #[deprecated(note = "use `FileReport::new` instead")]
     pub fn from_error(path: PathBuf, error: String) -> Self {
         FileReport {
             path,
