@@ -3,7 +3,14 @@ import sitemapDates from '../data/sitemap-lastmod.json';
 import toolPages from '../data/content/tools.json';
 import platformPages from '../data/content/platforms.json';
 import articlePages from '../data/content/articles.json';
-import { getSiteChrome } from '../data/site-chrome-i18n.js';
+import {
+  DEFAULT_LANG,
+  FOOTER_LANGS,
+  NAV_LABELS,
+  OG_LOCALE,
+  SUPPORTED_LANGS,
+  getSiteChrome,
+} from '../data/site-chrome-i18n.js';
 import SiteHeader, { type LangOption, type NavItem } from '../components/SiteHeader.astro';
 
 interface Props {
@@ -57,8 +64,6 @@ const SITE_URL = 'https://www.aicheck365.com';
 const SITE_NAME = 'AICheck365';
 const SITE_DESCRIPTION =
   'A browser-local AI image and video origin detector for C2PA, EXIF, XMP, PNG text chunks, MP4/MOV metadata, file-name clues, and video frame watermark signals.';
-const DEFAULT_LANG = 'zh-CN';
-const SUPPORTED_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 const LOCALIZED_TOOL_LANGS = new Set(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de']);
 const META_DESCRIPTION_MAX_LENGTH = 170;
 const META_DESCRIPTION_MIN_BOUNDARY = 50;
@@ -78,118 +83,6 @@ const SEO_KEYWORDS = [
   'AICheck',
   'AICheck365',
 ];
-const OG_LOCALE: Record<string, string> = {
-  'zh-CN': 'zh_CN',
-  'zh-TW': 'zh_TW',
-  en: 'en_US',
-  ja: 'ja_JP',
-  ko: 'ko_KR',
-  de: 'de_DE',
-  fr: 'fr_FR',
-  es: 'es_ES',
-  'pt-BR': 'pt_BR',
-};
-const NAV_LABELS: Record<string, Record<string, string>> = {
-  'zh-CN': {
-    tool: '检测工具',
-    platforms: '平台指南',
-    tools: '工具',
-    blog: '知识库',
-    about: '关于',
-    methodology: '方法论',
-    privacy: '隐私政策',
-    terms: '服务条款',
-    contact: '联系',
-  },
-  'zh-TW': {
-    tool: '檢測工具',
-    platforms: '平台指南',
-    tools: '工具',
-    blog: '知識庫',
-    about: '關於',
-    methodology: '方法論',
-    privacy: '隱私權政策',
-    terms: '服務條款',
-    contact: '聯絡',
-  },
-  en: {
-    tool: 'Detector',
-    platforms: 'Platform Guides',
-    tools: 'Tools',
-    blog: 'Knowledge Base',
-    about: 'About',
-    methodology: 'Methodology',
-    privacy: 'Privacy',
-    terms: 'Terms',
-    contact: 'Contact',
-  },
-  ja: {
-    tool: '検出ツール',
-    platforms: 'プラットフォームガイド',
-    tools: 'ツール',
-    blog: 'ナレッジベース',
-    about: '概要',
-    methodology: '方法論',
-    privacy: 'プライバシー',
-    terms: '利用規約',
-    contact: 'お問い合わせ',
-  },
-  ko: {
-    tool: '검사 도구',
-    platforms: '플랫폼 가이드',
-    tools: '도구',
-    blog: '지식 베이스',
-    about: '소개',
-    methodology: '방법론',
-    privacy: '개인정보',
-    terms: '약관',
-    contact: '문의',
-  },
-  de: {
-    tool: 'Detektor',
-    platforms: 'Plattform-Guides',
-    tools: 'Werkzeuge',
-    blog: 'Wissensbasis',
-    about: 'Über uns',
-    methodology: 'Methodik',
-    privacy: 'Datenschutz',
-    terms: 'Bedingungen',
-    contact: 'Kontakt',
-  },
-  fr: {
-    tool: 'Détecteur',
-    platforms: 'Guides plateformes',
-    tools: 'Outils',
-    blog: 'Base de connaissances',
-    about: 'À propos',
-    methodology: 'Méthodologie',
-    privacy: 'Confidentialité',
-    terms: 'Conditions',
-    contact: 'Contact',
-  },
-  es: {
-    tool: 'Detector',
-    platforms: 'Guías de plataformas',
-    tools: 'Herramientas',
-    blog: 'Base de conocimiento',
-    about: 'Acerca de',
-    methodology: 'Metodología',
-    privacy: 'Privacidad',
-    terms: 'Términos',
-    contact: 'Contacto',
-  },
-  'pt-BR': {
-    tool: 'Detector',
-    platforms: 'Guias de plataformas',
-    tools: 'Ferramentas',
-    blog: 'Base de conhecimento',
-    about: 'Sobre',
-    methodology: 'Metodologia',
-    privacy: 'Privacidade',
-    terms: 'Termos',
-    contact: 'Contato',
-  },
-};
 
 function getUrlLang(pathname: string) {
   const segment = pathname.split('/').filter(Boolean)[0];
@@ -231,17 +124,6 @@ const toolsNoLocalize = toolsLang !== pageLang;
 const aboutHref = `${navPrefix}/about/`;
 const privacyHref = `${navPrefix}/privacy/`;
 const i18nPage = canonicalPath === '/' ? 'home' : 'content';
-const FOOTER_LANGS = [
-  ['zh-CN', '中文（简）'],
-  ['zh-TW', '中文（繁）'],
-  ['en', 'English'],
-  ['ja', '日本語'],
-  ['ko', '한국어'],
-  ['de', 'Deutsch'],
-  ['fr', 'Français'],
-  ['es', 'Español'],
-  ['pt-BR', 'Português'],
-];
 const navLabels = NAV_LABELS[pageLang] ?? NAV_LABELS[DEFAULT_LANG];
 const chrome = getSiteChrome(pageLang);
 const pageAlternateLangs = (

@@ -1,12 +1,5 @@
 import { deriveEvidenceState } from './state.js';
-
-// Revoke object URLs a while after the download click so slow disks/browsers
-// have time to start the download before the blob is freed.
-const OBJECT_URL_TTL_MS = 30_000;
-
-function ga(name, params) {
-  if (typeof window.gtag === 'function') window.gtag('event', name, params);
-}
+import { downloadBlob, ga } from '/scripts/client-helpers.js';
 
 async function copyToClipboard(text) {
   try {
@@ -193,15 +186,6 @@ export async function receiptToPngBlob(model) {
   return await new Promise((res) => canvas.toBlob(res, 'image/png'));
 }
 
-function download(filename, blob) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), OBJECT_URL_TTL_MS);
-}
-
 export function mountReceipt(container, report, translate) {
   if (!container) return;
   // translate(key, fallback) is injected by render.js (the client i18n translator).
@@ -267,13 +251,13 @@ export function mountReceipt(container, report, translate) {
       showCopyFeedback(btn, ok);
       if (ok) ga('report_exported', { format: 'citation' });
     } else if (act === 'json') {
-      download(
+      downloadBlob(
         'aicheck365-receipt.json',
         new Blob([receiptToJSON(model)], { type: 'application/json' }),
       );
       ga('report_exported', { format: 'json' });
     } else if (act === 'png') {
-      download('aicheck365-receipt.png', await receiptToPngBlob(model));
+      downloadBlob('aicheck365-receipt.png', await receiptToPngBlob(model));
       ga('report_exported', { format: 'png' });
     } else if (act === 'print') {
       window.print();

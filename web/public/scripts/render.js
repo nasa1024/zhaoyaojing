@@ -1,9 +1,6 @@
 import { deriveEvidenceState } from './state.js';
 import { t as builtinT } from './i18n.js';
-
-function ga(name, params) {
-  if (typeof window.gtag === 'function') window.gtag('event', name, params);
-}
+import { ga } from '/scripts/client-helpers.js';
 
 const SIG_CLASS = {
   verified: 'sig-verified',

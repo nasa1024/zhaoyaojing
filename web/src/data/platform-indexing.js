@@ -1,5 +1,4 @@
-const DEFAULT_LANG = 'zh-CN';
-const SUPPORTED_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
+import { DEFAULT_LANG, SUPPORTED_LANGS } from './site-chrome-i18n.js';
 
 export const LEGACY_REDIRECT_ROUTES = Object.freeze({
   '/en/ai-image-detector/': '/en/',

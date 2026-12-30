@@ -169,8 +169,9 @@ test('all 9 language objects contain every critical Phase-1 i18n key with a non-
       const missing = [];
       try {
         // Use Function constructor to capture translations from the module
-        // Strip the export statements and grab the translations object
+        // Strip the import/export statements and grab the translations object
         const stripped = script
+          .replace(/(^|[;}\n])\s*import(?:\s+|\s*(?=\{))[^;]*?\bfrom\s*['"][^'"]+['"]\s*;?/g, '$1')
           .replace(/^export\s+function\s+\w+[^}]*\{[\s\S]*?\n\}/gm, '')
           .replace(/(^|[;}\n])\s*export\s+(?=function\b|async\s+function\b|\{)/g, '$1')
           .replace(/^export\s+/gm, '');

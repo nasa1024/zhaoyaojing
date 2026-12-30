@@ -1,3 +1,5 @@
+import { SUPPORTED_LANGS } from '../data/site-chrome-i18n.js';
+
 // ─── Home-page marketing strings (server-rendered) ───────────────────────────
 //
 // Single source of truth for the static copy in the homepage building blocks
@@ -869,8 +871,6 @@ const HOME_I18N = {
     },
   },
 };
-
-const SUPPORTED_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 
 /** Resolve the active language from a URL pathname (first path segment),
  * defaulting to Simplified Chinese for the un-prefixed default route. */

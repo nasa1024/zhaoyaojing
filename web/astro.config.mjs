@@ -2,12 +2,12 @@ import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import { readFileSync } from 'node:fs';
 import { isNoindexPlatformPath } from './src/data/platform-indexing.js';
+import { SUPPORTED_LANGS } from './src/data/site-chrome-i18n.js';
 
 // Exact locale dates come from content registries. Shared template dates are
 // explicit fallbacks in sitemap-lastmod.json, so a localized page can override
 // its family without falsely updating every translation. Only url + lastmod
 // are emitted because Google ignores changefreq/priority.
-const SUPPORTED_LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 const registeredPages = ['tools', 'platforms', 'articles'].flatMap((name) =>
   JSON.parse(readFileSync(new URL(`./src/data/content/${name}.json`, import.meta.url), 'utf8')),
 );

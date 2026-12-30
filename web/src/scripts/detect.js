@@ -13,6 +13,7 @@ import {
   clearHistory,
 } from './history.js';
 import { escapeHtml, labelForConfidence } from './format.js';
+import { ga } from './analytics.js';
 import {
   BATCH_FILTERS,
   matchesBatchFilter,
@@ -134,11 +135,6 @@ export function initDetector() {
       renderActiveView({ flash: false });
     }
   });
-
-  // ─── GA4 helper ──────────────────────────────────────────────────
-  function ga(name, params = {}) {
-    if (typeof window.gtag === 'function') window.gtag('event', name, params);
-  }
 
   // ─── File selection & additive queue ─────────────────────────────
   function fileQueueKey(file) {
