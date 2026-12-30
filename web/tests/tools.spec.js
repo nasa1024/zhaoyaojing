@@ -524,3 +524,85 @@ test('non-English tool and hub pages render localized chrome without hardcoded E
     }
   }
 });
+
+test('tool filter collapses empty nested sections, shows live match count, zero-match state, and resets via clear or Escape', async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await page.goto('/en/tools/ai-image-metadata-viewer/');
+  await page.locator('#tool-file-input').setInputFiles(SAMPLE);
+  const out = page.locator('#tool-output');
+  await expect(out).toBeVisible({ timeout: 80000 });
+
+  const filter = page.locator('#tool-filter');
+  const count = page.locator('#tool-filter-count');
+  await expect(count).toBeHidden();
+
+  const totalSections = await out.locator('.tool-raw-section').count();
+  expect(totalSections).toBeGreaterThan(2);
+
+  // Filter for a term that matches only non-C2PA or specific sections and ensure empty sections collapse.
+  await filter.fill('Firefly');
+  await expect(count).toBeVisible();
+  await expect(count).toContainText('of');
+  const visibleEmptySections = await out.evaluate((root) => {
+    return [...root.querySelectorAll('.tool-raw-section')].filter((sec) => {
+      if (sec.style.display === 'none') return false;
+      return ![...sec.querySelectorAll('[data-search]')].some((el) => el.style.display !== 'none');
+    }).length;
+  });
+  expect(visibleEmptySections).toBe(0);
+
+  // Unmatched query collapses all sections and shows the localized zero-match panel with clear button.
+  await filter.fill('no-such-metadata-token-xyz');
+  await expect(count).toContainText('0 of');
+  const visibleSectionsOnZero = await out
+    .locator('.tool-raw-section')
+    .evaluateAll((els) => els.filter((el) => el.style.display !== 'none').length);
+  expect(visibleSectionsOnZero).toBe(0);
+
+  const emptyPanel = out.locator('.tool-filter-empty');
+  await expect(emptyPanel).toBeVisible();
+  await expect(emptyPanel).toContainText('no-such-metadata-token-xyz');
+
+  // Clicking Clear filter restores all sections, hides counter & empty panel, and focuses #tool-filter.
+  await emptyPanel.locator('.tool-filter-clear').click();
+  await expect(filter).toHaveValue('');
+  await expect(filter).toBeFocused();
+  await expect(count).toBeHidden();
+  await expect(emptyPanel).toHaveCount(0);
+  const restoredSections = await out
+    .locator('.tool-raw-section')
+    .evaluateAll((els) => els.filter((el) => el.style.display !== 'none').length);
+  expect(restoredSections).toBe(totalSections);
+
+  // Pressing Escape inside #tool-filter clears an active query and restores all results.
+  await filter.fill('no-such-metadata-token-xyz');
+  await expect(emptyPanel).toBeVisible();
+  await filter.press('Escape');
+  await expect(filter).toHaveValue('');
+  await expect(filter).toBeFocused();
+  await expect(count).toBeHidden();
+  await expect(emptyPanel).toHaveCount(0);
+});
+
+test('c2pa-viewer shows localized zero-match panel instead of a blank box', async ({ page }) => {
+  test.setTimeout(90000);
+  await page.goto('/tools/c2pa-viewer/');
+  await page.locator('#tool-file-input').setInputFiles(SAMPLE);
+  const out = page.locator('#tool-output');
+  const pre = out.locator('pre.tool-raw-json');
+  await expect(pre).toBeVisible({ timeout: 80000 });
+
+  await page.locator('#tool-filter').fill('nonexistent-field-999');
+  await expect(pre).toBeHidden();
+  const emptyPanel = out.locator('.tool-filter-empty');
+  await expect(emptyPanel).toBeVisible();
+  await expect(emptyPanel).toContainText('nonexistent-field-999');
+  await expect(page.locator('#tool-filter-count')).toContainText('匹配 0 / 1 项');
+
+  await emptyPanel.locator('.tool-filter-clear').click();
+  await expect(pre).toBeVisible();
+  await expect(emptyPanel).toHaveCount(0);
+  await expect(page.locator('#tool-filter-count')).toBeHidden();
+});
