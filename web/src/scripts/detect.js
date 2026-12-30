@@ -582,15 +582,176 @@ export function initDetector() {
     return reports;
   }
 
-  async function extractVideoFrames(file, bytes, signal) {
+  const VIDEO_FRAME_WIDTH = 320;
+  const VIDEO_FRAME_HEIGHT = 180;
+  const NATIVE_VIDEO_METADATA_TIMEOUT_MS = 3000;
+  const NATIVE_VIDEO_SEEK_TIMEOUT_MS = 3000;
+
+  function computeSampleTimestamps(duration) {
+    return Number.isFinite(duration) && duration > 0
+      ? [duration * 0.25, duration * 0.5, duration * 0.75]
+      : [1, 2, 3];
+  }
+
+  function clampSeekTarget(targetSeconds, duration, seekableEnd = Number.NaN) {
+    const safeTarget = Number.isFinite(targetSeconds) ? Math.max(0, targetSeconds) : 0;
+    let upperBound = Number.POSITIVE_INFINITY;
+    if (Number.isFinite(duration) && duration > 0) {
+      upperBound = Math.min(upperBound, Math.max(0, duration - 0.001));
+    }
+    if (Number.isFinite(seekableEnd) && seekableEnd > 0) {
+      upperBound = Math.min(upperBound, Math.max(0, seekableEnd - 0.001));
+    }
+    return Number.isFinite(upperBound) ? Math.min(safeTarget, upperBound) : safeTarget;
+  }
+
+  function waitForVideoEvent(video, eventNames, timeoutMs, signal) {
+    if (signal?.aborted) return Promise.reject(createAbortError());
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        if (timer !== null) window.clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        for (const name of eventNames) {
+          video.removeEventListener(name, onSuccess);
+        }
+        video.removeEventListener('error', onError);
+      };
+      const finish = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        fn(value);
+      };
+      const onSuccess = () => finish(resolve);
+      const onError = () => finish(reject, new Error('Native video decode error'));
+      const onAbort = () => finish(reject, createAbortError());
+      const timer = window.setTimeout(
+        () => finish(reject, new Error(`Timed out waiting for video ${eventNames[0]}`)),
+        timeoutMs,
+      );
+
+      signal?.addEventListener('abort', onAbort, { once: true });
+      for (const name of eventNames) {
+        video.addEventListener(name, onSuccess, { once: true });
+      }
+      video.addEventListener('error', onError, { once: true });
+    });
+  }
+
+  async function extractVideoFramesNative(file, signal) {
     throwIfAborted(signal);
-    if (typeof window.__AICHECK_TEST_FRAME_EXTRACTOR__ === 'function') {
-      return await raceWithAbort(
-        window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, bytes, signal),
+    const video = document.createElement('video');
+    const canvas = document.createElement('canvas');
+    canvas.width = VIDEO_FRAME_WIDTH;
+    canvas.height = VIDEO_FRAME_HEIGHT;
+    const url = URL.createObjectURL(file);
+    let detectedDuration = Number.NaN;
+
+    try {
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) {
+        throw new Error('2D canvas context unavailable');
+      }
+
+      video.preload = 'auto';
+      video.muted = true;
+      video.playsInline = true;
+
+      const metadataPromise = waitForVideoEvent(
+        video,
+        ['loadedmetadata'],
+        NATIVE_VIDEO_METADATA_TIMEOUT_MS,
         signal,
       );
-    }
+      video.src = url;
+      video.load();
+      await metadataPromise;
+      throwIfAborted(signal);
 
+      detectedDuration = video.duration;
+      if (!video.videoWidth || !video.videoHeight) {
+        throw new Error('Video stream has no decodable dimensions');
+      }
+
+      const seekableEnd =
+        video.seekable && video.seekable.length > 0
+          ? video.seekable.end(video.seekable.length - 1)
+          : Number.NaN;
+      const timestamps = computeSampleTimestamps(detectedDuration);
+      const frames = [];
+
+      for (const timestampSeconds of timestamps) {
+        throwIfAborted(signal);
+        const seekTarget = clampSeekTarget(timestampSeconds, detectedDuration, seekableEnd);
+        const timestamp = Math.max(0, Math.round(seekTarget * 10) / 10);
+
+        try {
+          if (Math.abs(video.currentTime - seekTarget) < 0.001) {
+            if (video.readyState < 2) {
+              await waitForVideoEvent(
+                video,
+                ['loadeddata', 'canplay', 'seeked'],
+                NATIVE_VIDEO_SEEK_TIMEOUT_MS,
+                signal,
+              );
+            }
+          } else {
+            const seekPromise = waitForVideoEvent(
+              video,
+              ['seeked'],
+              NATIVE_VIDEO_SEEK_TIMEOUT_MS,
+              signal,
+            );
+            video.currentTime = seekTarget;
+            await seekPromise;
+          }
+          throwIfAborted(signal);
+
+          ctx.clearRect(0, 0, VIDEO_FRAME_WIDTH, VIDEO_FRAME_HEIGHT);
+          ctx.drawImage(video, 0, 0, VIDEO_FRAME_WIDTH, VIDEO_FRAME_HEIGHT);
+          const imageData = ctx.getImageData(0, 0, VIDEO_FRAME_WIDTH, VIDEO_FRAME_HEIGHT);
+          const rgba = new Uint8Array(
+            imageData.data.buffer,
+            imageData.data.byteOffset,
+            imageData.data.byteLength,
+          );
+          if (rgba.length === VIDEO_FRAME_WIDTH * VIDEO_FRAME_HEIGHT * 4) {
+            frames.push({
+              rgba,
+              width: VIDEO_FRAME_WIDTH,
+              height: VIDEO_FRAME_HEIGHT,
+              timestamp,
+            });
+          }
+        } catch (error) {
+          if (isAbortError(error) || signal?.aborted) throw createAbortError();
+          if (video.error) throw error;
+          // Skip an unseekable timestamp and continue to remaining samples.
+        }
+      }
+
+      return { frames, duration: detectedDuration };
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted) {
+        throw createAbortError();
+      }
+      error.detectedDuration = detectedDuration;
+      throw error;
+    } finally {
+      try {
+        video.pause();
+      } catch {}
+      video.removeAttribute('src');
+      video.load();
+      URL.revokeObjectURL(url);
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
+
+  async function extractVideoFramesWithFfmpeg(file, bytes, signal, duration = Number.NaN) {
+    throwIfAborted(signal);
     let activeFfmpeg = null;
     const onAbort = () => {
       terminateFfmpeg(activeFfmpeg);
@@ -606,18 +767,10 @@ export function initDetector() {
         }
         return instance;
       });
-      const [ffmpeg, duration] = await raceWithAbort(
-        Promise.all([ffmpegPromise, getVideoDuration(file, signal)]),
-        signal,
-      );
+      const ffmpeg = await raceWithAbort(ffmpegPromise, signal);
       throwIfAborted(signal);
       const inputName = `input-${Date.now()}-${safeFfmpegName(file.name)}`;
-      const outputWidth = 320;
-      const outputHeight = 180;
-      const timestamps =
-        Number.isFinite(duration) && duration > 0
-          ? [duration * 0.25, duration * 0.5, duration * 0.75]
-          : [1, 2, 3];
+      const timestamps = computeSampleTimestamps(duration);
       const frames = [];
 
       await raceWithAbort(ffmpeg.writeFile(inputName, bytes), signal);
@@ -634,7 +787,7 @@ export function initDetector() {
             '-frames:v',
             '1',
             '-vf',
-            `scale=${outputWidth}:${outputHeight},format=rgba`,
+            `scale=${VIDEO_FRAME_WIDTH}:${VIDEO_FRAME_HEIGHT},format=rgba`,
             '-f',
             'rawvideo',
             outputName,
@@ -644,8 +797,13 @@ export function initDetector() {
           if (code !== 0) continue;
           const data = await raceWithAbort(ffmpeg.readFile(outputName), signal);
           throwIfAborted(signal);
-          if (data?.length === outputWidth * outputHeight * 4) {
-            frames.push({ rgba: data, width: outputWidth, height: outputHeight, timestamp });
+          if (data?.length === VIDEO_FRAME_WIDTH * VIDEO_FRAME_HEIGHT * 4) {
+            frames.push({
+              rgba: data,
+              width: VIDEO_FRAME_WIDTH,
+              height: VIDEO_FRAME_HEIGHT,
+              timestamp,
+            });
           }
           try {
             await ffmpeg.deleteFile(outputName);
@@ -675,31 +833,33 @@ export function initDetector() {
     }
   }
 
-  function getVideoDuration(file, signal) {
-    if (signal?.aborted) return Promise.resolve(Number.NaN);
-    return new Promise((resolve) => {
-      const video = document.createElement('video');
-      const url = URL.createObjectURL(file);
-      let done = false;
-      const timer = window.setTimeout(() => cleanup(Number.NaN), 3000);
-      const onAbort = () => cleanup(Number.NaN);
-      const cleanup = (value) => {
-        if (done) return;
-        done = true;
-        window.clearTimeout(timer);
-        signal?.removeEventListener('abort', onAbort);
-        URL.revokeObjectURL(url);
-        video.removeAttribute('src');
-        video.load();
-        resolve(value);
-      };
-      signal?.addEventListener('abort', onAbort, { once: true });
-      video.preload = 'metadata';
-      video.muted = true;
-      video.onloadedmetadata = () => cleanup(video.duration);
-      video.onerror = () => cleanup(Number.NaN);
-      video.src = url;
-    });
+  async function extractVideoFrames(file, bytes, signal) {
+    throwIfAborted(signal);
+    if (typeof window.__AICHECK_TEST_FRAME_EXTRACTOR__ === 'function') {
+      return await raceWithAbort(
+        window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, bytes, signal),
+        signal,
+      );
+    }
+
+    let detectedDuration = Number.NaN;
+    try {
+      const nativeResult = await extractVideoFramesNative(file, signal);
+      detectedDuration = nativeResult.duration;
+      if (nativeResult.frames.length > 0) {
+        return nativeResult.frames;
+      }
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted) {
+        throw createAbortError();
+      }
+      if (Number.isFinite(error?.detectedDuration)) {
+        detectedDuration = error.detectedDuration;
+      }
+      console.warn('Native video frame extraction failed; falling back to FFmpeg', error);
+    }
+
+    return await extractVideoFramesWithFfmpeg(file, bytes, signal, detectedDuration);
   }
 
   function mergeFrameReports(baseReport, frameReports) {
