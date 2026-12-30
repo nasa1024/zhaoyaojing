@@ -1,0 +1,175 @@
+---
+import Base from './Base.astro';
+import { indexableLangsForPlatform } from '../data/platform-indexing.js';
+
+export interface FaqItem {
+  q: string;
+  a: string;
+}
+
+export interface RelatedLink {
+  href: string;
+  label: string;
+}
+
+export interface ArticleAuthor {
+  '@type': string;
+  name: string;
+  url: string;
+}
+
+interface Props {
+  slug: string;
+  title: string;
+  description: string;
+  platformName: string;
+  articleHeadline: string;
+  articleDescription: string;
+  heading: string;
+  articleMeta: string;
+  ctaText: string;
+  ctaButtonLabel?: string;
+  ctaButtonStyle?: 'inline' | 'cta-btn';
+  faq: FaqItem[];
+  relatedLinks: RelatedLink[];
+  relatedHeading?: string;
+  datePublished?: string;
+  dateModified?: string;
+  inLanguage?: string;
+  isAccessibleForFree?: boolean;
+  author?: ArticleAuthor;
+}
+
+const {
+  slug,
+  title,
+  description,
+  platformName,
+  articleHeadline,
+  articleDescription,
+  heading,
+  articleMeta,
+  ctaText,
+  ctaButtonLabel = '开始检测 →',
+  ctaButtonStyle = 'inline',
+  faq,
+  relatedLinks,
+  relatedHeading = '其他平台检测指南',
+  datePublished,
+  dateModified,
+  inLanguage,
+  isAccessibleForFree,
+  author,
+} = Astro.props;
+
+const SITE_URL = 'https://www.aicheck365.com';
+const canonical = `${SITE_URL}/platforms/${slug}/`;
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: 'Platform Guides',
+        item: `${SITE_URL}/platforms/`,
+      },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: platformName,
+        item: canonical,
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: articleHeadline,
+    description: articleDescription,
+    url: canonical,
+    ...(datePublished !== undefined ? { datePublished } : {}),
+    ...(dateModified !== undefined ? { dateModified } : {}),
+    ...(inLanguage !== undefined ? { inLanguage } : {}),
+    ...(isAccessibleForFree !== undefined ? { isAccessibleForFree } : {}),
+    ...(author !== undefined ? { author } : {}),
+    publisher: { '@type': 'Organization', name: 'AICheck365', url: SITE_URL },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faq.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: { '@type': 'Answer', text: item.a },
+    })),
+  },
+];
+---
+
+<Base
+  title={title}
+  description={description}
+  canonical={canonical}
+  jsonLd={jsonLd}
+  alternateLangs={indexableLangsForPlatform(slug)}
+>
+  <main class="page content-page">
+    <nav class="breadcrumb">
+      <a href="/">首页</a> › <a href="/platforms/">平台指南</a> › {platformName}
+    </nav>
+
+    <article class="card content-article">
+      <h1>{heading}</h1>
+      <p class="article-meta">{articleMeta}</p>
+
+      <slot />
+
+      <div class="cta-box">
+        <p>{ctaText}</p>
+        {ctaButtonStyle === 'cta-btn' ? (
+          <a href="/" class="primary cta-btn">
+            {ctaButtonLabel}
+          </a>
+        ) : (
+          <a
+            href="/"
+            class="primary"
+            style="display:inline-block;text-decoration:none;padding:12px 28px;"
+          >
+            {ctaButtonLabel}
+          </a>
+        )}
+      </div>
+
+      <h2>常见问题</h2>
+      <div class="faq-list">
+        {faq.map((item) => (
+          <details class="faq-item">
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))}
+      </div>
+    </article>
+
+    <div class="platform-disclaimer card" role="note">
+      <p>
+        <strong>重要：</strong>
+        未发现该平台的来源信号，并不能排除文件由该平台生成。来源信息可能从未被写入，或已在导出、压缩、转码、截图等过程中被移除。
+      </p>
+    </div>
+
+    <div class="related-platforms card">
+      <h2>{relatedHeading}</h2>
+      <div class="related-links">
+        {relatedLinks.map((link) => (
+          <a href={link.href}>{link.label}</a>
+        ))}
+      </div>
+    </div>
+  </main>
+</Base>
