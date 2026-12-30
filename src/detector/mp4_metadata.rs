@@ -106,103 +106,6 @@ fn parse_mp4_reader<R: Read + Seek>(reader: &mut R, read_mdat: bool) -> Result<P
     Ok(parsed)
 }
 
-#[cfg(test)]
-fn read_u32_be(data: &[u8], offset: usize) -> Option<u32> {
-    if offset + 4 > data.len() {
-        return None;
-    }
-    Some(u32::from_be_bytes([
-        data[offset],
-        data[offset + 1],
-        data[offset + 2],
-        data[offset + 3],
-    ]))
-}
-
-#[cfg(test)]
-struct BoxInfo {
-    box_type: [u8; 4],
-    content_start: usize,
-    box_end: usize,
-}
-
-#[cfg(test)]
-fn find_boxes(data: &[u8], start: usize, end: usize) -> Vec<BoxInfo> {
-    let mut boxes = Vec::new();
-    let mut pos = start;
-    while pos + 8 <= end {
-        let size = match read_u32_be(data, pos) {
-            Some(s) => s as u64,
-            None => break,
-        };
-        let mut box_type = [0u8; 4];
-        box_type.copy_from_slice(&data[pos + 4..pos + 8]);
-        let (content_start, actual_size) = if size == 1 {
-            if pos + 16 > end {
-                break;
-            }
-            let ext = u64::from_be_bytes([
-                data[pos + 8],
-                data[pos + 9],
-                data[pos + 10],
-                data[pos + 11],
-                data[pos + 12],
-                data[pos + 13],
-                data[pos + 14],
-                data[pos + 15],
-            ]);
-            (pos + 16, ext)
-        } else if size == 0 {
-            (pos + 8, (end - pos) as u64)
-        } else {
-            (pos + 8, size)
-        };
-        if actual_size < 8 {
-            break;
-        }
-        let box_end = (pos as u64 + actual_size).min(end as u64) as usize;
-        boxes.push(BoxInfo {
-            box_type,
-            content_start,
-            box_end,
-        });
-        pos = box_end;
-    }
-    boxes
-}
-
-#[cfg(test)]
-fn get_box(data: &[u8], start: usize, end: usize, box_type: &[u8; 4]) -> Option<(usize, usize)> {
-    find_boxes(data, start, end)
-        .into_iter()
-        .find(|b| &b.box_type == box_type)
-        .map(|b| (b.content_start, b.box_end))
-}
-
-#[cfg(test)]
-fn box_type_to_string(box_type: &[u8; 4]) -> String {
-    box_type.iter().map(|&b| b as char).collect()
-}
-
-#[cfg(test)]
-fn parse_ilst_standard(data: &[u8], start: usize, end: usize) -> Vec<(String, String)> {
-    let mut results = Vec::new();
-    for item in find_boxes(data, start, end) {
-        let key = box_type_to_string(&item.box_type);
-        if let Some((data_cs, data_ce)) = get_box(data, item.content_start, item.box_end, b"data") {
-            if data_ce - data_cs >= 8 {
-                let value = String::from_utf8_lossy(&data[data_cs + 8..data_ce])
-                    .trim_matches('\0')
-                    .to_string();
-                if !value.is_empty() {
-                    results.push((key, value));
-                }
-            }
-        }
-    }
-    results
-}
-
 pub fn detect_bytes(data: &[u8]) -> Vec<Signal> {
     mp4_metadata_core::detect(data)
         .into_iter()
@@ -375,7 +278,7 @@ mod tests {
         buf.extend_from_slice(&[0, 0, 0, 1]);
         buf.extend_from_slice(&[0, 0, 0, 0]);
         buf.extend_from_slice(value);
-        let entries = parse_ilst_standard(&buf, 8, buf.len());
+        let entries = mp4_metadata_core::parse_ilst_standard(&buf, 8, buf.len());
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].0, "\u{a9}too");
         assert_eq!(entries[0].1, "Google");
