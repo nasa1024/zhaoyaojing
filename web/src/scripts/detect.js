@@ -1195,11 +1195,16 @@ export function initDetector() {
         countEl.textContent = visibleText;
       }
       if (announce) {
-        setStatus(
+        const filterMessage =
           visibleCount === 0
             ? t('batch.filter.empty') || 'No files match this filter.'
-            : visibleText,
-        );
+            : visibleText;
+        if (statusEl.classList.contains('has-action')) {
+          const batchStatusEl = reportEl.querySelector('.batch-copy-status');
+          if (batchStatusEl) announceStatus(batchStatusEl, filterMessage);
+        } else {
+          setStatus(filterMessage);
+        }
       }
       const emptyEl = reportEl.querySelector('.batch-empty-filter');
       if (emptyEl) emptyEl.classList.toggle('hidden', visibleCount > 0);
