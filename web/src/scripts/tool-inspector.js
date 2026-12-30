@@ -7,6 +7,7 @@ import { ga } from './analytics.js';
 import { downloadBlob } from './batch-export.js';
 import { ensureWasm, EngineLoadError } from './engine-loader.js';
 import { localizeInspectorReport } from './engine-messages.js';
+import { parseC2paProvenance, renderProvenanceHtml } from '../../public/scripts/c2pa-provenance.js';
 
 function readLabels() {
   try {
@@ -336,6 +337,43 @@ export function safeHttpUrl(raw) {
   }
 }
 
+function provenanceToolLabels(L = {}) {
+  const pick = (v) => (v ? v : undefined);
+  return {
+    sectionTitle: pick(L.provenanceTree),
+    signerTitle: pick(L.signerTrust),
+    treeTitle: pick(L.provenanceTree || L.ingredients),
+    timelineTitle: pick(L.actionTimeline),
+    issuer: pick(L.provIssuer),
+    commonName: pick(L.provCommonName),
+    signedAt: pick(L.provSignedAt),
+    algorithm: pick(L.provAlgorithm),
+    generator: pick(L.provGenerator),
+    format: pick(L.provFormat),
+    sourceType: pick(L.provSourceType),
+    softwareAgent: pick(L.provSoftwareAgent),
+    parameters: pick(L.provParameters),
+    validation: pick(L.validation),
+    activeManifest: pick(L.provActiveManifest),
+    noEmbeddedManifest: pick(L.provNoManifest),
+    cycleDetected: pick(L.provCycle),
+    depthTruncated: pick(L.provTruncated),
+    actionsCount: pick(L.provActionsCount),
+    ingredientsCount: pick(L.provIngredientsCount),
+    nodeStatus: L.states
+      ? {
+          trusted: L.states.trusted,
+          valid: L.states.valid,
+          invalid: L.states.invalid,
+          expired: L.problemExpired,
+        }
+      : undefined,
+    relationships: L.provRelationships,
+    actions: L.provActions,
+    sourceTypes: L.provSourceTypes,
+  };
+}
+
 export function renderProvenanceRaw(report, L = {}) {
   const labels = L || {};
   const state = report.state || 'unsigned';
@@ -384,19 +422,33 @@ export function renderProvenanceRaw(report, L = {}) {
     }
   }
 
-  // ingredients + signature, parsed defensively from raw_json
-  const am = activeManifest(report.raw_json);
-  if (am) {
-    const ingredients = Array.isArray(am.ingredients) ? am.ingredients : [];
-    if (ingredients.length) {
-      const rows = ingredients.map((ing) =>
-        row(
-          ing.title || ing.relationship || 'ingredient',
-          `${ing.relationship || ''} ${ing.format || ''} ${ing.validation_status ? '[' + (Array.isArray(ing.validation_status) ? ing.validation_status.map((x) => x.code).join(',') : ing.validation_status) + ']' : ''}`.trim(),
+  // Shared provenance tree + c2pa.actions timeline parsed defensively from raw_json
+  const parsedProv = parseC2paProvenance(report.raw_json, {
+    state,
+    validationStatus: vs,
+  });
+  if (parsedProv) {
+    const treeAndTimeline = renderProvenanceHtml(parsedProv, {
+      state,
+      labels: provenanceToolLabels(labels),
+      includeSearchAttrs: true,
+      showSigner: false,
+      showTreeHeading: false,
+      wrapSection: false,
+    });
+    if (treeAndTimeline) {
+      blocks.push(
+        section(
+          labels.provenanceTree || labels.ingredients || 'Provenance tree & edit history',
+          `<div class="c2pa-provenance c2pa-provenance--tool">${treeAndTimeline}</div>`,
         ),
       );
-      blocks.push(section(labels.ingredients || 'Ingredients', table(rows)));
     }
+  }
+
+  // signature / certificate details from active manifest
+  const am = activeManifest(report.raw_json);
+  if (am) {
     const sig = am.signature_info || am.signatureInfo;
     if (sig) {
       const rows = [];
