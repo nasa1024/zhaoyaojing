@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { setPageLang } from './page-lang.js';
 
 const MOCK_IMAGE_REPORT = {
   ai_generated: true,
@@ -319,10 +320,7 @@ test.describe('Inline history controls and full localization', () => {
     await expect(zhRows.nth(2).locator('.history-time')).not.toContainText('ago');
 
     // Switch language dynamically without reload via i18n.setLang('ja') -> triggers langchange
-    await page.evaluate(async () => {
-      const i18n = await import('/scripts/i18n.js');
-      i18n.setLang('ja');
-    });
+    await setPageLang(page, 'ja');
 
     await expect(page.locator('#history-toggle-label')).toHaveText('ローカル履歴を保存');
     await expect(page.locator('#history-clear')).toHaveText('すべて消去');
@@ -348,5 +346,253 @@ test.describe('Inline history controls and full localization', () => {
       'midjourney-portrait-original.png löschen',
     );
     await expect(deRows.nth(1).locator('.history-time')).toContainText('Minuten');
+  });
+});
+
+test.describe('History exports', () => {
+  test('header CSV/JSON and per-row PNG/JSON/link exports work without uploads', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const uploads = [];
+    page.on('request', (request) => {
+      if (request.method() !== 'GET' && request.url().startsWith('http://127.0.0.1')) {
+        uploads.push(request.url());
+      }
+    });
+
+    await page.goto('/en/');
+    const csvBtn = page.locator('#history-export-csv');
+    const jsonBtn = page.locator('#history-export-json');
+    await expect(csvBtn).toBeDisabled();
+    await expect(jsonBtn).toBeDisabled();
+
+    await page.evaluate(
+      (items) => localStorage.setItem('aicheck_history', JSON.stringify(items)),
+      makeSeedHistory(Date.now()),
+    );
+    await page.reload();
+    await expect(csvBtn).toBeEnabled();
+    await page.evaluate(() => {
+      window.__gaEvents = [];
+      window.gtag = (...args) => window.__gaEvents.push(args);
+    });
+
+    const downloadFrom = async (locator) => {
+      const [download] = await Promise.all([page.waitForEvent('download'), locator.click()]);
+      const chunks = [];
+      for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+      return { name: download.suggestedFilename(), body: Buffer.concat(chunks) };
+    };
+
+    const csv = await downloadFrom(csvBtn);
+    expect(csv.name).toMatch(/^aicheck365-history-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(csv.body.toString().trim().split('\r\n')).toHaveLength(4);
+    expect(csv.body.toString()).toContain('camera-raw-export.jpg');
+
+    const json = await downloadFrom(jsonBtn);
+    expect(json.name).toMatch(/\.json$/);
+    expect(json.body.toString()).toContain('social-clip-2026.mp4');
+    expect(() => JSON.parse(json.body.toString())).not.toThrow();
+
+    const row = page.locator('.history-row').first();
+    const png = await downloadFrom(
+      row.getByRole('button', {
+        name: 'Download PNG receipt for midjourney-portrait-original.png',
+      }),
+    );
+    expect(png.body.subarray(1, 4).toString()).toBe('PNG');
+
+    const receipt = await downloadFrom(row.locator('[data-history-act="export-json"]'));
+    expect(JSON.parse(receipt.body.toString()).file).toBe('midjourney-portrait-original.png');
+
+    await row.locator('[data-history-act="share-link"]').click();
+    await expect(page.locator('#status')).toContainText('Copied');
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    expect(link).toMatch(/^http:\/\/127\.0\.0\.1:4173\/en\/#receipt=[\w-]+$/);
+
+    const formats = await page.evaluate(() =>
+      window.__gaEvents.filter(([, name]) => name === 'report_exported').map(([, , p]) => p.format),
+    );
+    expect(formats).toEqual([
+      'history_csv',
+      'history_json',
+      'history_png',
+      'history_receipt',
+      'history_share_link',
+    ]);
+    expect(JSON.stringify(await page.evaluate(() => window.__gaEvents))).not.toContain(
+      'midjourney-portrait',
+    );
+    expect(uploads).toEqual([]);
+
+    await page.locator('#history-clear').click();
+    await expect(csvBtn).toBeDisabled();
+    await expect(jsonBtn).toBeDisabled();
+  });
+});
+
+test.describe('History entries keep their identity and date', () => {
+  const DAY = 24 * 60 * 60_000;
+  const decodeLink = (page, link) =>
+    page.evaluate(async (url) => {
+      const m = await import('/scripts/receipt.js');
+      return m.decodeShareReceipt(new URL(url).hash);
+    }, link);
+
+  test('row actions hit the clicked file after another tab changes the list', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const now = Date.now();
+    const seed = makeSeedHistory(now - 40 * DAY);
+    const seededDate = new Date(seed[0].ts).toISOString().slice(0, 10);
+    const addEntry = (items) =>
+      localStorage.setItem(
+        'aicheck_history',
+        JSON.stringify([...items, ...JSON.parse(localStorage.getItem('aicheck_history') || '[]')]),
+      );
+    const other = { ...makeSeedHistory(now)[2], id: 'other-1', name: 'other-tab.png' };
+    other.report = { ...other.report, file_name: 'other-tab.png' };
+
+    await page.goto('/en/');
+    await page.evaluate(addEntry, seed);
+    await page.reload();
+    const rows = page.locator('.history-row');
+    await expect(rows).toHaveCount(3);
+
+    // Writes from the same page fire no storage event, so the list on screen is
+    // stale here, as it is for a moment after another tab saves an entry.
+    await page.evaluate(addEntry, [other]);
+    const first = rows.first();
+    await first.locator('[data-history-act="share-link"]').click();
+    await expect(page.locator('#status')).toContainText('Copied');
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    expect(await decodeLink(page, link)).toMatchObject({
+      file: 'midjourney-portrait-original.png',
+      checked: seededDate,
+    });
+
+    await first.locator('.history-item').click();
+    await expect(page.locator('#report .case-file-name')).toHaveText(
+      'midjourney-portrait-original.png',
+    );
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('#report [data-act="json"]').click(),
+    ]);
+    const chunks = [];
+    for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+    expect(JSON.parse(Buffer.concat(chunks).toString()).checked).toBe(seededDate);
+
+    await first.locator('.history-delete').click();
+    await expect(rows).toHaveCount(3);
+    await expect(page.locator('#history-list')).toContainText('other-tab.png');
+    await expect(page.locator('#history-list')).not.toContainText('midjourney-portrait');
+
+    // A real second tab refreshes this one through the storage event.
+    const second = await context.newPage();
+    await second.goto('/en/');
+    await second.locator('.history-row').first().locator('.history-delete').click();
+    await expect(rows).toHaveCount(2);
+    await expect(page.locator('#history-list')).not.toContainText('other-tab.png');
+    await second.locator('#history-toggle').click();
+    await expect(page.locator('#history-toggle')).toHaveAttribute('aria-checked', 'false');
+  });
+
+  test('old entries with the same time, name and size stay separate', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const ts = Date.now() - 40 * DAY;
+    const entry = (report) => ({ name: 'same.png', size: 10, confidence: 'none', ts, report });
+    const seed = [
+      entry({ ...MOCK_IMAGE_REPORT, file_name: 'same.png' }),
+      entry({ ...MOCK_CLEAN_VIDEO_REPORT, file_name: 'same.png' }),
+      entry({ ...MOCK_IMAGE_REPORT, file_name: 'same.png', provenance: { state: 'invalid' } }),
+    ];
+    await page.goto('/en/');
+    await page.evaluate(
+      (items) => localStorage.setItem('aicheck_history', JSON.stringify(items)),
+      seed,
+    );
+    await page.reload();
+    const rows = page.locator('.history-row');
+    await expect(rows).toHaveCount(3);
+    const storedIds = () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem('aicheck_history')).map((i) => i.id));
+    const ids = await storedIds();
+    expect(ids.every(Boolean)).toBe(true);
+    expect(new Set(ids).size).toBe(3);
+
+    const actions = (row) => ({
+      async share() {
+        await page.evaluate(() => navigator.clipboard.writeText(''));
+        await row.locator('[data-history-act="share-link"]').click();
+        await expect
+          .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+          .toContain('#receipt=');
+        const link = await page.evaluate(() => navigator.clipboard.readText());
+        return (await decodeLink(page, link)).state;
+      },
+      async view() {
+        await row.locator('.history-item').click();
+        const [download] = await Promise.all([
+          page.waitForEvent('download'),
+          page.locator('#report [data-act="json"]').click(),
+        ]);
+        const chunks = [];
+        for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+        return JSON.parse(Buffer.concat(chunks).toString()).state;
+      },
+    });
+    for (const [index, state] of ['B', 'C', 'D'].entries()) {
+      expect(await actions(rows.nth(index)).share(), `share ${index}`).toBe(state);
+      expect(await actions(rows.nth(index)).view(), `view ${index}`).toBe(state);
+    }
+
+    await rows.nth(1).locator('.history-delete').click();
+    await expect(rows).toHaveCount(2);
+    expect(await storedIds()).toEqual([ids[0], ids[2]]);
+    await page.reload();
+    expect(await storedIds()).toEqual([ids[0], ids[2]]);
+    expect(await actions(rows.nth(1)).share()).toBe('D');
+  });
+
+  test('old entries can still be used when the browser refuses to store their ids', async ({
+    page,
+  }) => {
+    await page.goto('/en/');
+    await page.evaluate(
+      (items) => localStorage.setItem('aicheck_history', JSON.stringify(items)),
+      makeSeedHistory(Date.now()),
+    );
+    await page.addInitScript(() => {
+      Storage.prototype.setItem = () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      };
+    });
+    await page.reload();
+    await page.locator('.history-item').nth(1).click();
+    await expect(page.locator('#report .case-file-name')).toHaveText('social-clip-2026.mp4');
+  });
+
+  test('share buttons say that the link contains the file name', async ({ page }) => {
+    await page.goto('/en/');
+    await page.evaluate(
+      (items) => localStorage.setItem('aicheck_history', JSON.stringify(items)),
+      makeSeedHistory(Date.now()),
+    );
+    await page.reload();
+    const note = 'The share link includes the file name. Anyone with the link can see it.';
+    const rowShare = page.locator('[data-history-act="share-link"]').first();
+    await expect(page.locator('.history-note')).toHaveText(note);
+    await expect(page.locator('.history-note')).toBeVisible();
+    await expect(rowShare).toHaveAccessibleDescription(note);
+
+    await page.locator('.history-item').first().click();
+    const reportShare = page.locator('#report [data-act="share-link"]');
+    await expect(page.locator('#report .receipt-share-note')).toBeVisible();
+    await expect(reportShare).toHaveAccessibleDescription(note);
   });
 });

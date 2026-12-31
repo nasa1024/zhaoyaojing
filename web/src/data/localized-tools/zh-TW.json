@@ -339,8 +339,8 @@
           "提取 PNG 參數"
         ],
         [
-          "/platforms/gemini/",
-          "Gemini 平台指南"
+          "/blog/ai-image-metadata-guide/",
+          "AI 圖片 metadata 指南"
         ]
       ]
     },
@@ -400,8 +400,8 @@
           "ComfyUI 指南"
         ],
         [
-          "/platforms/stable-diffusion/",
-          "Stable Diffusion 指南"
+          "/blog/ai-image-metadata-guide/",
+          "AI 圖片 metadata 指南"
         ]
       ]
     },
@@ -457,8 +457,8 @@
           "驗證影片 C2PA"
         ],
         [
-          "/platforms/sora/",
-          "Sora 指南"
+          "/blog/how-to-verify-deepfake-video/",
+          "Deepfake 影片查證指南"
         ],
         [
           "/blog/how-to-detect-ai-videos/",

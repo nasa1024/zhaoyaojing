@@ -233,7 +233,7 @@ test.describe('Keyboard and focus accessibility across Base and ToolBase layouts
     const consentReady = new Promise((resolve) => {
       releaseConsentScript = resolve;
     });
-    await page.route('**/scripts/consent.js', async (route) => {
+    await page.route('**/scripts/consent.js*', async (route) => {
       await consentReady;
       await route.continue();
     });

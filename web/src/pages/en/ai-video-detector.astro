@@ -9,11 +9,12 @@ import Detector from '../../components/Detector.astro';
 // instead of sending searchers to an article first.
 const SITE_URL = 'https://www.aicheck365.com';
 const canonical = `${SITE_URL}/en/ai-video-detector/`;
-const updatedAt = '2026-12-26';
+const updatedAt = '2027-01-01';
 
-const title = 'Free AI Video Detector: Check MP4 & MOV Files Online | AICheck365';
+// Over 70 characters on purpose: see src/data/verbatim-meta-titles.js.
+const title = 'Free AI Video Detector Online: Check if a Video Is AI (No Upload) | AICheck365';
 const description =
-  'Is this video AI? Free online AI video checker for MP4 and MOV files: reads C2PA credentials, Sora, Veo, Kling and Runway metadata and watermarks. No upload.';
+  'Free AI video detector online with no upload: checks MP4/MOV/WebM for C2PA, Sora/Veo/Kling/Runway metadata, SEI markers, and local video frame watermarks.';
 
 const signals = [
   [
@@ -30,7 +31,10 @@ const signals = [
   ],
   [
     'Frame watermarks',
-    'If the container says nothing, frames from several timestamps are checked for visible corner labels and one family of invisible watermark (DWT-DCT, used by some open-source image pipelines).',
+    // The engine also has a corner-label check, but it needs frames at least
+    // 200px high and sampled frames are 320x180, so it never runs here. Do not
+    // list visible watermarks until that changes.
+    'A fallback, tried only when the first check finds no signal at all, not even in XMP or the file name. Up to three frames, typically at 25%, 50% and 75% of the clip, are extracted on your device and tested for one family of invisible watermark: DWT-DCT, used by some open-source image pipelines. A match is a weak clue, and it cannot read SynthID or a visible logo.',
   ],
 ];
 
@@ -44,7 +48,7 @@ const platforms = [
   [
     '/en/platforms/sora/',
     'OpenAI Sora',
-    'C2PA and MP4 metadata in original downloads; a visible mark on many exports.',
+    'C2PA and MP4 metadata in original downloads. Many exports also carry a visible mark, which you need to look for yourself.',
     'Reads the same C2PA structure. No public Sora sample is bundled, and OpenAI shut the service down in 2026.',
   ],
   [
@@ -69,9 +73,15 @@ const platforms = [
 
 const methods = [
   [
-    'Provenance check (this page)',
-    'C2PA manifests, container fields, SEI strings, known watermarks',
-    'The answer names a tool and a field you can verify',
+    'Metadata-only viewer',
+    'Tags and boxes in the container, for example with ExifTool or an MP4 box viewer',
+    'Shows every raw field',
+    'Stops when the tags are gone, and leaves you to work out which fields point to AI',
+  ],
+  [
+    'Provenance check with a frame fallback (this page)',
+    'C2PA manifests, container fields and SEI strings. If there is no signal at all, up to three sampled frames are tested for a DWT-DCT watermark',
+    'The answer names the field or pattern that matched, so you can verify it',
     'Evidence disappears when a platform re-encodes the video',
   ],
   [
@@ -81,10 +91,10 @@ const methods = [
     'Only covers companies that embed that watermark',
   ],
   [
-    'Pixel and motion classifier',
-    'Texture and frequency artifacts, flicker between frames, motion that breaks physics',
-    'Works when no label was ever written',
-    'Returns a probability, and gets weaker on new models and compressed clips',
+    'Neural classifier',
+    'Patterns a model has learned from the pixels. Hosted services such as Hive return a score from 0 to 1 and often a likely generator',
+    'Can work when no label was ever written',
+    'The score does not say why, and compression, heavy editing or a new generator can push it either way',
   ],
   [
     'Human review',
@@ -105,7 +115,7 @@ const steps = [
   ],
   [
     'Read the strongest layer first',
-    'Look at the C2PA state, then the container fields and the box path they came from. SEI and frame results come last.',
+    'Look at the C2PA state, then the container fields and the box path they came from. SEI markers come next, and a frame result is the weakest of the four.',
   ],
   [
     'Treat an empty result as “unknown”',
@@ -120,7 +130,7 @@ const faq = [
   ],
   [
     'Is this video AI? How can I tell?',
-    'Start from the original MP4 or MOV. A valid C2PA manifest that declares AI generation is the strongest answer you can get. Without one, look for container fields, SEI markers and known watermarks, then trace the earliest upload. Judging by eye alone is no longer reliable with current video models.',
+    'Start from the original MP4 or MOV. A valid C2PA manifest that declares AI generation is the strongest answer you can get. Without one, look for container fields and SEI markers, then trace the earliest upload. Judging by eye alone is no longer reliable with current video models.',
   ],
   [
     'How accurate is an AI video checker?',
@@ -128,11 +138,11 @@ const faq = [
   ],
   [
     'Can it detect Sora, Veo, Kling and Runway videos?',
-    'It recognizes the provenance signals these tools write, as long as they are still in the file. Veo is verified with a real sample on this page. It is not a classifier that guesses from pixels, so a stripped Sora or Runway clip will come back empty.',
+    'It recognizes the provenance signals these tools write, as long as they are still in the file. Veo is verified with a real sample on this page. It is not a classifier that guesses from pixels, so a stripped Sora or Runway clip will usually come back empty.',
   ],
   [
     'Does it work on TikTok, YouTube or Instagram videos?',
-    'Sometimes a visible watermark or a file name survives. These platforms re-encode uploads, which usually removes C2PA and container metadata. Find the first published version or ask for the original file.',
+    'Rarely. These platforms re-encode uploads, which usually removes C2PA and container metadata. A creator’s visible logo may survive, but this tool does not read logos. Find the first published version or ask for the original file.',
   ],
   [
     'Can it detect deepfakes or face swaps?',
@@ -140,7 +150,11 @@ const faq = [
   ],
   [
     'Can I paste a link instead of a file?',
-    'No. The detector reads the file itself, so download the original video first and then drop it in.',
+    'Yes, if it is a direct https link to an MP4, MOV or WebM file. Your browser fetches the file itself, so it works only when the host allows cross-site access. A link to a TikTok, YouTube or Instagram page is not a video file: download the video first, then drop it in.',
+  ],
+  [
+    'Does it analyze the video frames?',
+    'Only as a fallback. If the first check finds no signal at all (C2PA, container fields, SEI markers, XMP and file name), the page tries to extract up to three frames with your browser’s video decoder, or with ffmpeg.wasm if that fails. They are typically taken at 25%, 50% and 75% of the clip and tested only for a DWT-DCT invisible watermark. If no frame can be decoded, the page says so. No neural network looks at faces, motion or texture, and there is no AI percentage.',
   ],
   [
     'Is my video uploaded?',
@@ -168,7 +182,7 @@ const jsonLd = [
       'C2PA video Content Credentials',
       'MP4/MOV container metadata',
       'SEI marker scan',
-      'Frame watermark fallback',
+      'Sampled-frame DWT-DCT watermark fallback',
       'Local browser processing',
     ],
   },
@@ -213,10 +227,11 @@ const jsonLd = [
       data-tool-owner="ai-video-detector"
     >
       <div class="eyebrow">Free · No upload · MP4 / MOV / WebM</div>
-      <h1>Free AI Video Detector: check if a video is AI generated</h1>
+      <h1>Free AI Video Detector Online: check if a video is AI generated</h1>
       <p class="lead">
-        Drop an MP4 or MOV to see whether it carries proof of AI generation: C2PA credentials, Sora,
-        Veo, Kling or Runway metadata, and known watermarks. Your video never leaves the browser.
+        Drop an MP4, MOV or WebM to see whether it carries proof of AI generation: C2PA credentials
+        and Sora, Veo, Kling or Runway metadata. If the file says nothing, up to three sampled
+        frames are checked for one type of invisible watermark. Your video never leaves the browser.
       </p>
       <div class="hero-cta">
         <a href="#upload-zone" class="btn-primary">
@@ -241,9 +256,9 @@ const jsonLd = [
         <p>
           AICheck365 checks whether a video file still contains a record of how it was made. A valid
           C2PA manifest marked trainedAlgorithmicMedia is strong evidence that the clip is
-          AI-generated. Generator names in MP4 metadata, SEI markers and watermarks are supporting
-          clues. If the file contains none of these, the result is “no signal found”, which is
-          different from “not AI-generated”.
+          AI-generated. Generator names in MP4 metadata and SEI markers are supporting clues, and a
+          watermark pattern in sampled frames is a weak one. If the file contains none of these, the
+          result is “no signal found”, which is different from “not AI-generated”.
         </p>
       </section>
 
@@ -307,13 +322,20 @@ const jsonLd = [
         </table>
       </div>
 
-      <h2>Four ways to check a video, and where each one fails</h2>
+      <h2 id="compare-methods">
+        Beyond metadata-only checkers, and how this differs from AI classifiers
+      </h2>
       <p>
-        Most “AI video detectors” are classifiers. They look for texture and frequency artifacts
-        left by diffusion models, or for flicker and motion that does not hold together from frame
-        to frame, then return a score. AICheck365 does something else: it reports evidence stored in
-        the file and shows you the field. The two approaches fail in different places, so it is
-        worth knowing which one you are using.
+        Many “AI video detectors” are classifiers: a trained model looks at the pixels and returns a
+        score. A metadata viewer sits at the other end and only lists tags. AICheck365 reads the
+        evidence stored in the file, tells you which fields point to an AI tool, and tests up to
+        three sampled frames for a DWT-DCT watermark when it finds no other signal. It never returns
+        an AI percentage. Each approach fails in a different place, so it is worth knowing which one
+        you are using. The{' '}
+        <a href="/en/blog/metadata-vs-ai-classifier-detection/">
+          metadata vs AI classifier comparison
+        </a>{' '}
+        covers this in more detail.
       </p>
       <div class="table-scroll">
         <table class="tool-glossary">
@@ -358,6 +380,9 @@ const jsonLd = [
         <a href="/en/blog/how-to-verify-deepfake-video/">
           How to verify a suspected deepfake video →
         </a>
+        <a href="/en/blog/metadata-vs-ai-classifier-detection/">
+          Metadata evidence vs AI classifier scores →
+        </a>
         <a href="/en/platforms/veo/">Google Veo video check →</a>
         <a href="/en/blog/synthid-detector/">How SynthID Detector works →</a>
         <a href="/en/">AI image and video detector →</a>
@@ -365,5 +390,3 @@ const jsonLd = [
     </article>
   </main>
 </Base>
-
-<script type="module" src="/scripts/market-analytics.js"></script>

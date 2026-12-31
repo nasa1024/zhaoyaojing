@@ -72,7 +72,7 @@ for (const item of [
     });
     const aboutSchema = parsedNodes.find((node) => node['@type'] === 'AboutPage');
     expect(aboutSchema).toBeTruthy();
-    expect(aboutSchema.dateModified).toBe('2026-11-19');
+    expect(aboutSchema.dateModified).toBe('2027-01-01');
 
     await assertUniqueArticleParagraphs(page, item.route);
   });
@@ -162,4 +162,29 @@ test('robots.txt disallows /go/ under User-agent: * while keeping Allow: / and A
   const txt = await resp.text();
   expect(txt).toContain('User-agent: *\nDisallow: /go/\nAllow: /');
   expect(txt).toContain('User-agent: GPTBot');
+});
+
+for (const route of [
+  '/',
+  '/en/',
+  '/de/platforms/',
+  '/ja/tools/c2pa-validator/',
+  '/en/ai-video-detector/',
+]) {
+  test(`footer on ${route} offers the AGPL-3.0 source code`, async ({ page }) => {
+    await page.goto(route);
+    const source = page.locator('.site-footer a[data-source-code]');
+    await expect(source).toBeVisible();
+    await expect(source).toContainText('AGPL-3.0');
+    await expect(source).toHaveAttribute('href', 'https://github.com/nasa1024/zhaoyaojing');
+  });
+}
+
+test('every About page names the GNU AGPL-3.0 and links to the license', async ({ request }) => {
+  for (const prefix of ['', '/zh-TW', '/en', '/ja', '/ko', '/de', '/fr', '/es', '/pt-BR']) {
+    const html = await (await request.get(`${prefix}/about/`)).text();
+    expect(html, prefix).toMatch(
+      /<a[^>]*href="https:\/\/github\.com\/nasa1024\/zhaoyaojing\/blob\/main\/LICENSE"[^>]*>\s*GNU AGPL-3\.0\s*<\/a>/,
+    );
+  }
 });

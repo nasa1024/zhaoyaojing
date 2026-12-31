@@ -141,6 +141,7 @@ export const SITE_CHROME_LOCALES = {
     breadcrumb: '面包屑导航',
     footerLanguages: '语言',
     footerFeatured: '精选',
+    sourceCode: '源代码（AGPL-3.0）',
     footerPrivacy: '图片/视频仅在本地浏览器分析，不上传服务器',
   },
   'zh-TW': {
@@ -152,6 +153,7 @@ export const SITE_CHROME_LOCALES = {
     breadcrumb: '導覽路徑',
     footerLanguages: '語言',
     footerFeatured: '精選',
+    sourceCode: '原始碼（AGPL-3.0）',
     footerPrivacy: '圖片/影片僅在本機瀏覽器分析，不上傳伺服器',
   },
   en: {
@@ -163,6 +165,7 @@ export const SITE_CHROME_LOCALES = {
     breadcrumb: 'Breadcrumb',
     footerLanguages: 'Languages',
     footerFeatured: 'Featured',
+    sourceCode: 'Source Code (AGPL-3.0)',
     footerPrivacy: 'Images and videos are analyzed locally in your browser',
   },
   ja: {
@@ -174,6 +177,7 @@ export const SITE_CHROME_LOCALES = {
     breadcrumb: 'パンくずリスト',
     footerLanguages: '言語',
     footerFeatured: '注目コンテンツ',
+    sourceCode: 'ソースコード（AGPL-3.0）',
     footerPrivacy: '画像と動画はブラウザ内でローカル分析されます',
   },
   ko: {
@@ -185,6 +189,7 @@ export const SITE_CHROME_LOCALES = {
     breadcrumb: '탐색 경로',
     footerLanguages: '언어',
     footerFeatured: '추천',
+    sourceCode: '소스 코드(AGPL-3.0)',
     footerPrivacy: '이미지와 비디오는 브라우저에서 로컬로 분석됩니다',
   },
   de: {
@@ -196,6 +201,7 @@ export const SITE_CHROME_LOCALES = {
     breadcrumb: 'Brotkrümelnavigation',
     footerLanguages: 'Sprachen',
     footerFeatured: 'Empfohlen',
+    sourceCode: 'Quellcode (AGPL-3.0)',
     footerPrivacy: 'Bilder und Videos werden lokal im Browser analysiert',
   },
   fr: {
@@ -207,6 +213,7 @@ export const SITE_CHROME_LOCALES = {
     breadcrumb: 'Fil d’Ariane',
     footerLanguages: 'Langues',
     footerFeatured: 'À la une',
+    sourceCode: 'Code source (AGPL-3.0)',
     footerPrivacy: 'Images et vidéos sont analysées localement dans le navigateur',
   },
   es: {
@@ -218,6 +225,7 @@ export const SITE_CHROME_LOCALES = {
     breadcrumb: 'Ruta de navegación',
     footerLanguages: 'Idiomas',
     footerFeatured: 'Destacados',
+    sourceCode: 'Código fuente (AGPL-3.0)',
     footerPrivacy: 'Las imágenes y videos se analizan localmente en el navegador',
   },
   'pt-BR': {
@@ -229,6 +237,7 @@ export const SITE_CHROME_LOCALES = {
     breadcrumb: 'Trilha de navegação',
     footerLanguages: 'Idiomas',
     footerFeatured: 'Destaques',
+    sourceCode: 'Código-fonte (AGPL-3.0)',
     footerPrivacy: 'Imagens e vídeos são analisados localmente no navegador',
   },
 };

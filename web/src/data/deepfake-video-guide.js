@@ -118,7 +118,7 @@ export const GUIDE = {
       ],
     ],
     ctaLead: 'Have the original file? Check it for AI provenance first. It stays in your browser.',
-    cta: ['/en/ai-video-detector/', 'Open the AI video detector'],
+    cta: ['/en/ai-video-detector/', 'Free AI video detector online'],
     relatedHeading: 'Related guides',
     related: [
       ['/en/blog/how-to-detect-ai-videos/', 'How to tell if a video is AI generated'],

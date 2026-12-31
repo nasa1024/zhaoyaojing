@@ -120,6 +120,20 @@ import AffiliateDisclosure from '../components/AffiliateDisclosure.astro';
 
 **Never** place file names, file paths, EXIF/GPS data, prompts, hashes, certificate serial numbers, or user identifiers in `subId1`, `subId2`, `subId3`, or any `data-affiliate-*` attribute.
 
+### Turn on a card on a platform guide
+
+Platform guide pages already have a slot for one disclosed partner card, below the guide and away from
+upload controls. It is off for every platform. Do these in order, because the card would link to a
+404 the other way round:
+
+1. **Configure the link.** Set the approved tracking URL with `npx wrangler secret put AFFILIATE_LINKS_JSON` (Step 2) and confirm that `/go/<partnerSlug>` answers `302`.
+2. **Turn on the card.** Set `enabled: true` for the platform in `web/src/data/platform-affiliates.js` and deploy. `npm run test:worker` contains a check that every entry is off; update it in the same change.
+
+The card appears on `/<lang>/platforms/<slug>/` in the languages that have copy in that file. Firefly
+has copy for `en`, `zh-TW`, `ja`, `ko` and `de`. The Simplified Chinese guides are separate pages and
+do not have the slot. To add a partner, add its slug to `web/affiliate-links.js` first, then copy the
+template at the end of `platform-affiliates.js`.
+
 ---
 
 ## Step 4: Verification Checklist
