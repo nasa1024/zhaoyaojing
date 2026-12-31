@@ -51,6 +51,44 @@ const [
 ]);
 setTranslator(t);
 
+const ACCEPTED_MEDIA_FORMATS =
+  'JPEG, PNG, WebP, GIF, BMP, TIFF, MP4, MOV, M4V, WebM, AVI, MP3, WAV, M4A';
+
+function extractErrorMessage(error) {
+  if (typeof error === 'string') return error.trim();
+  if (typeof error?.message === 'string') return error.message.trim();
+  return '';
+}
+
+async function localizeEngineError(error) {
+  const raw = extractErrorMessage(error);
+  if (!raw || raw === 'WASM worker execution failed.') {
+    return t('status.analysis_failed');
+  }
+  const lang = getCurrentLang();
+  if (lang.startsWith('zh')) return raw;
+  try {
+    return (await import('./engine-messages.js')).translateInspectorText(raw, lang);
+  } catch (err) {
+    console.warn('Error translation unavailable', err);
+    return raw;
+  }
+}
+
+function formatFileNameList(files, maxNames = 3) {
+  const names = files.map((file) => file?.name || 'unnamed').filter(Boolean);
+  if (names.length <= maxNames) return names.join(', ');
+  return `${names.slice(0, maxNames).join(', ')} +${names.length - maxNames}`;
+}
+
+function fillTemplate(template, vars) {
+  let out = String(template || '');
+  for (const [key, value] of Object.entries(vars)) {
+    out = out.replaceAll(`{${key}}`, String(value ?? ''));
+  }
+  return out;
+}
+
 // The translation table is only needed once a report exists, so it stays out of
 // the initial bundle. A failed load falls back to the engine's own wording.
 async function localizeEngineReport(report) {
@@ -344,29 +382,77 @@ export function initDetector() {
     return Array.from(clipboardData.files || []).filter(Boolean);
   }
 
+  function buildSkipDetails(unsupported, duplicates) {
+    const parts = [];
+    if (unsupported.length) {
+      const tpl =
+        t('status.unsupported_files') ||
+        'Skipped {count} unsupported file(s) ({names}). Accepted formats: {formats}.';
+      parts.push(
+        fillTemplate(tpl, {
+          count: unsupported.length,
+          names: formatFileNameList(unsupported),
+          formats: ACCEPTED_MEDIA_FORMATS,
+        }),
+      );
+    }
+    if (duplicates.length) {
+      const tpl =
+        t('status.duplicate_files') ||
+        'Skipped {count} duplicate file(s) already in queue ({names}).';
+      parts.push(
+        fillTemplate(tpl, {
+          count: duplicates.length,
+          names: formatFileNameList(duplicates),
+        }),
+      );
+    }
+    return parts.join(' ');
+  }
+
   function appendFilesToQueue(
     rawFiles,
     { inputSource, autoRunSingle = false, normalizeClipboard = false },
   ) {
-    if (isAnalyzing) return;
     if (!rawFiles.length) return;
+    if (isAnalyzing) {
+      fileInput.value = '';
+      setStatus(
+        t('status.busy_drop') ||
+          'Analysis is in progress. Wait for it to finish or cancel before adding more files.',
+        { isError: true, messageKey: 'status.busy_drop' },
+      );
+      return;
+    }
     if (isFetchingUrl) abortActiveUrlFetch('superseded');
 
-    const valid = rawFiles
-      .filter(isSupportedMedia)
-      .map((file) => (normalizeClipboard ? normalizePastedFile(file) : file));
+    const unsupported = [];
+    const valid = [];
+    for (const file of rawFiles) {
+      if (isSupportedMedia(file)) {
+        valid.push(normalizeClipboard ? normalizePastedFile(file) : file);
+      } else {
+        unsupported.push(file);
+      }
+    }
 
     if (!valid.length) {
-      setStatus(t('status.unsupported'), true);
+      fileInput.value = '';
+      const notice = buildSkipDetails(unsupported, []);
+      setStatus(notice || t('status.unsupported'), { isError: true });
       return;
     }
 
     const wasEmpty = selectedFiles.length === 0;
     const seen = new Set(selectedFiles.map(fileQueueKey));
     const added = [];
+    const duplicates = [];
     for (const file of valid) {
       const key = fileQueueKey(file);
-      if (seen.has(key)) continue;
+      if (seen.has(key)) {
+        duplicates.push(file);
+        continue;
+      }
       seen.add(key);
       added.push(file);
     }
@@ -381,10 +467,24 @@ export function initDetector() {
     }
 
     fileInput.value = '';
-    renderSelectedFiles(selectedFiles);
+    const hasSkips = unsupported.length > 0 || duplicates.length > 0;
+    renderSelectedFiles(selectedFiles, { updateStatus: !hasSkips });
     syncAnalyzeButton();
 
-    if (autoRunSingle && wasEmpty && valid.length === 1 && !isAnalyzing) {
+    if (hasSkips) {
+      const details = buildSkipDetails(unsupported, duplicates);
+      if (added.length > 0) {
+        const addedTpl = t('status.added_with_skips') || 'Added {added} file(s). {details}';
+        setStatus(fillTemplate(addedTpl, { added: added.length, details }), {
+          isError: unsupported.length > 0,
+        });
+      } else {
+        setStatus(details, { isError: unsupported.length > 0 });
+      }
+      return;
+    }
+
+    if (autoRunSingle && wasEmpty && added.length === 1 && !isAnalyzing) {
       runAnalysis();
     }
   }
@@ -413,7 +513,6 @@ export function initDetector() {
   });
 
   document.addEventListener('paste', (event) => {
-    if (isAnalyzing) return;
     if (isEditableElement(event.target) || isEditableElement(document.activeElement)) return;
     const files = extractClipboardFiles(event.clipboardData);
     if (files.length) {
@@ -425,7 +524,7 @@ export function initDetector() {
       });
       return;
     }
-    if (isFetchingUrl) return;
+    if (isAnalyzing || isFetchingUrl) return;
     const pastedUrl = extractClipboardUrl(event.clipboardData);
     if (pastedUrl) {
       event.preventDefault();
@@ -535,20 +634,37 @@ export function initDetector() {
         throwIfAborted(signal);
         const file = selectedFiles[i];
         setStatus(`${t('status.analyzing')} (${i + 1}/${selectedFiles.length})`);
-        const bytes = new Uint8Array(await raceWithAbort(file.arrayBuffer(), signal));
-        throwIfAborted(signal);
-        const outcome = await analyzeFile(file, bytes, signal);
-        throwIfAborted(signal);
-        results.push({
-          file,
-          report: outcome.report,
-          baseReport: outcome.baseReport,
-          frameAnalysisFailed: outcome.frameAnalysisFailed,
-        });
+        try {
+          const bytes = new Uint8Array(await raceWithAbort(file.arrayBuffer(), signal));
+          throwIfAborted(signal);
+          const outcome = await analyzeFile(file, bytes, signal);
+          throwIfAborted(signal);
+          results.push({
+            file,
+            report: outcome.report,
+            baseReport: outcome.baseReport,
+            frameAnalysisFailed: outcome.frameAnalysisFailed,
+          });
+        } catch (error) {
+          if (isAbortError(error) || signal.aborted) throw error;
+          if (error instanceof EngineLoadError || error?.name === 'EngineLoadError') throw error;
+          console.warn(`Analysis failed for ${file.name}`, error);
+          const errorMessage = await localizeEngineError(error);
+          results.push({
+            file,
+            report: null,
+            baseReport: null,
+            frameAnalysisFailed: false,
+            error: errorMessage,
+          });
+        }
       }
 
-      // Derive evidence state from the first result for the completion event
-      const firstReport = results[0]?.report;
+      const succeededResults = results.filter((entry) => !entry.error && entry.report);
+      const failedCount = results.length - succeededResults.length;
+
+      // Derive evidence state from the first succeeded result for the completion event
+      const firstReport = succeededResults[0]?.report;
       const evidenceState = firstReport ? deriveEvidenceState(firstReport).state : 'C';
       const signalCount = (firstReport?.signals || []).length;
       const mediaType =
@@ -565,7 +681,30 @@ export function initDetector() {
       saveHistory(results);
       refreshHistory();
 
-      if (results.some((entry) => entry.frameAnalysisFailed)) {
+      if (failedCount > 0) {
+        if (results.length === 1) {
+          setStatus(results[0].error || t('status.analysis_failed'), { isError: true });
+        } else if (succeededResults.length === 0) {
+          const tpl =
+            t('status.batch_all_failed') ||
+            'All {failed} files failed to analyze. Review the error details below.';
+          setStatus(fillTemplate(tpl, { failed: failedCount, total: results.length }), {
+            isError: true,
+          });
+        } else {
+          const tpl =
+            t('status.batch_partial_failed') ||
+            'Completed {succeeded} of {total} files; {failed} failed. Review the error details below.';
+          setStatus(
+            fillTemplate(tpl, {
+              succeeded: succeededResults.length,
+              total: results.length,
+              failed: failedCount,
+            }),
+            { isError: true },
+          );
+        }
+      } else if (results.some((entry) => entry.frameAnalysisFailed)) {
         setStatus(t('video.frame_failed_detail'), {
           isError: true,
           messageKey: 'video.frame_failed_detail',
@@ -1146,6 +1285,24 @@ export function initDetector() {
       return;
     }
 
+    if (activeViewState.mode === 'single_error') {
+      const { entry, preview } = activeViewState;
+      const thumbHtml = renderMediaThumbHtml(preview, { variant: 'batch', alt: '' });
+      reportEl.innerHTML = `
+        <div class="single-error-card" role="alert">
+          <div class="single-error-header">
+            ${thumbHtml}
+            <span class="badge error">${escapeHtml(t('batch.status_error') || 'Error')}</span>
+            <strong class="batch-item-name">${escapeHtml(entry.file?.name || '—')}</strong>
+          </div>
+          <p class="batch-item-error-msg" data-single-error-msg></p>
+        </div>
+      `;
+      const msgEl = reportEl.querySelector('[data-single-error-msg]');
+      if (msgEl) msgEl.textContent = entry.error || t('status.analysis_failed');
+      return;
+    }
+
     if (activeViewState.mode !== 'batch') return;
 
     const { results, previewMap } = activeViewState;
@@ -1155,7 +1312,8 @@ export function initDetector() {
         : 'all';
 
     // Summary bar for batch
-    const aiCount = results.filter((r) => r.report.ai_generated).length;
+    const aiCount = results.filter((r) => !r.error && r.report?.ai_generated).length;
+    const errorCount = results.filter((r) => Boolean(r.error) || !r.report).length;
     const filterFallbacks = {
       all: 'All',
       ai: 'AI detected',
@@ -1172,12 +1330,18 @@ export function initDetector() {
       return `<button type="button" class="batch-filter-pill${isActive ? ' is-active' : ''}" data-batch-filter="${key}" aria-pressed="${isActive ? 'true' : 'false'}">${escapeHtml(label)} <span class="batch-filter-count">${count}</span></button>`;
     }).join('');
 
+    const errorBadgeHtml =
+      errorCount > 0
+        ? `<span class="badge error" data-batch-error-count>${errorCount} ${escapeHtml(t('batch.failed') || 'failed')}</span>`
+        : '';
+
     const summaryHtml = `
       <div class="batch-summary">
         <div class="batch-summary-top">
           <div class="batch-summary-meta">
             <strong>${results.length} ${escapeHtml(t('batch.files') || 'files')}</strong> —
             <span class="badge ${aiCount > 0 ? 'high' : 'none'}">${aiCount} ${escapeHtml(t('batch.ai_detected') || 'AI signals detected')}</span>
+            ${errorBadgeHtml}
             <span class="batch-visible-count" data-batch-visible-count></span>
           </div>
           <div class="batch-actions">
@@ -1196,6 +1360,18 @@ export function initDetector() {
           .map((r, i) => {
             const preview = previewMap.get(`${i}::${fileQueueKey(r.file)}`) || null;
             const thumbHtml = renderMediaThumbHtml(preview, { variant: 'batch', alt: '' });
+            if (r.error || !r.report) {
+              return `
+          <details class="batch-item batch-item--error" data-batch-idx="${i}" open>
+            <summary class="batch-item-header">
+              ${thumbHtml}
+              <span class="badge error">${escapeHtml(t('batch.status_error') || 'Error')}</span>
+              <span class="batch-item-name">${escapeHtml(r.file.name)}</span>
+            </summary>
+            <div class="batch-item-body batch-item-body--error" data-batch-idx="${i}"></div>
+          </details>
+        `;
+            }
             return `
           <details class="batch-item" data-batch-idx="${i}" ${i === 0 ? 'open' : ''}>
             <summary class="batch-item-header">
@@ -1212,11 +1388,20 @@ export function initDetector() {
       </div>
     `;
     reportEl.innerHTML = summaryHtml;
-    // Render each batch item via renderResult
+    // Render each batch item via renderResult or safe textContent for errors
     results.forEach((r, i) => {
       const bodyEl = reportEl.querySelector(`.batch-item-body[data-batch-idx="${i}"]`);
+      if (!bodyEl) return;
+      if (r.error || !r.report) {
+        const msgEl = document.createElement('p');
+        msgEl.className = 'batch-item-error-msg';
+        msgEl.setAttribute('role', 'alert');
+        msgEl.textContent = r.error || t('status.analysis_failed');
+        bodyEl.replaceChildren(msgEl);
+        return;
+      }
       const preview = previewMap.get(`${i}::${fileQueueKey(r.file)}`) || null;
-      if (bodyEl) renderResult(bodyEl, r.report, { expert: expertOn, preview });
+      renderResult(bodyEl, r.report, { expert: expertOn, preview });
     });
 
     const applyBatchFilter = (filter, { announce = false } = {}) => {
@@ -1319,6 +1504,15 @@ export function initDetector() {
 
     if (results.length === 1) {
       const singlePreview = previewMap.get(`0::${fileQueueKey(results[0].file)}`) || null;
+      if (results[0].error || !results[0].report) {
+        activeViewState = {
+          mode: 'single_error',
+          entry: results[0],
+          preview: singlePreview,
+        };
+        renderActiveView({ flash });
+        return;
+      }
       renderSingleReport(results[0].report, { mode: 'single', flash, preview: singlePreview });
       return;
     }
@@ -1348,7 +1542,15 @@ export function initDetector() {
     const btn = document.getElementById('share-btn');
     const liveStatus = reportEl.querySelector('.batch-copy-status');
     const lines = results
-      .map(({ file, report }) => {
+      .map(({ file, report, error }) => {
+        if (error || !report) {
+          return [
+            `File: ${file?.name || '—'}`,
+            'Result: Analysis error',
+            `Error: ${error || t('status.analysis_failed')}`,
+            `\nAnalyzed by AICheck365 (aicheck365.com)`,
+          ].join('\n');
+        }
         const signals = (report.signals || [])
           .map((s) => `  • [${s.confidence?.toUpperCase()}] ${s.description}`)
           .join('\n');

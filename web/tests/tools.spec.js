@@ -640,3 +640,172 @@ test('c2pa-viewer shows localized zero-match panel instead of a blank box', asyn
   await expect(emptyPanel).toHaveCount(0);
   await expect(page.locator('#tool-filter-count')).toBeHidden();
 });
+
+test('tool inspector validates acceptRules on picker, drop, and paste without loading WASM and warns on extra files', async ({
+  page,
+}) => {
+  const wasmRequests = [];
+  page.on('request', (req) => {
+    if (req.url().includes('/pkg/aicheck')) wasmRequests.push(req.url());
+  });
+
+  await page.goto('/en/tools/png-parameter-extractor/');
+  const status = page.locator('#tool-status');
+
+  // 1. Picker rejects JPEG on PNG-only tool without loading WASM
+  await page.locator('#tool-file-input').setInputFiles({
+    name: 'photo.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+  });
+  await expect(status).toHaveClass(/error/);
+  await expect(status).toContainText('photo.jpg');
+  await expect(status).toContainText('PNG');
+  await expect(status.getByRole('button', { name: 'Choose another file' })).toBeVisible();
+  expect(wasmRequests).toHaveLength(0);
+
+  // 2. Drop rejects PDF without loading WASM
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['%PDF-1.4'], 'doc.pdf', { type: 'application/pdf' }));
+    const dropEvent = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+    document.querySelector('#tool-drop-zone').dispatchEvent(dropEvent);
+  });
+  await expect(status).toContainText('doc.pdf');
+  await expect(status).toContainText('PNG');
+  expect(wasmRequests).toHaveLength(0);
+
+  // 3. Paste rejects unsupported file without loading WASM
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
+    const pasteEvent = new ClipboardEvent('paste', {
+      bubbles: true,
+      cancelable: true,
+      clipboardData: dt,
+    });
+    document.dispatchEvent(pasteEvent);
+  });
+  await expect(status).toContainText('notes.txt');
+  expect(wasmRequests).toHaveLength(0);
+
+  // 4. Multi-file drop inspects first valid file and warns about ignored extra file
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function inspectPngMetadata() {
+          return {
+            tool: 'png-parameter-extractor',
+            parser_version: '0.2.0',
+            mime_type: 'image/png',
+            media_type: 'image',
+            supported: true,
+            summary: ['发现 1 个 PNG 文本块。'],
+            warnings: [],
+            signals: [],
+            fields: [{ group: '基础', key: 'width', value: '512' }],
+            blobs: [],
+          };
+        }
+      `,
+    });
+  });
+
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'first.png', { type: 'image/png' }));
+    dt.items.add(
+      new File([new Uint8Array([137, 80, 78, 71])], 'second.png', { type: 'image/png' }),
+    );
+    const dropEvent = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+    document.querySelector('#tool-drop-zone').dispatchEvent(dropEvent);
+  });
+  await expect(page.locator('#tool-output')).toBeVisible();
+  await expect(status).toContainText('Ignored 1 extra file(s) (second.png)');
+});
+
+test('tool inspector surfaces localized WASM format errors with Choose another file recovery and safely renders unknown raw errors', async ({
+  page,
+}) => {
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function inspectPngMetadata(bytes) {
+          if (bytes[0] === 0xff) {
+            throw new Error('PNG 参数提取器只支持 PNG 文件。请上传包含 tEXt / iTXt / zTXt 文本块的原始 PNG。');
+          }
+          if (bytes[0] === 0x00) {
+            throw new Error('Unexpected chunk <img src=x onerror=alert(1)>');
+          }
+          return {
+            tool: 'png-parameter-extractor',
+            parser_version: '0.2.0',
+            mime_type: 'image/png',
+            media_type: 'image',
+            supported: true,
+            summary: ['发现 1 个 PNG 文本块。'],
+            warnings: [],
+            signals: [],
+            fields: [{ group: '基础', key: 'width', value: '1024' }],
+            blobs: [],
+          };
+        }
+      `,
+    });
+  });
+
+  await page.goto('/en/tools/png-parameter-extractor/');
+  const status = page.locator('#tool-status');
+
+  // 1. Spoofed .png (JPEG magic bytes) triggers localized WASM format error + Choose another file action
+  await page.locator('#tool-file-input').setInputFiles({
+    name: 'spoofed.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+  });
+  await expect(status).toHaveClass(/error/);
+  await expect(status).toContainText('The PNG parameter extractor only supports PNG files.');
+  const chooseBtn = status.getByRole('button', { name: 'Choose another file' });
+  await expect(chooseBtn).toBeVisible();
+  await expect(status.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+
+  // Clicking Choose another file triggers #tool-file-input.click()
+  const pickerClicked = await page.evaluate(() => {
+    let clicked = false;
+    const input = document.querySelector('#tool-file-input');
+    const origClick = input.click.bind(input);
+    input.click = () => {
+      clicked = true;
+    };
+    document.querySelector('#tool-status .status-retry-btn').click();
+    input.click = origClick;
+    return clicked;
+  });
+  expect(pickerClicked).toBe(true);
+
+  // 2. Non-INSPECTOR_TEXT raw WASM error string is rendered safely via textContent
+  await page.locator('#tool-file-input').setInputFiles({
+    name: 'weird.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from([0x00, 0x01, 0x02, 0x03]),
+  });
+  await expect(status).toHaveClass(/error/);
+  await expect(status).toContainText('Unexpected chunk <img src=x onerror=alert(1)>');
+  await expect(status.locator('img')).toHaveCount(0);
+
+  // 3. Selecting a valid PNG recovers cleanly
+  await page.locator('#tool-file-input').setInputFiles({
+    name: 'valid.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  });
+  await expect(page.locator('#tool-output')).toBeVisible();
+  await expect(status).not.toHaveClass(/error/);
+  await expect(status).toContainText('Done');
+});
