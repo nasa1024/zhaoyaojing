@@ -3235,12 +3235,15 @@ html { scroll-behavior: smooth; }
 a:focus-visible,
 button:focus-visible,
 select:focus-visible,
-summary:focus-visible,
 .sample-card:focus-visible,
 .upload:focus-visible,
 .tool-drop-zone:focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: 2px;
+}
+summary:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
 }
 .btn-primary:active,
 .btn-secondary:active,

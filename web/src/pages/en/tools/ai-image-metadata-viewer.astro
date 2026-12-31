@@ -199,12 +199,7 @@ const jsonLd = {
         <h2>Upload an image to view all metadata layers</h2>
         <div class="tool-upload">
           <label class="tool-drop-zone" id="tool-drop-zone" for="tool-file-input">
-            <input
-              id="tool-file-input"
-              type="file"
-              accept={tech.accept}
-              aria-label="Upload an image to inspect EXIF, XMP, PNG prompts, and C2PA metadata"
-            />
+            <input id="tool-file-input" type="file" accept={tech.accept} />
             <span class="upload-icon" aria-hidden="true">
               ↥
             </span>
@@ -226,7 +221,6 @@ const jsonLd = {
                 autocomplete="off"
                 spellcheck="false"
                 placeholder={locale.ui.urlPlaceholder}
-                aria-label={locale.ui.urlAria}
               />
               <button id="tool-url-btn" class="url-load-btn" type="submit">
                 {locale.ui.urlButton}

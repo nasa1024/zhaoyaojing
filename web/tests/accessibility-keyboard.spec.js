@@ -259,3 +259,165 @@ test.describe('Keyboard and focus accessibility across Base and ToolBase layouts
     await context.close();
   });
 });
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+test.describe('WCAG 2.2 SC 2.5.3 Label in Name across site and tool locales', () => {
+  const siteLocales = [
+    { lang: 'zh-CN', route: '/' },
+    { lang: 'zh-TW', route: '/zh-TW/' },
+    { lang: 'en', route: '/en/' },
+    { lang: 'ja', route: '/ja/' },
+    { lang: 'ko', route: '/ko/' },
+    { lang: 'de', route: '/de/' },
+    { lang: 'fr', route: '/fr/' },
+    { lang: 'es', route: '/es/' },
+    { lang: 'pt-BR', route: '/pt-BR/' },
+  ];
+
+  test('detector #file-input, #url-input, and #lang-switch expose visible labels in accessible names across all 9 site locales', async ({
+    page,
+  }) => {
+    for (const { lang, route } of siteLocales) {
+      await page.goto(route);
+
+      const fileInput = page.locator('#file-input');
+      const uploadTitle = (await page.locator('#upload-zone-title').textContent())?.trim() || '';
+      expect(uploadTitle, `${lang} upload title`).not.toBe('');
+      await expect(fileInput, `${lang} #file-input has no aria-label`).not.toHaveAttribute(
+        'aria-label',
+        /.+/,
+      );
+      await expect(fileInput, `${lang} #file-input accessible name`).toHaveAccessibleName(
+        uploadTitle,
+      );
+      await expect(fileInput, `${lang} #file-input describedby`).toHaveAttribute(
+        'aria-describedby',
+        'upload-zone-formats upload-zone-paste-hint',
+      );
+
+      const urlInput = page.locator('#url-input');
+      const urlLabel = (await page.locator('label[for="url-input"]').textContent())?.trim() || '';
+      expect(urlLabel, `${lang} url label`).not.toBe('');
+      await expect(urlInput, `${lang} #url-input has no aria-label`).not.toHaveAttribute(
+        'aria-label',
+        /.+/,
+      );
+      await expect(urlInput, `${lang} #url-input has no data-i18n-aria-label`).not.toHaveAttribute(
+        'data-i18n-aria-label',
+        /.+/,
+      );
+      await expect(urlInput, `${lang} #url-input accessible name`).toHaveAccessibleName(urlLabel);
+
+      const langSwitch = page.locator('#lang-switch');
+      const visibleLang =
+        (await langSwitch.locator('.lang-switch-label').textContent())?.trim() || '';
+      const hiddenLangCtx = (await langSwitch.locator('.sr-only').textContent())?.trim() || '';
+      expect(visibleLang, `${lang} visible lang`).not.toBe('');
+      expect(hiddenLangCtx, `${lang} hidden lang context`).not.toBe('');
+      await expect(langSwitch, `${lang} #lang-switch has no aria-label`).not.toHaveAttribute(
+        'aria-label',
+        /.+/,
+      );
+      await expect(langSwitch, `${lang} #lang-switch accessible name`).toHaveAccessibleName(
+        new RegExp(`^${escapeRegExp(visibleLang)}\\s+${escapeRegExp(hiddenLangCtx)}$`),
+      );
+    }
+  });
+
+  test('detector #file-input, #url-input, and #lang-switch stay synchronized after client-side language switching', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    await page.evaluate(async () => {
+      const mod = await import('/scripts/i18n.js');
+      mod.setLang('ja');
+    });
+
+    const uploadTitle = (await page.locator('#upload-zone-title').textContent())?.trim() || '';
+    expect(uploadTitle).toContain('画像/動画');
+    await expect(page.locator('#file-input')).toHaveAccessibleName(uploadTitle);
+
+    const urlLabel = (await page.locator('label[for="url-input"]').textContent())?.trim() || '';
+    expect(urlLabel).toContain('URL');
+    await expect(page.locator('#url-input')).not.toHaveAttribute('aria-label', /.+/);
+    await expect(page.locator('#url-input')).toHaveAccessibleName(urlLabel);
+
+    const langSwitch = page.locator('#lang-switch');
+    const visibleLang =
+      (await langSwitch.locator('.lang-switch-label').textContent())?.trim() || '';
+    expect(visibleLang).toBe('日本語');
+    await expect(langSwitch).toHaveAccessibleName(new RegExp(`^${escapeRegExp(visibleLang)}\\s+`));
+
+    // Also verify switching via the language menu updates all accessible names on the target locale
+    await langSwitch.click();
+    await page.locator('#lang-menu a[lang="de"]').click();
+    await expect(page).toHaveURL('/de/');
+
+    const deUploadTitle = (await page.locator('#upload-zone-title').textContent())?.trim() || '';
+    await expect(page.locator('#file-input')).toHaveAccessibleName(deUploadTitle);
+    const deUrlLabel = (await page.locator('label[for="url-input"]').textContent())?.trim() || '';
+    await expect(page.locator('#url-input')).toHaveAccessibleName(deUrlLabel);
+    const deLang = (await langSwitch.locator('.lang-switch-label').textContent())?.trim() || '';
+    const deHidden = (await langSwitch.locator('.sr-only').textContent())?.trim() || '';
+    await expect(langSwitch).toHaveAccessibleName(
+      new RegExp(`^${escapeRegExp(deLang)}\\s+${escapeRegExp(deHidden)}$`),
+    );
+  });
+
+  const toolRoutes = [
+    { label: 'zh-CN UnifiedToolPage', route: '/tools/exif-xmp-reader/' },
+    { label: 'zh-TW UnifiedToolPage', route: '/zh-TW/tools/exif-xmp-reader/' },
+    { label: 'en UnifiedToolPage', route: '/en/tools/exif-xmp-reader/' },
+    { label: 'ja UnifiedToolPage', route: '/ja/tools/exif-xmp-reader/' },
+    { label: 'ko UnifiedToolPage', route: '/ko/tools/exif-xmp-reader/' },
+    { label: 'de UnifiedToolPage', route: '/de/tools/exif-xmp-reader/' },
+    { label: 'en EnglishPngParameterToolPage', route: '/en/tools/png-parameter-extractor/' },
+    { label: 'en ai-image-metadata-viewer', route: '/en/tools/ai-image-metadata-viewer/' },
+  ];
+
+  test('tool #tool-file-input, #tool-url-input, and #lang-switch expose visible labels across all tool locales and templates', async ({
+    page,
+  }) => {
+    for (const { label, route } of toolRoutes) {
+      await page.goto(route);
+
+      const fileInput = page.locator('#tool-file-input');
+      const visibleFileLabel =
+        (
+          await page.locator('label[for="tool-file-input"] > span:not(.upload-icon)').textContent()
+        )?.trim() || '';
+      expect(visibleFileLabel, `${label} visible file label`).not.toBe('');
+      await expect(fileInput, `${label} #tool-file-input accessible name`).toHaveAccessibleName(
+        new RegExp(`^${escapeRegExp(visibleFileLabel)}`),
+      );
+
+      const urlInput = page.locator('#tool-url-input');
+      const visibleUrlLabel =
+        (await page.locator('label[for="tool-url-input"]').textContent())?.trim() || '';
+      expect(visibleUrlLabel, `${label} visible url label`).not.toBe('');
+      await expect(urlInput, `${label} #tool-url-input has no aria-label`).not.toHaveAttribute(
+        'aria-label',
+        /.+/,
+      );
+      await expect(urlInput, `${label} #tool-url-input accessible name`).toHaveAccessibleName(
+        visibleUrlLabel,
+      );
+
+      const langSwitch = page.locator('#lang-switch');
+      const visibleLang =
+        (await langSwitch.locator('.lang-switch-label').textContent())?.trim() || '';
+      const hiddenLangCtx = (await langSwitch.locator('.sr-only').textContent())?.trim() || '';
+      await expect(langSwitch, `${label} #lang-switch has no aria-label`).not.toHaveAttribute(
+        'aria-label',
+        /.+/,
+      );
+      await expect(langSwitch, `${label} #lang-switch accessible name`).toHaveAccessibleName(
+        new RegExp(`^${escapeRegExp(visibleLang)}\\s+${escapeRegExp(hiddenLangCtx)}$`),
+      );
+    }
+  });
+});

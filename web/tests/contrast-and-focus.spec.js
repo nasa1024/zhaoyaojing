@@ -585,4 +585,211 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
 
     await context.close();
   });
+
+  async function focusSummaryWithKeyboard(page, summaryLocator) {
+    await summaryLocator.scrollIntoViewIfNeeded();
+    await summaryLocator.evaluate((target) => {
+      const focusables = [
+        ...document.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+        ),
+      ].filter((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+      });
+      const idx = focusables.indexOf(target);
+      if (idx > 0) {
+        focusables[idx - 1].focus();
+      } else {
+        target.focus();
+      }
+    });
+    const alreadyFocused = await summaryLocator.evaluate((el) => document.activeElement === el);
+    if (!alreadyFocused) {
+      await page.keyboard.press('Tab');
+    }
+    await expect(summaryLocator).toBeFocused();
+  }
+
+  async function assertInsetSummaryFocusRing(page, summaryLocator, containerSelector) {
+    await focusSummaryWithKeyboard(page, summaryLocator);
+
+    const metrics = await summaryLocator.evaluate((el, parentSel) => {
+      const s = getComputedStyle(el);
+      const container = el.closest(parentSel);
+      const cs = container ? getComputedStyle(container) : null;
+      const summaryRect = el.getBoundingClientRect();
+      const containerRect = container ? container.getBoundingClientRect() : null;
+      const resolveVar = (cssVar) => {
+        const probe = document.createElement('div');
+        probe.style.color = cssVar;
+        document.body.appendChild(probe);
+        const c = getComputedStyle(probe).color;
+        probe.remove();
+        return c;
+      };
+      return {
+        matchesFocusVisible: el.matches(':focus-visible'),
+        outlineStyle: s.outlineStyle,
+        outlineWidth: s.outlineWidth,
+        outlineOffset: s.outlineOffset,
+        outlineColor: s.outlineColor,
+        containerOverflow: cs?.overflow ?? '',
+        summaryRect: {
+          top: summaryRect.top,
+          right: summaryRect.right,
+          bottom: summaryRect.bottom,
+          left: summaryRect.left,
+        },
+        containerRect: containerRect
+          ? {
+              top: containerRect.top,
+              right: containerRect.right,
+              bottom: containerRect.bottom,
+              left: containerRect.left,
+            }
+          : null,
+        surface: resolveVar('var(--surface)'),
+        surface2: resolveVar('var(--surface-2)'),
+      };
+    }, containerSelector);
+
+    expect(metrics.matchesFocusVisible).toBe(true);
+    expect(metrics.outlineStyle).toBe('solid');
+    expect(metrics.outlineWidth).toBe('2px');
+    expect(metrics.outlineOffset).toBe('-2px');
+    expect(metrics.containerOverflow).toBe('hidden');
+    expect(metrics.containerRect).not.toBeNull();
+
+    // Inset outline stays within container bounds on all four sides (tolerance 1px for subpixel/border)
+    expect(metrics.summaryRect.top).toBeGreaterThanOrEqual(metrics.containerRect.top - 1);
+    expect(metrics.summaryRect.left).toBeGreaterThanOrEqual(metrics.containerRect.left - 1);
+    expect(metrics.summaryRect.right).toBeLessThanOrEqual(metrics.containerRect.right + 1);
+    expect(metrics.summaryRect.bottom).toBeLessThanOrEqual(metrics.containerRect.bottom + 1);
+
+    const outlineRgb = parseRgb(metrics.outlineColor);
+    expect(contrastRatio(outlineRgb, parseRgb(metrics.surface))).toBeGreaterThanOrEqual(3.0);
+    expect(contrastRatio(outlineRgb, parseRgb(metrics.surface2))).toBeGreaterThanOrEqual(3.0);
+  }
+
+  for (const theme of ['light', 'dark']) {
+    test(`disclosure summaries in .evidence-layer, .batch-item, and .faq-item render expected focus outlines in ${theme} mode`, async ({
+      page,
+    }) => {
+      await page.route('**/pkg/aicheck.js', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/javascript',
+          body: `
+            export default async function init() {}
+            export function initPanicHook() {}
+            export async function analyzeImage(bytes, name) {
+              return {
+                ai_generated: name.includes('ai'),
+                overall_confidence: name.includes('ai') ? 'high' : 'none',
+                file_name: name,
+                mime_type: 'image/png',
+                media_type: 'image',
+                mode: 'browser-image',
+                signals: [],
+                limitations: [],
+              };
+            }
+            export async function analyzeMedia(bytes, name) {
+              return analyzeImage(bytes, name);
+            }
+          `,
+        });
+      });
+
+      await page.goto('/en/');
+      await page.evaluate((t) => {
+        document.documentElement.setAttribute('data-theme', t);
+        document.body.setAttribute('data-theme', t);
+      }, theme);
+
+      // 1. .evidence-layer summary
+      const evidenceSummary = page.locator('.evidence-layer > summary').first();
+      await expect(evidenceSummary).toBeVisible();
+      await assertInsetSummaryFocusRing(page, evidenceSummary, '.evidence-layer');
+
+      // 2. .batch-item summary
+      await page.setInputFiles('#file-input', [
+        { name: 'ai-sample.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) },
+        { name: 'clean-sample.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) },
+      ]);
+      await page.locator('#analyze-btn').click();
+      const batchSummary = page.locator('.batch-item > summary').first();
+      await expect(batchSummary).toBeVisible();
+      await assertInsetSummaryFocusRing(page, batchSummary, '.batch-item');
+
+      // 3. .faq-item summary preserves outward 3px offset where no overflow:hidden wrapper clips it
+      const faqSummary = page.locator('.faq-item > summary').first();
+      await expect(faqSummary).toBeVisible();
+      await focusSummaryWithKeyboard(page, faqSummary);
+      const faqStyles = await faqSummary.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return {
+          matchesFocusVisible: el.matches(':focus-visible'),
+          outlineStyle: s.outlineStyle,
+          outlineWidth: s.outlineWidth,
+          outlineOffset: s.outlineOffset,
+        };
+      });
+      expect(faqStyles.matchesFocusVisible).toBe(true);
+      expect(faqStyles.outlineStyle).toBe('solid');
+      expect(faqStyles.outlineWidth).toBe('2px');
+      expect(faqStyles.outlineOffset).toBe('3px');
+    });
+
+    test(`tool disclosure summaries in .tool-blob and .c2pa-node render unclipped inset focus rings in ${theme} mode`, async ({
+      page,
+    }) => {
+      test.setTimeout(90000);
+      await page.goto('/en/tools/ai-image-metadata-viewer/');
+      await page.evaluate((t) => {
+        document.documentElement.setAttribute('data-theme', t);
+        document.body.setAttribute('data-theme', t);
+      }, theme);
+
+      // Load PNG sample to render .tool-blob disclosures
+      await page.locator('[data-sample-url="/samples/generation-parameters.png"]').click();
+      const toolBlobSummary = page.locator('.tool-blob > summary').first();
+      await expect(toolBlobSummary).toBeVisible({ timeout: 60000 });
+      await assertInsetSummaryFocusRing(page, toolBlobSummary, '.tool-blob');
+
+      // Load C2PA sample to render .c2pa-node disclosures
+      await page.locator('[data-sample-url="/samples/verified-ai-credentials.jpg"]').click();
+      const c2paNodeSummary = page.locator('.c2pa-node > summary').first();
+      await expect(c2paNodeSummary).toBeVisible({ timeout: 60000 });
+      await assertInsetSummaryFocusRing(page, c2paNodeSummary, '.c2pa-node');
+    });
+  }
+
+  test('.evidence-layer summary preserves inset focus outline in forced-colors mode', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ forcedColors: 'active' });
+    const page = await context.newPage();
+
+    await page.goto('/en/');
+    const evidenceSummary = page.locator('.evidence-layer > summary').first();
+    await expect(evidenceSummary).toBeVisible();
+    await focusSummaryWithKeyboard(page, evidenceSummary);
+
+    const outline = await evidenceSummary.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return {
+        outlineStyle: s.outlineStyle,
+        outlineWidth: s.outlineWidth,
+        outlineOffset: s.outlineOffset,
+      };
+    });
+
+    expect(outline.outlineStyle).not.toBe('none');
+    expect(Number.parseFloat(outline.outlineWidth)).toBeGreaterThanOrEqual(2);
+    expect(outline.outlineOffset).toBe('-2px');
+
+    await context.close();
+  });
 });

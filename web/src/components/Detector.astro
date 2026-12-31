@@ -433,7 +433,8 @@ const platformNames = [
         type="file"
         multiple
         accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff,video/mp4,video/quicktime,video/webm,video/x-msvideo,.mp4,.mov,.m4v,.webm,.avi"
-        aria-label={copy.aria}
+        aria-labelledby="upload-zone-title"
+        aria-describedby="upload-zone-formats upload-zone-paste-hint"
       />
       <span class="upload-icon" aria-hidden="true">
         <svg
@@ -449,11 +450,17 @@ const platformNames = [
           <path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15" />
         </svg>
       </span>
-      <span class="upload-title" data-i18n="upload.zone.title">
+      <span id="upload-zone-title" class="upload-title" data-i18n="upload.zone.title">
         {copy.zoneTitle}
       </span>
-      <small data-i18n="upload.zone.formats">{copy.formats}</small>
-      <small class="upload-paste-hint" data-i18n="upload.zone.paste_hint">
+      <small id="upload-zone-formats" data-i18n="upload.zone.formats">
+        {copy.formats}
+      </small>
+      <small
+        id="upload-zone-paste-hint"
+        class="upload-paste-hint"
+        data-i18n="upload.zone.paste_hint"
+      >
         {copy.pasteHint}
       </small>
     </label>
@@ -470,9 +477,7 @@ const platformNames = [
           autocomplete="off"
           spellcheck="false"
           placeholder={copy.urlPlaceholder}
-          aria-label={copy.urlAria}
           data-i18n-placeholder="upload.url.placeholder"
-          data-i18n-aria-label="upload.url.aria"
         />
         <button id="url-load-btn" class="url-load-btn" type="submit" data-i18n="upload.url.button">
           {copy.urlButton}
