@@ -30,6 +30,9 @@ cargo test --lib --bins --test attribution --test audio_detection --test audio_i
 
 # Release build verification (CI: test (ubuntu-latest) job)
 cargo build --release
+
+# Crate packaging and publish dry run (Release CI: verify job)
+cargo publish --dry-run --locked
 ```
 
 ## Web Checks (`web/`)
