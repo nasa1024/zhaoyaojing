@@ -165,9 +165,7 @@ pub(crate) fn find_subsequence(haystack: &[u8], needle: &[u8]) -> Option<usize> 
     if needle.is_empty() {
         return Some(0);
     }
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
+    memchr::memmem::find(haystack, needle)
 }
 
 pub(crate) fn truncate_chars(text: &str, max: usize) -> String {
@@ -180,21 +178,46 @@ pub(crate) fn truncate_chars(text: &str, max: usize) -> String {
     }
 }
 
+const XMP_PATTERNS: [(&[u8], &[u8]); 3] = [
+    (b"<x:xmpmeta", b"</x:xmpmeta>"),
+    (b"<xmpmeta", b"</xmpmeta>"),
+    (b"<rdf:RDF", b"</rdf:RDF>"),
+];
+
+fn slice_valid_xmp(data: &[u8], start: usize, end_tag: &[u8]) -> Option<String> {
+    let relative_end = find_subsequence(&data[start..], end_tag)?;
+    let xml_end = start + relative_end + end_tag.len();
+    std::str::from_utf8(&data[start..xml_end])
+        .ok()
+        .map(str::to_string)
+}
+
 /// Extract raw XMP XML from a file's bytes.
 pub(crate) fn extract_xmp_xml(data: &[u8]) -> Option<String> {
-    let patterns = [
-        (b"<x:xmpmeta".as_slice(), b"</x:xmpmeta>".as_slice()),
-        (b"<xmpmeta".as_slice(), b"</xmpmeta>".as_slice()),
-        (b"<rdf:RDF".as_slice(), b"</rdf:RDF>".as_slice()),
-    ];
+    let mut first_starts: [Option<usize>; 3] = [None; 3];
 
-    for (begin, end) in patterns {
-        if let Some(start) = find_subsequence(data, begin) {
-            if let Some(relative_end) = find_subsequence(&data[start..], end) {
-                let xml_end = start + relative_end + end.len();
-                if let Ok(xml) = std::str::from_utf8(&data[start..xml_end]) {
-                    return Some(xml.to_string());
-                }
+    for pos in memchr::memchr_iter(b'<', data) {
+        let tail = &data[pos..];
+        if first_starts[0].is_none() && tail.starts_with(XMP_PATTERNS[0].0) {
+            first_starts[0] = Some(pos);
+            if let Some(xml) = slice_valid_xmp(data, pos, XMP_PATTERNS[0].1) {
+                return Some(xml);
+            }
+        } else if first_starts[1].is_none() && tail.starts_with(XMP_PATTERNS[1].0) {
+            first_starts[1] = Some(pos);
+        } else if first_starts[2].is_none() && tail.starts_with(XMP_PATTERNS[2].0) {
+            first_starts[2] = Some(pos);
+        }
+
+        if first_starts.iter().all(Option::is_some) {
+            break;
+        }
+    }
+
+    for (start, (_, end_tag)) in first_starts[1..].iter().zip(&XMP_PATTERNS[1..]) {
+        if let Some(start) = *start {
+            if let Some(xml) = slice_valid_xmp(data, start, end_tag) {
+                return Some(xml);
             }
         }
     }
@@ -840,5 +863,67 @@ mod tests {
         assert_eq!(truncate_chars(text, 9), text);
         assert_eq!(truncate_chars(text, 20), text);
         assert_eq!(truncate_chars("abcdef", 3), "abc...");
+    }
+
+    #[test]
+    fn test_find_subsequence_edge_cases() {
+        assert_eq!(find_subsequence(b"", b""), Some(0));
+        assert_eq!(find_subsequence(b"abc", b""), Some(0));
+        assert_eq!(find_subsequence(b"", b"a"), None);
+        assert_eq!(find_subsequence(b"ab", b"abc"), None);
+        assert_eq!(find_subsequence(b"abcdef", b"abc"), Some(0));
+        assert_eq!(find_subsequence(b"abcdef", b"cde"), Some(2));
+        assert_eq!(find_subsequence(b"abcdef", b"def"), Some(3));
+        assert_eq!(find_subsequence(b"ababa", b"aba"), Some(0));
+        assert_eq!(find_subsequence(b"abcdef", b"xyz"), None);
+    }
+
+    #[test]
+    fn test_extract_xmp_xml_missing_and_unclosed() {
+        assert_eq!(extract_xmp_xml(b""), None);
+        assert_eq!(extract_xmp_xml(b"no xmp metadata here <tag>"), None);
+        assert_eq!(extract_xmp_xml(b"<x:xmpmeta>unclosed"), None);
+        assert_eq!(extract_xmp_xml(b"<xmpmeta>unclosed"), None);
+        assert_eq!(extract_xmp_xml(b"<rdf:RDF>unclosed"), None);
+    }
+
+    #[test]
+    fn test_extract_xmp_xml_invalid_utf8_falls_back() {
+        let mut invalid_only = b"<x:xmpmeta>bad".to_vec();
+        invalid_only.extend_from_slice(&[0xFF, 0xFE]);
+        invalid_only.extend_from_slice(b"</x:xmpmeta>");
+        assert_eq!(extract_xmp_xml(&invalid_only), None);
+
+        // Invalid UTF-8 in first <x:xmpmeta> falls back to lower-priority <rdf:RDF>,
+        // matching the original per-pattern first-occurrence behavior.
+        let mut fallback = invalid_only;
+        fallback.extend_from_slice(b"<x:xmpmeta>later</x:xmpmeta>");
+        fallback.extend_from_slice(b"<rdf:RDF><ok/></rdf:RDF>");
+        assert_eq!(
+            extract_xmp_xml(&fallback).as_deref(),
+            Some("<rdf:RDF><ok/></rdf:RDF>")
+        );
+    }
+
+    #[test]
+    fn test_extract_xmp_xml_tag_precedence() {
+        let rdf_before_x_xmpmeta = b"<rdf:RDF>lower</rdf:RDF>padding<x:xmpmeta>higher</x:xmpmeta>";
+        assert_eq!(
+            extract_xmp_xml(rdf_before_x_xmpmeta).as_deref(),
+            Some("<x:xmpmeta>higher</x:xmpmeta>")
+        );
+
+        let xmpmeta_before_x_xmpmeta =
+            b"<xmpmeta>mid</xmpmeta>padding<x:xmpmeta>higher</x:xmpmeta>";
+        assert_eq!(
+            extract_xmp_xml(xmpmeta_before_x_xmpmeta).as_deref(),
+            Some("<x:xmpmeta>higher</x:xmpmeta>")
+        );
+
+        let rdf_before_xmpmeta = b"<rdf:RDF>lower</rdf:RDF>padding<xmpmeta>mid</xmpmeta>";
+        assert_eq!(
+            extract_xmp_xml(rdf_before_xmpmeta).as_deref(),
+            Some("<xmpmeta>mid</xmpmeta>")
+        );
     }
 }
