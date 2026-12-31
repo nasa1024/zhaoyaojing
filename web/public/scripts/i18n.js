@@ -2930,6 +2930,141 @@ for (const [lang, labels] of Object.entries(C2PA_PROVENANCE_LABELS)) {
   if (translations[lang]) Object.assign(translations[lang], labels);
 }
 
+const UPLOAD_VALIDATION_LABELS = {
+  'zh-CN': {
+    'status.unsupported_files': '已跳过 {count} 个不支持的文件（{names}）。支持格式：{formats}。',
+    'status.duplicate_files': '已跳过 {count} 个重复文件（{names}）。',
+    'status.added_with_skips': '已添加 {added} 个文件。{details}',
+    'status.busy_drop': '当前正在分析，请等待完成或取消后再添加文件。',
+    'status.batch_partial_failed':
+      '已完成 {succeeded}/{total} 个文件，{failed} 个失败。请查看下方错误详情。',
+    'status.batch_all_failed': '全部 {failed} 个文件分析失败。请查看下方错误详情。',
+    'batch.failed': '个失败',
+    'batch.status_error': '分析失败',
+    'batch.error_heading': '文件分析失败',
+  },
+  'zh-TW': {
+    'status.unsupported_files': '已略過 {count} 個不支援的檔案（{names}）。支援格式：{formats}。',
+    'status.duplicate_files': '已略過 {count} 個重複檔案（{names}）。',
+    'status.added_with_skips': '已加入 {added} 個檔案。{details}',
+    'status.busy_drop': '目前正在分析，請等待完成或取消後再加入檔案。',
+    'status.batch_partial_failed':
+      '已完成 {succeeded}/{total} 個檔案，{failed} 個失敗。請查看下方錯誤詳情。',
+    'status.batch_all_failed': '全部 {failed} 個檔案分析失敗。請查看下方錯誤詳情。',
+    'batch.failed': '個失敗',
+    'batch.status_error': '分析失敗',
+    'batch.error_heading': '檔案分析失敗',
+  },
+  en: {
+    'status.unsupported_files':
+      'Skipped {count} unsupported file(s) ({names}). Accepted formats: {formats}.',
+    'status.duplicate_files': 'Skipped {count} duplicate file(s) already in queue ({names}).',
+    'status.added_with_skips': 'Added {added} file(s). {details}',
+    'status.busy_drop':
+      'Analysis is in progress. Wait for it to finish or cancel before adding more files.',
+    'status.batch_partial_failed':
+      'Completed {succeeded} of {total} files; {failed} failed. Review the error details below.',
+    'status.batch_all_failed':
+      'All {failed} files failed to analyze. Review the error details below.',
+    'batch.failed': 'failed',
+    'batch.status_error': 'Error',
+    'batch.error_heading': 'Analysis failed',
+  },
+  ja: {
+    'status.unsupported_files':
+      '未対応のファイル {count} 件をスキップしました（{names}）。対応形式：{formats}。',
+    'status.duplicate_files': '重複ファイル {count} 件をスキップしました（{names}）。',
+    'status.added_with_skips': '{added} 件を追加しました。{details}',
+    'status.busy_drop':
+      '解析を実行中です。完了するかキャンセルしてからファイルを追加してください。',
+    'status.batch_partial_failed':
+      '{total} 件中 {succeeded} 件を完了、{failed} 件が失敗しました。下のエラー詳細を確認してください。',
+    'status.batch_all_failed':
+      '全 {failed} 件の解析に失敗しました。下のエラー詳細を確認してください。',
+    'batch.failed': '件失敗',
+    'batch.status_error': 'エラー',
+    'batch.error_heading': '解析に失敗しました',
+  },
+  ko: {
+    'status.unsupported_files':
+      '지원되지 않는 파일 {count}개를 건너뛰었습니다({names}). 지원 형식: {formats}.',
+    'status.duplicate_files': '중복 파일 {count}개를 건너뛰었습니다({names}).',
+    'status.added_with_skips': '{added}개 파일을 추가했습니다. {details}',
+    'status.busy_drop': '분석이 진행 중입니다. 완료되거나 취소한 뒤 파일을 추가해 주세요.',
+    'status.batch_partial_failed':
+      '{total}개 중 {succeeded}개 완료, {failed}개 실패했습니다. 아래 오류 세부 정보를 확인하세요.',
+    'status.batch_all_failed':
+      '전체 {failed}개 파일 분석에 실패했습니다. 아래 오류 세부 정보를 확인하세요.',
+    'batch.failed': '개 실패',
+    'batch.status_error': '오류',
+    'batch.error_heading': '분석 실패',
+  },
+  de: {
+    'status.unsupported_files':
+      '{count} nicht unterstützte Datei(en) übersprungen ({names}). Unterstützte Formate: {formats}.',
+    'status.duplicate_files':
+      '{count} doppelte Datei(en) bereits in der Warteschlange übersprungen ({names}).',
+    'status.added_with_skips': '{added} Datei(en) hinzugefügt. {details}',
+    'status.busy_drop':
+      'Die Analyse läuft bereits. Warten Sie bis zum Abschluss oder brechen Sie ab, bevor Sie weitere Dateien hinzufügen.',
+    'status.batch_partial_failed':
+      '{succeeded} von {total} Dateien abgeschlossen; {failed} fehlgeschlagen. Details siehe unten.',
+    'status.batch_all_failed':
+      'Alle {failed} Dateien konnten nicht analysiert werden. Details siehe unten.',
+    'batch.failed': 'fehlgeschlagen',
+    'batch.status_error': 'Fehler',
+    'batch.error_heading': 'Analyse fehlgeschlagen',
+  },
+  fr: {
+    'status.unsupported_files':
+      '{count} fichier(s) non pris en charge ignoré(s) ({names}). Formats acceptés : {formats}.',
+    'status.duplicate_files': '{count} doublon(s) déjà dans la file ignoré(s) ({names}).',
+    'status.added_with_skips': '{added} fichier(s) ajouté(s). {details}',
+    'status.busy_drop':
+      'Analyse en cours. Attendez la fin ou annulez avant d’ajouter d’autres fichiers.',
+    'status.batch_partial_failed':
+      '{succeeded} sur {total} fichiers analysés ; {failed} en échec. Consultez les détails ci-dessous.',
+    'status.batch_all_failed':
+      'Échec de l’analyse des {failed} fichiers. Consultez les détails ci-dessous.',
+    'batch.failed': 'en échec',
+    'batch.status_error': 'Erreur',
+    'batch.error_heading': 'Échec de l’analyse',
+  },
+  es: {
+    'status.unsupported_files':
+      'Se omitieron {count} archivo(s) no admitidos ({names}). Formatos aceptados: {formats}.',
+    'status.duplicate_files': 'Se omitieron {count} archivo(s) duplicados ya en la cola ({names}).',
+    'status.added_with_skips': 'Se agregaron {added} archivo(s). {details}',
+    'status.busy_drop':
+      'El análisis está en curso. Espera a que termine o cancélalo antes de agregar más archivos.',
+    'status.batch_partial_failed':
+      'Completados {succeeded} de {total} archivos; {failed} fallaron. Revisa los detalles abajo.',
+    'status.batch_all_failed':
+      'Falló el análisis de los {failed} archivos. Revisa los detalles abajo.',
+    'batch.failed': 'con error',
+    'batch.status_error': 'Error',
+    'batch.error_heading': 'Error de análisis',
+  },
+  'pt-BR': {
+    'status.unsupported_files':
+      '{count} arquivo(s) não suportado(s) ignorado(s) ({names}). Formatos aceitos: {formats}.',
+    'status.duplicate_files': '{count} arquivo(s) duplicado(s) já na fila ignorado(s) ({names}).',
+    'status.added_with_skips': '{added} arquivo(s) adicionado(s). {details}',
+    'status.busy_drop':
+      'A análise está em andamento. Aguarde concluir ou cancele antes de adicionar mais arquivos.',
+    'status.batch_partial_failed':
+      '{succeeded} de {total} arquivos concluídos; {failed} falharam. Veja os detalhes abaixo.',
+    'status.batch_all_failed':
+      'Todos os {failed} arquivos falharam na análise. Veja os detalhes abaixo.',
+    'batch.failed': 'com erro',
+    'batch.status_error': 'Erro',
+    'batch.error_heading': 'Falha na análise',
+  },
+};
+for (const [lang, labels] of Object.entries(UPLOAD_VALIDATION_LABELS)) {
+  if (translations[lang]) Object.assign(translations[lang], labels);
+}
+
 const SUPPORTED_LANGS = Object.keys(translations);
 // Language the server rendered this document in. Title and description are
 // already localized in the HTML for that language, so they are only rewritten
