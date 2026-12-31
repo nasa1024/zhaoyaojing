@@ -24,7 +24,7 @@ export function setHistoryEnabled(enabled) {
 export function saveHistory(results) {
   if (!isHistoryEnabled()) return;
   const existing = loadHistoryRaw();
-  const newItems = results.map(({ file, report }) => ({
+  const newItems = results.map(({ file, report, rawReport, frameAnalysisFailed }) => ({
     name: file.name,
     size: file.size,
     confidence: report.overall_confidence || 'none',
@@ -32,6 +32,8 @@ export function saveHistory(results) {
     signals: (report.signals || []).length,
     ts: Date.now(),
     report,
+    ...(rawReport ? { rawReport } : {}),
+    ...(frameAnalysisFailed ? { frameAnalysisFailed: true } : {}),
   }));
   const merged = [...newItems, ...existing].slice(0, HISTORY_MAX);
   try {
@@ -75,6 +77,7 @@ export function renderHistory({
   t,
   locale = 'en',
   renderSingleReport,
+  localizeReport = null,
   clearBtnEl = null,
   announce = null,
 }) {
@@ -127,13 +130,22 @@ export function renderHistory({
     .join('');
 
   historyListEl.querySelectorAll('.history-item').forEach((el) => {
-    const openHistoryItem = () => {
+    const openHistoryItem = async () => {
       const idx = Number(el.dataset.idx);
       const item = loadHistoryRaw()[idx];
-      if (!item?.report) return;
+      if (!item?.report && !item?.rawReport) return;
       emptyStateEl.classList.add('hidden');
       reportEl.classList.remove('hidden');
-      renderSingleReport(item.report, { mode: 'history' });
+      const frameAnalysisFailed = Boolean(item.frameAnalysisFailed);
+      const resolvedReport =
+        item.rawReport && typeof localizeReport === 'function'
+          ? await localizeReport(item.rawReport, { frameAnalysisFailed })
+          : item.report;
+      renderSingleReport(resolvedReport, {
+        mode: 'history',
+        rawReport: item.rawReport || null,
+        frameAnalysisFailed,
+      });
       reportEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       if (typeof announce === 'function') {
         const recalledTpl = t?.('history.recalled') || 'Loaded report for {name}.';
@@ -165,6 +177,7 @@ export function renderHistory({
         t,
         locale,
         renderSingleReport,
+        localizeReport,
         clearBtnEl,
         announce,
       });

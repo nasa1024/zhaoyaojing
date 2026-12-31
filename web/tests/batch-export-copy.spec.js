@@ -333,3 +333,190 @@ test('switching language re-renders batch labels and preserves active filter and
     page.locator('.batch-item').first().locator('.receipt-actions button[data-act="text"]'),
   ).toHaveText('Copy text summary');
 });
+
+test('non-English batch clipboard copy, live langchange, and cross-locale history recall localize engine findings', async ({
+  page,
+}) => {
+  const rawEngineReports = {
+    'engine-ai.png': {
+      ai_generated: true,
+      overall_confidence: 'high',
+      file_name: 'engine-ai.png',
+      mime_type: 'image/png',
+      media_type: 'image',
+      mode: 'browser-image',
+      evidence_level: 'heuristic',
+      provenance: { state: 'unsigned', manifest: null },
+      signals: [
+        {
+          source: 'XMP',
+          confidence: 'high',
+          tool: 'Midjourney',
+          description: 'XMP AISystemUsed 记录了生成系统：Midjourney',
+          details: [{ key: 'GPS', value: '35.68,139.76' }],
+        },
+      ],
+      limitations: ['这不是万能 AI 鉴定器，只基于元数据、水印和启发式信号判断。'],
+    },
+    'engine-clean.jpg': {
+      ai_generated: false,
+      overall_confidence: 'none',
+      file_name: 'engine-clean.jpg',
+      mime_type: 'image/jpeg',
+      media_type: 'image',
+      mode: 'browser-image',
+      provenance: { state: 'unsigned', manifest: null },
+      signals: [],
+      limitations: ['未检测到 AI 信号，不等于文件一定不是 AI 生成。'],
+    },
+  };
+
+  await page.addInitScript(() => {
+    window.__copiedTexts = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: (text) => {
+          window.__copiedTexts.push(text);
+          return Promise.resolve();
+        },
+      },
+    });
+  });
+
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        const reports = ${JSON.stringify(rawEngineReports)};
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeImage(bytes, name) { return reports[name] || reports['engine-clean.jpg']; }
+        export async function analyzeMedia(bytes, name) { return reports[name] || reports['engine-clean.jpg']; }
+      `,
+    });
+  });
+
+  // 1. Run batch analysis on Japanese route (/ja/)
+  await page.goto('/ja/');
+  await page.setInputFiles('#file-input', [
+    { name: 'engine-ai.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) },
+    { name: 'engine-clean.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([255, 216, 255, 224]) },
+  ]);
+  await page.locator('#analyze-btn').click();
+  await expect(page.locator('.batch-summary')).toBeVisible();
+  await expect(page.locator('#report')).toContainText(
+    'XMP AISystemUsed に生成システムの記録があります：Midjourney',
+  );
+  await expect(page.locator('#report')).toContainText('万能なAI判定器ではありません');
+
+  // 2. Copy batch summary on /ja/ -> Japanese labels, verdicts, confidence, heuristic note, and signals
+  await page.locator('#share-btn').click();
+  const jaCopied = await page.evaluate(() => window.__copiedTexts.at(-1));
+  expect(jaCopied).toContain('ファイル: engine-ai.png');
+  expect(jaCopied).toContain('結果: AI シグナルを検出');
+  expect(jaCopied).toContain('信頼度: 高');
+  expect(jaCopied).toContain('根拠: ヒューリスティックな手がかりのみ（ファイルによる申告なし）');
+  expect(jaCopied).toContain('[高] XMP AISystemUsed に生成システムの記録があります：Midjourney');
+  expect(jaCopied).toContain('結果: AI シグナルなし');
+  expect(jaCopied).toContain('AICheck365 によりローカル解析');
+  expect(jaCopied).not.toContain('AI signals detected');
+  expect(jaCopied).not.toContain('No AI signals found');
+  expect(jaCopied).not.toContain('35.68,139.76');
+
+  // 3. Copy receipt text from first batch item on /ja/ -> Japanese receipt
+  const firstReceipt = page.locator('.batch-item').first().locator('.receipt-actions');
+  await firstReceipt.locator('button[data-act="text"]').click();
+  const jaReceiptText = await page.evaluate(() => window.__copiedTexts.at(-1));
+  expect(jaReceiptText).toContain('AICheck365 — シグナル受領書');
+  expect(jaReceiptText).toContain('処理方式: ブラウザ内ローカル処理のみ');
+  expect(jaReceiptText).not.toContain('SIGNAL RECEIPT');
+
+  // 4. Verify saved history persisted rawReport, and add a legacy history record lacking rawReport
+  await page.evaluate(() => {
+    const items = JSON.parse(localStorage.getItem('aicheck_history') || '[]');
+    items.push({
+      name: 'legacy-record.jpg',
+      size: 1024,
+      confidence: 'none',
+      ai: false,
+      signals: 0,
+      ts: Date.now() - 120_000,
+      report: {
+        ai_generated: false,
+        overall_confidence: 'none',
+        file_name: 'legacy-record.jpg',
+        mime_type: 'image/jpeg',
+        media_type: 'image',
+        provenance: { state: 'unsigned', manifest: null },
+        signals: [],
+        limitations: ['Legacy limitation text'],
+      },
+    });
+    localStorage.setItem('aicheck_history', JSON.stringify(items));
+  });
+
+  // 5. Navigate to French route (/fr/) and recall the newly saved history item -> localized to French
+  await page.goto('/fr/');
+  const savedItemBtn = page.locator('#history-list .history-item', { hasText: 'engine-ai.png' });
+  await expect(savedItemBtn).toBeVisible();
+  await savedItemBtn.click();
+  await expect(page.locator('#report')).toContainText(
+    'XMP AISystemUsed indique le système de génération : Midjourney',
+  );
+  await expect(page.locator('#report')).toContainText('Ce n’est pas un détecteur d’IA universel');
+
+  // 6. Legacy history record without rawReport still opens cleanly on /fr/
+  const legacyBtn = page.locator('#history-list .history-item', { hasText: 'legacy-record.jpg' });
+  await expect(legacyBtn).toBeVisible();
+  await legacyBtn.click();
+  await expect(page.locator('#report .case-file-name')).toHaveText('legacy-record.jpg');
+  await expect(page.locator('#report')).toContainText('Legacy limitation text');
+
+  // 7. On root route (/), recall saved history item and switch languages live via langchange
+  await page.goto('/');
+  const rootHistoryBtn = page.locator('#history-list .history-item', { hasText: 'engine-ai.png' });
+  await expect(rootHistoryBtn).toBeVisible();
+  await rootHistoryBtn.click();
+  await expect(page.locator('#report')).toContainText(
+    'XMP AISystemUsed 记录了生成系统：Midjourney',
+  );
+  await expect(page.locator('#report')).toContainText('这不是万能 AI 鉴定器');
+
+  await page.evaluate(async () => {
+    const i18n = await import('/scripts/i18n.js');
+    i18n.setLang('de');
+  });
+  await expect(page.locator('#report')).toContainText(
+    'XMP AISystemUsed nennt das erzeugende System: Midjourney',
+  );
+  await expect(page.locator('#report')).toContainText('Kein universeller KI-Detektor');
+
+  // 8. Run a batch on root route (/) and switch languages live via langchange -> batch signals & copy update
+  await page.setInputFiles('#file-input', [
+    { name: 'engine-ai.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) },
+    { name: 'engine-clean.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([255, 216, 255, 224]) },
+  ]);
+  await page.locator('#analyze-btn').click();
+  await expect(page.locator('.batch-summary')).toBeVisible();
+  await expect(page.locator('#report')).toContainText(
+    'XMP AISystemUsed nennt das erzeugende System: Midjourney',
+  );
+
+  await page.evaluate(async () => {
+    const i18n = await import('/scripts/i18n.js');
+    i18n.setLang('zh-CN');
+  });
+  await expect(page.locator('#report')).toContainText(
+    'XMP AISystemUsed 记录了生成系统：Midjourney',
+  );
+  await expect(page.locator('#report')).toContainText('这不是万能 AI 鉴定器');
+
+  await page.locator('#share-btn').click();
+  const zhCopied = await page.evaluate(() => window.__copiedTexts.at(-1));
+  expect(zhCopied).toContain('文件: engine-ai.png');
+  expect(zhCopied).toContain('结果: 检测到 AI 信号');
+  expect(zhCopied).toContain('置信度: 高');
+  expect(zhCopied).toContain('[高] XMP AISystemUsed 记录了生成系统：Midjourney');
+  expect(zhCopied).toContain('由 AICheck365 本地分析');
+});
