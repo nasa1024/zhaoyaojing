@@ -2214,6 +2214,8 @@ const URL_AND_PREVIEW_LABELS = {
     'status.url_http_error': '无法获取该链接（服务器返回错误状态）。',
     'status.url_unsupported': '该链接返回的不是受支持的图片或视频格式（请使用直链而非网页地址）。',
     'status.url_too_large': '远程媒体超出浏览器本地读取大小限制，请下载后本地选择。',
+    'status.url_timeout': '远程链接请求超时（超过 25 秒），请重试或下载后本地选择。',
+    'status.url_cancelled': '已取消链接加载。',
     'preview.label': '媒体预览',
   },
   'zh-TW': {
@@ -2231,6 +2233,8 @@ const URL_AND_PREVIEW_LABELS = {
     'status.url_http_error': '無法取得該連結（伺服器回傳錯誤狀態）。',
     'status.url_unsupported': '該連結回傳的不是支援的圖片或影片格式（請使用直連而非網頁位址）。',
     'status.url_too_large': '遠端媒體超出瀏覽器本機讀取大小限制，請下載後本機選取。',
+    'status.url_timeout': '遠端連結請求逾時（超過 25 秒），請重試或下載後本機選取。',
+    'status.url_cancelled': '已取消連結載入。',
     'preview.label': '媒體預覽',
   },
   en: {
@@ -2250,6 +2254,9 @@ const URL_AND_PREVIEW_LABELS = {
       'This URL did not return a supported image or video file (use a direct media URL, not a web page).',
     'status.url_too_large':
       'This remote media exceeds the browser fetch size limit. Save it locally and select the file instead.',
+    'status.url_timeout':
+      'Fetching this URL timed out after 25 seconds. Retry the link or download the file locally.',
+    'status.url_cancelled': 'URL fetch cancelled.',
     'preview.label': 'Media preview',
   },
   ja: {
@@ -2269,6 +2276,9 @@ const URL_AND_PREVIEW_LABELS = {
       'この URL は対応する画像/動画ファイルではありません（ウェブページではなく直リンクを指定してください）。',
     'status.url_too_large':
       'リモートファイルがブラウザ取得の上限サイズを超えています。保存してからローカルファイルを選択してください。',
+    'status.url_timeout':
+      'URL の取得が 25 秒でタイムアウトしました。再試行するか、ファイルを保存してローカルから選択してください。',
+    'status.url_cancelled': 'URL の取得をキャンセルしました。',
     'preview.label': 'メディアプレビュー',
   },
   ko: {
@@ -2288,6 +2298,9 @@ const URL_AND_PREVIEW_LABELS = {
       '지원되는 이미지 또는 비디오 파일이 아닙니다(웹페이지가 아닌 직접 미디어 URL을 사용하세요).',
     'status.url_too_large':
       '원격 미디어가 브라우저 가져오기 크기 제한을 초과합니다. 로컬에 저장한 후 파일을 선택하세요.',
+    'status.url_timeout':
+      'URL 가져오기가 25초 후 시간 초과되었습니다. 다시 시도하거나 파일을 로컬에 저장해 선택하세요.',
+    'status.url_cancelled': 'URL 가져오기가 취소되었습니다.',
     'preview.label': '미디어 미리보기',
   },
   de: {
@@ -2308,6 +2321,9 @@ const URL_AND_PREVIEW_LABELS = {
       'Diese URL liefert kein unterstütztes Bild- oder Videoformat (bitte eine direkte Datei-URL verwenden).',
     'status.url_too_large':
       'Die Datei überschreitet das Größenlimit für den Browser-Abruf. Bitte lokal speichern und auswählen.',
+    'status.url_timeout':
+      'Zeitüberschreitung beim Abrufen der URL nach 25 Sekunden. Bitte erneut versuchen oder die Datei lokal speichern.',
+    'status.url_cancelled': 'URL-Abruf abgebrochen.',
     'preview.label': 'Medienvorschau',
   },
   fr: {
@@ -2327,6 +2343,9 @@ const URL_AND_PREVIEW_LABELS = {
       'Cette URL ne renvoie pas un fichier image ou vidéo pris en charge (utilisez un lien direct).',
     'status.url_too_large':
       'Ce média distant dépasse la taille maximale autorisée. Enregistrez-le localement puis sélectionnez-le.',
+    'status.url_timeout':
+      'Le chargement de cette URL a expiré après 25 secondes. Réessayez ou enregistrez le fichier localement.',
+    'status.url_cancelled': 'Chargement de l’URL annulé.',
     'preview.label': 'Aperçu du média',
   },
   es: {
@@ -2347,6 +2366,9 @@ const URL_AND_PREVIEW_LABELS = {
       'Esta URL no devuelve una imagen o video compatible (usa un enlace directo al archivo).',
     'status.url_too_large':
       'El archivo remoto supera el límite de tamaño del navegador. Guárdalo localmente y selecciónalo.',
+    'status.url_timeout':
+      'La descarga de esta URL superó el tiempo límite de 25 segundos. Reintenta o guarda el archivo localmente.',
+    'status.url_cancelled': 'Descarga de URL cancelada.',
     'preview.label': 'Vista previa',
   },
   'pt-BR': {
@@ -2366,6 +2388,9 @@ const URL_AND_PREVIEW_LABELS = {
       'Esta URL não retornou uma imagem ou vídeo suportado (use um link direto para o arquivo).',
     'status.url_too_large':
       'A mídia remota excede o limite de tamanho do navegador. Salve localmente e selecione o arquivo.',
+    'status.url_timeout':
+      'O carregamento desta URL excedeu o tempo limite de 25 segundos. Tente novamente ou salve o arquivo localmente.',
+    'status.url_cancelled': 'Carregamento da URL cancelado.',
     'preview.label': 'Pré-visualização',
   },
 };

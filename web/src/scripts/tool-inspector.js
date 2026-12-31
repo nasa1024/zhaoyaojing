@@ -753,6 +753,7 @@ function initToolInspector() {
   const urlForm = mount.querySelector('#tool-url-form');
   const urlInput = mount.querySelector('#tool-url-input');
   const urlBtn = mount.querySelector('#tool-url-btn');
+  const urlCancelBtn = mount.querySelector('#tool-url-cancel-btn');
   const statusEl = mount.querySelector('#tool-status');
   const outEl = mount.querySelector('#tool-output');
   const filterEl = mount.querySelector('#tool-filter');
@@ -782,6 +783,7 @@ function initToolInspector() {
   let lastFile = null;
   let isRunning = false;
   let isFetchingUrl = false;
+  let activeUrlAbortController = null;
   let announcerMod = null;
   let filterDebounceTimer = null;
 
@@ -812,6 +814,11 @@ function initToolInspector() {
     if (urlBtn) {
       urlBtn.disabled = busy;
       urlBtn.textContent = isFetchingUrl ? L.urlLoading || 'Loading…' : L.urlButton || 'Load URL';
+    }
+    if (urlCancelBtn) {
+      urlCancelBtn.classList.toggle('hidden', !isFetchingUrl);
+      urlCancelBtn.disabled = !isFetchingUrl;
+      urlCancelBtn.textContent = L.urlCancel || 'Cancel';
     }
   }
 
@@ -1047,6 +1054,18 @@ function initToolInspector() {
               'This remote media exceeds the browser fetch size limit. Save it locally and select the file instead.',
             opts: { isError: true },
           };
+        case 'timeout':
+          return {
+            message:
+              L.urlTimeout ||
+              'Fetching this URL timed out. Check the link or download the file locally and retry.',
+            opts: { isError: true },
+          };
+        case 'aborted':
+          return {
+            message: L.urlCancelled || 'URL fetch cancelled.',
+            opts: { isError: false },
+          };
         default:
           break;
       }
@@ -1057,18 +1076,46 @@ function initToolInspector() {
     };
   }
 
+  function abortActiveUrlFetch(reason = 'superseded') {
+    const controller = activeUrlAbortController;
+    if (!controller) return false;
+    activeUrlAbortController = null;
+    isFetchingUrl = false;
+    controller.abort(reason);
+    syncUrlControls();
+    if (reason === 'user') {
+      const { message, opts } = statusForToolUrlError(
+        new MediaUrlError('aborted', 'Fetch aborted.'),
+      );
+      setStatus(message, opts);
+    }
+    return true;
+  }
+
   async function loadFromUrl(rawUrl) {
     if (isRunning || isFetchingUrl) return;
+    const controller = new AbortController();
+    activeUrlAbortController = controller;
     isFetchingUrl = true;
     syncUrlControls();
     setStatus(L.urlFetching || 'Fetching remote media directly in your browser…');
     let fetchedFile;
     try {
-      const { file } = await fetchRemoteMedia(rawUrl, acceptRules);
+      const { file } = await fetchRemoteMedia(rawUrl, {
+        ...acceptRules,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || activeUrlAbortController !== controller) return;
       fetchedFile = file;
       if (urlInput) urlInput.value = '';
     } catch (err) {
-      if (err?.code === 'aborted') return;
+      if (err?.code === 'aborted' || controller.signal.aborted) {
+        if (controller.signal.reason !== 'superseded' && controller.signal.reason !== 'user') {
+          const { message, opts } = statusForToolUrlError(err);
+          setStatus(message, opts);
+        }
+        return;
+      }
       const { message, opts } = statusForToolUrlError(err);
       setStatus(message, opts);
       ga('analysis_error', {
@@ -1077,8 +1124,11 @@ function initToolInspector() {
       });
       return;
     } finally {
-      isFetchingUrl = false;
-      syncUrlControls();
+      if (activeUrlAbortController === controller) {
+        activeUrlAbortController = null;
+        isFetchingUrl = false;
+        syncUrlControls();
+      }
     }
 
     if (fetchedFile) {
@@ -1096,6 +1146,11 @@ function initToolInspector() {
     loadFromUrl(urlInput?.value || '');
   });
 
+  urlCancelBtn?.addEventListener('click', () => {
+    if (!isFetchingUrl || !activeUrlAbortController) return;
+    abortActiveUrlFetch('user');
+  });
+
   function extractPastedFile(clipboardData) {
     if (!clipboardData) return null;
     if (clipboardData.items?.length) {
@@ -1110,11 +1165,12 @@ function initToolInspector() {
   }
 
   document.addEventListener('paste', (e) => {
-    if (isRunning || isFetchingUrl) return;
+    if (isRunning) return;
     if (isEditableElement(e.target) || isEditableElement(document.activeElement)) return;
     const pastedFile = extractPastedFile(e.clipboardData);
     if (pastedFile) {
       e.preventDefault();
+      if (isFetchingUrl) abortActiveUrlFetch('superseded');
       if (fileInput) fileInput.value = '';
       ga('file_select', {
         file_category: fileCategory(pastedFile),
@@ -1124,6 +1180,7 @@ function initToolInspector() {
       run(pastedFile);
       return;
     }
+    if (isFetchingUrl) return;
     const pastedUrl = extractClipboardUrl(e.clipboardData);
     if (pastedUrl) {
       e.preventDefault();
@@ -1135,6 +1192,7 @@ function initToolInspector() {
   fileInput?.addEventListener('change', (e) => {
     const f = e.target.files?.[0];
     if (f) {
+      if (isFetchingUrl) abortActiveUrlFetch('superseded');
       ga('file_select', {
         file_category: fileCategory(f),
         mime_group: mimeGroup(f.type || guessMime(f.name)),
@@ -1159,6 +1217,7 @@ function initToolInspector() {
   dropZone?.addEventListener('drop', (e) => {
     const f = e.dataTransfer?.files?.[0];
     if (f) {
+      if (isFetchingUrl) abortActiveUrlFetch('superseded');
       ga('file_select', {
         file_category: fileCategory(f),
         mime_group: mimeGroup(f.type || guessMime(f.name)),
@@ -1277,6 +1336,7 @@ function initToolInspector() {
   sampleBtns.forEach((btn) => {
     const loadSample = async () => {
       if (sampleRunning || isRunning) return;
+      if (isFetchingUrl) abortActiveUrlFetch('superseded');
       const sampleUrl = btn.getAttribute('data-sample-url');
       const sampleName =
         btn.getAttribute('data-sample-name') || sampleUrl?.split('/').pop() || 'sample.jpg';
