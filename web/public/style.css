@@ -2039,15 +2039,22 @@ select:focus-visible {
 
 /* ─── Content area link styling ─── */
 
-.content-article a:not(.primary):not(.cta-btn),
-.content-section a:not(.primary):not(.cta-btn) {
+.content-article a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule),
+.content-section a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule) {
   color: var(--accent-text);
-  text-decoration: none;
+  text-decoration: underline;
 }
 
-.content-article a:not(.primary):not(.cta-btn):hover,
-.content-section a:not(.primary):not(.cta-btn):hover {
+.content-article a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule):hover,
+.content-section a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule):hover {
   text-decoration: underline;
+}
+
+.content-article .article-toc-links a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule),
+.content-article .related-links a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule),
+.content-section .article-toc-links a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule),
+.content-section .related-links a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule) {
+  text-decoration: none;
 }
 
 /* ─── Static (non-link) platform cards ─── */

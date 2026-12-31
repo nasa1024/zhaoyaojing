@@ -14,22 +14,31 @@ git config core.hooksPath .githooks
 
 ## Rust Checks (Repository Root)
 
-Requires Rust 1.86+ with `rustfmt` and `clippy` components installed.
+Requires Rust 1.86+ with `rustfmt` and `clippy` components and the `wasm32-unknown-unknown` target installed (`rustup target add wasm32-unknown-unknown`).
 
 ```bash
+# Install WASM target (once per environment, CI: wasm job)
+rustup target add wasm32-unknown-unknown
+
 # Formatting check (CI: lint job)
 cargo fmt -- --check
 
 # Strict Clippy lint across library, binary, and test targets (CI: lint job)
 cargo clippy --all-targets -- -D warnings
 
+# Strict Clippy lint for the browser WASM library target (CI: wasm job)
+cargo clippy --target wasm32-unknown-unknown --lib -- -D warnings
+
 # Non-LFS test suite (CI: test (ubuntu-latest) job on PRs/pushes, test-macos on main pushes/weekly schedule)
 # Git LFS fixtures (videos and most AI images) are not present on the remote,
 # so CI runs only targets that use non-LFS fixtures.
-cargo test --lib --bins --test attribution --test audio_detection --test audio_id3
+cargo test --lib --bins --test attribution --test audio_detection --test audio_id3 --test large_media_perf
 
 # Release build verification (CI: test (ubuntu-latest) job)
 cargo build --release
+
+# Crate packaging and publish dry run (Release CI: verify job)
+cargo publish --dry-run --locked
 ```
 
 ## Web Checks (`web/`)
@@ -70,7 +79,12 @@ npm test
 
 - Merges to `main` touching `web/**`, `wrangler.toml`, or `.github/workflows/deploy-web.yml` automatically build `web/dist`, run SEO QA, run `npm run test:worker` and `npm run check:worker`, and deploy the `aicheck365` Worker to `www.aicheck365.com` via the GitHub `production` environment.
 - Maintainers can also trigger a manual redeploy via `workflow_dispatch` in GitHub Actions without pushing an empty commit.
-- Deployment requires `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets in GitHub Actions (repository or `production` environment secrets). Keep runtime Worker secrets such as `AFFILIATE_LINKS_JSON` managed in Cloudflare (`npx wrangler secret put AFFILIATE_LINKS_JSON`) rather than in this repository.
+- To enable production deployments, configure both required secrets in the GitHub `production` environment:
+  1. Open the repository on GitHub and go to **Settings -> Environments -> `production`**.
+  2. Under **Environment secrets**, click **Add environment secret** and create `CLOUDFLARE_API_TOKEN` (a Cloudflare API token with Workers Scripts edit permissions).
+  3. Add a second environment secret named `CLOUDFLARE_ACCOUNT_ID` (your Cloudflare account ID).
+- Until both `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are configured, `push` runs to `main` still run build, SEO QA, `npm run test:worker`, and `npm run check:worker`, then skip the Cloudflare deploy step with a `::warning::` annotation and job summary notice. Manual `workflow_dispatch` runs fail fast with an error listing the missing secret(s).
+- Keep runtime Worker secrets such as `AFFILIATE_LINKS_JSON` managed in Cloudflare (`npx wrangler secret put AFFILIATE_LINKS_JSON`) rather than in this repository.
 - Do not enable Cloudflare Git auto-deploys alongside `.github/workflows/deploy-web.yml` to avoid duplicate concurrent production deployments.
 
 ### Additional `web/package.json` Scripts
