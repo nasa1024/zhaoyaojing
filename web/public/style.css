@@ -3508,6 +3508,14 @@ body[data-theme="light"] .theme-btn .icon-moon { display: block; }
   height: 36px;
   border-radius: 8px;
 }
+.media-thumb--audio-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--accent, var(--text));
+}
 .file-chip:has(.media-thumb--chip) {
   padding-left: 6px;
 }
@@ -3537,12 +3545,20 @@ body[data-theme="light"] .theme-btn .icon-moon { display: block; }
 .report-preview[data-preview-kind="video"] {
   width: 168px;
 }
+.report-preview[data-preview-kind="audio"] {
+  width: min(100%, 280px);
+  padding: 6px 8px;
+}
 .report-preview-media {
   display: block;
   width: 100%;
   max-height: 128px;
   object-fit: contain;
   background: var(--surface-2, rgb(var(--overlay-rgb) / 0.06));
+}
+.report-preview-audio {
+  height: 40px;
+  background: transparent;
 }
 
 .tool-preview-card {
@@ -3601,6 +3617,7 @@ body[data-theme="light"] .theme-btn .icon-moon { display: block; }
   }
   .report-preview,
   .report-preview[data-preview-kind="video"],
+  .report-preview[data-preview-kind="audio"],
   .tool-preview-media-wrap,
   .tool-preview-card[data-preview-kind="video"] .tool-preview-media-wrap {
     width: 100%;
