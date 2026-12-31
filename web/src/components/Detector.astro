@@ -10,7 +10,8 @@ const detectorCopy = {
     aria: '点击选择图片或视频',
     zoneTitle: '点击、拖拽或粘贴图片/视频到此处',
     pasteHint: '支持 Ctrl+V / ⌘V 粘贴 · 单个文件拖入或粘贴即自动检测',
-    formats: '支持 JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · 可多选',
+    formats:
+      '支持 JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A · 可多选',
     button: '开始检测',
     cancel: '取消',
     init: '正在初始化…',
@@ -39,7 +40,7 @@ const detectorCopy = {
     zoneTitle: 'Click, drag, or paste an image/video here',
     pasteHint: 'Supports Ctrl+V / ⌘V paste · Single drop or paste auto-analyzes',
     formats:
-      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · multiple files supported',
+      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A · multiple files supported',
     button: 'Analyze',
     cancel: 'Cancel',
     init: 'Initializing…',
@@ -67,7 +68,8 @@ const detectorCopy = {
     aria: '画像または動画を選択',
     zoneTitle: '画像/動画をクリック、ドラッグ、または貼り付け',
     pasteHint: 'Ctrl+V / ⌘V で貼り付け対応 · 1件のドロップ/貼り付けで自動検出',
-    formats: 'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · 複数選択可',
+    formats:
+      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A · 複数選択可',
     button: '検出開始',
     cancel: 'キャンセル',
     init: '初期化中…',
@@ -95,7 +97,8 @@ const detectorCopy = {
     aria: '이미지 또는 비디오 선택',
     zoneTitle: '이미지/동영상을 클릭, 드래그 또는 붙여넣기',
     pasteHint: 'Ctrl+V / ⌘V 붙여넣기 지원 · 단일 파일 드롭/붙여넣기 시 자동 분석',
-    formats: 'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · 여러 파일 지원',
+    formats:
+      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A · 여러 파일 지원',
     button: '분석 시작',
     cancel: '취소',
     init: '초기화 중…',
@@ -124,7 +127,7 @@ const detectorCopy = {
     zoneTitle: 'Bild/Video anklicken, hierher ziehen oder einfügen',
     pasteHint: 'Strg+V / ⌘V unterstützt · Einzelne Datei startet Analyse automatisch',
     formats:
-      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · mehrere Dateien möglich',
+      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A · mehrere Dateien möglich',
     button: 'Analysieren',
     cancel: 'Abbrechen',
     init: 'Initialisierung…',
@@ -153,7 +156,7 @@ const detectorCopy = {
     zoneTitle: 'Cliquez, glissez ou collez une image/vidéo ici',
     pasteHint: 'Ctrl+V / ⌘V pris en charge · Analyse auto pour un fichier unique',
     formats:
-      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · fichiers multiples',
+      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A · fichiers multiples',
     button: 'Analyser',
     cancel: 'Annuler',
     init: 'Initialisation…',
@@ -182,7 +185,7 @@ const detectorCopy = {
     zoneTitle: 'Haz clic, arrastra o pega una imagen/video aquí',
     pasteHint: 'Admite Ctrl+V / ⌘V · Un solo archivo se analiza automáticamente',
     formats:
-      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · varios archivos',
+      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A · varios archivos',
     button: 'Analizar',
     cancel: 'Cancelar',
     init: 'Inicializando…',
@@ -211,7 +214,7 @@ const detectorCopy = {
     zoneTitle: 'Clique, arraste ou cole uma imagem/vídeo aqui',
     pasteHint: 'Suporta Ctrl+V / ⌘V · Arquivo único inicia análise automaticamente',
     formats:
-      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI · múltiplos arquivos',
+      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A · múltiplos arquivos',
     button: 'Analisar',
     cancel: 'Cancelar',
     init: 'Inicializando…',
@@ -379,8 +382,10 @@ const signalTypes = SIGNAL_TYPES[lang] ?? SIGNAL_TYPES.en;
 const isChineseLocale = lang === 'zh-CN' || lang === 'zh-TW';
 const platformNames = [
   'Adobe Firefly',
+  'AIVA',
   'Automatic1111 / A1111',
   'Bing Image Creator',
+  'Boomy',
   'Canva AI',
   'ComfyUI',
   'Copilot Designer',
@@ -388,6 +393,7 @@ const platformNames = [
   'DALL-E / OpenAI',
   'DeepAI',
   'DreamStudio',
+  'ElevenLabs',
   'Flux',
   'Fooocus',
   'Genmo',
@@ -405,6 +411,7 @@ const platformNames = [
   'Meta AI',
   'Microsoft Designer',
   'Midjourney',
+  'Mubert',
   'NightCafe',
   'NovelAI',
   'Pika',
@@ -414,8 +421,11 @@ const platformNames = [
   'Runway',
   'Seedream',
   'Sora',
+  'SoundRaw',
   'Stability AI',
   'Stable Diffusion',
+  'Suno',
+  'Udio',
   'Vidu',
   'Wan',
 ];
@@ -432,7 +442,7 @@ const platformNames = [
         id="file-input"
         type="file"
         multiple
-        accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff,video/mp4,video/quicktime,video/webm,video/x-msvideo,.mp4,.mov,.m4v,.webm,.avi"
+        accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff,video/mp4,video/quicktime,video/webm,video/x-msvideo,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/m4a,audio/x-m4a,.mp4,.mov,.m4v,.webm,.avi,.mp3,.wav,.m4a"
         aria-labelledby="upload-zone-title"
         aria-describedby="upload-zone-formats upload-zone-paste-hint"
       />
@@ -591,6 +601,12 @@ const platformNames = [
       <li>video/x-m4v</li>
       <li>video/webm</li>
       <li>video/x-msvideo</li>
+      <li>audio/mpeg</li>
+      <li>audio/wav</li>
+      <li>audio/x-wav</li>
+      <li>audio/mp4</li>
+      <li>audio/m4a</li>
+      <li>audio/x-m4a</li>
     </ul>
   </div>
 </section>

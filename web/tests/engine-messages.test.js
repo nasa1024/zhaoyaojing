@@ -23,11 +23,9 @@ test('every detector sentence in the Rust engine has an English translation', as
 
   const limitationBlocks =
     [...web.matchAll(/limitations: vec!\[([\s\S]*?)\]/g)].map((match) => match[1]).join('\n') +
-    (web
-      .match(/这不是万能 AI 鉴定器，只基于[\s\S]*?抽帧和文件大小影响。"/)?.[0]
-      .replace(/^/, '"') ?? '');
+    web.slice(web.indexOf('fn media_limitations'), web.indexOf('fn js_err'));
   const limitations = strings(limitationBlocks);
-  assert.ok(limitations.length >= 8, `found ${limitations.length} limitations`);
+  assert.ok(limitations.length >= 10, `found ${limitations.length} limitations`);
   for (const message of limitations)
     assert.doesNotMatch(translateLimitation(message, 'en'), CJK, message);
 
