@@ -14,19 +14,25 @@ git config core.hooksPath .githooks
 
 ## Rust Checks (Repository Root)
 
-Requires Rust 1.86+ with `rustfmt` and `clippy` components installed.
+Requires Rust 1.86+ with `rustfmt` and `clippy` components and the `wasm32-unknown-unknown` target installed (`rustup target add wasm32-unknown-unknown`).
 
 ```bash
+# Install WASM target (once per environment, CI: wasm job)
+rustup target add wasm32-unknown-unknown
+
 # Formatting check (CI: lint job)
 cargo fmt -- --check
 
 # Strict Clippy lint across library, binary, and test targets (CI: lint job)
 cargo clippy --all-targets -- -D warnings
 
+# Strict Clippy lint for the browser WASM library target (CI: wasm job)
+cargo clippy --target wasm32-unknown-unknown --lib -- -D warnings
+
 # Non-LFS test suite (CI: test (ubuntu-latest) job on PRs/pushes, test-macos on main pushes/weekly schedule)
 # Git LFS fixtures (videos and most AI images) are not present on the remote,
 # so CI runs only targets that use non-LFS fixtures.
-cargo test --lib --bins --test attribution --test audio_detection --test audio_id3
+cargo test --lib --bins --test attribution --test audio_detection --test audio_id3 --test large_media_perf
 
 # Release build verification (CI: test (ubuntu-latest) job)
 cargo build --release
