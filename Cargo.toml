@@ -32,6 +32,7 @@ path = "src/main.rs"
 [dependencies]
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 kamadak-exif = "0.6"
+memchr = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
