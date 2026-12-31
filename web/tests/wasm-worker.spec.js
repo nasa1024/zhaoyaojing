@@ -6,6 +6,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const VERIFIED_IMAGE = path.join(__dirname, '../public/samples/verified-ai-credentials.jpg');
 const UNBOXING_VIDEO = path.join(__dirname, '../public/samples/unboxing-video.mp4');
 const PNG_SAMPLE = path.join(__dirname, '../public/samples/generation-parameters.png');
+const SUNO_MP3 = path.join(__dirname, '../../tests/fixtures/ai_suno.mp3');
 
 test('runs real WASM video analysis in a single dedicated module Web Worker without main-thread stalls', async ({
   page,
@@ -248,4 +249,58 @@ test('ai-image-metadata-viewer runs composite inspectAllImageMetadata in worker 
   expect(result.report?.supported).toBe(true);
   expect(result.report?.fields?.length || result.report?.blobs?.length).toBeGreaterThan(0);
   expect(result.report?.c2pa).toBeTruthy();
+});
+
+test('analyzes real MP3 audio locally in WASM worker, renders inline audio player, and routes M4A without video frame extraction', async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const pageErrors = [];
+  page.on('pageerror', (err) => pageErrors.push(err));
+
+  await page.addInitScript(() => {
+    window.__videoFrameExtractorCalls = 0;
+    window.__AICHECK_TEST_FRAME_EXTRACTOR__ = async () => {
+      window.__videoFrameExtractorCalls += 1;
+      return [];
+    };
+  });
+
+  await page.goto('/en/');
+  await expect(page.locator('#status')).toContainText('Ready');
+
+  await page.setInputFiles('#file-input', SUNO_MP3);
+  await page.locator('#analyze-btn').click();
+  await expect(page.locator('#status')).toContainText('Analysis complete.', { timeout: 60000 });
+  await expect(page.locator('#report')).toBeVisible();
+  await expect(page.locator('#report .case-file-name')).toContainText('ai_suno.mp3');
+  await expect(page.locator('#report')).toContainText(/suno/i);
+  await expect(page.locator('#report .signal-source').first()).toHaveText('ID3');
+  await expect(page.locator('#report')).toContainText('audio/mpeg');
+  await expect(
+    page.locator('#report .report-preview[data-preview-kind="audio"] audio[controls]'),
+  ).toBeVisible();
+
+  // Verify M4A clip with ftyp M4A brand routes as audio and does NOT trigger video frame extraction.
+  await page.locator('#file-meta .queue-clear-btn, #file-meta .file-chip-remove').first().click();
+  const m4aBytes = Buffer.from([
+    0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20, 0x00, 0x00, 0x00, 0x00,
+    0x4d, 0x34, 0x41, 0x20, 0x69, 0x73, 0x6f, 0x6d,
+  ]);
+  await page.setInputFiles('#file-input', {
+    name: 'voice-memo.m4a',
+    mimeType: 'audio/mp4',
+    buffer: m4aBytes,
+  });
+  await page.locator('#analyze-btn').click();
+  await expect(page.locator('#status')).toContainText('Analysis complete.', { timeout: 60000 });
+  await expect(page.locator('#report .case-file-name')).toContainText('voice-memo.m4a');
+  await expect(page.locator('#report')).toContainText('audio/mp4');
+  await expect(
+    page.locator('#report .report-preview[data-preview-kind="audio"] audio[controls]'),
+  ).toBeVisible();
+
+  const frameExtractorCalls = await page.evaluate(() => window.__videoFrameExtractorCalls);
+  expect(frameExtractorCalls).toBe(0);
+  expect(pageErrors).toHaveLength(0);
 });

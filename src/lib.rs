@@ -28,11 +28,13 @@
 
 mod aigc_core;
 mod attribution_core;
+mod audio_spectral_core;
 mod c2pa_core;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod detector;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod i18n;
+mod id3_metadata_core;
 pub mod known_tools;
 mod metadata_core;
 mod mp4_metadata_core;
@@ -40,6 +42,7 @@ mod png_text_core;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod scanner;
 mod watermark_core;
+mod wav_metadata_core;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 mod web_c2pa;

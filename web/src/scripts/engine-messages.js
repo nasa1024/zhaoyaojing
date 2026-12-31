@@ -112,6 +112,32 @@ const LIMITATIONS = [
       'A análise de quadros no navegador pode ser afetada por transcodificação, redimensionamento e qualidade da extração.',
     ),
   ],
+  [
+    '音频频谱 FFT 分析仅适用于未压缩的 16-bit PCM WAV 文件，不适用于 MP3 或 M4A 压缩音频。',
+    table(
+      'Spectral FFT analysis applies only to uncompressed 16-bit PCM WAV files, not compressed MP3 or M4A audio.',
+      '音訊頻譜 FFT 分析僅適用於未壓縮的 16-bit PCM WAV 檔案，不適用於 MP3 或 M4A 壓縮音訊。',
+      'スペクトル FFT 解析は非圧縮の 16-bit PCM WAV ファイルのみが対象で、MP3 や M4A などの圧縮音声には適用されません。',
+      '스펙트럼 FFT 분석은 무압축 16-bit PCM WAV 파일에만 적용되며 MP3나 M4A 압축 오디오에는 적용되지 않습니다.',
+      'Die spektrale FFT-Analyse gilt nur für unkomprimierte 16-Bit-PCM-WAV-Dateien, nicht für komprimiertes MP3- oder M4A-Audio.',
+      'L’analyse spectrale FFT s’applique uniquement aux fichiers WAV PCM 16 bits non compressés, pas aux fichiers audio compressés MP3 ou M4A.',
+      'El análisis espectral FFT solo se aplica a archivos WAV PCM de 16 bits sin comprimir, no a audio comprimido MP3 o M4A.',
+      'A análise espectral FFT aplica-se apenas a arquivos WAV PCM de 16 bits sem compressão, não a áudio comprimido MP3 ou M4A.',
+    ),
+  ],
+  [
+    '音频经过有损压缩、重新编码或平台转码后，C2PA、ID3、WAV RIFF 或 M4A 容器元数据可能会被移除。',
+    table(
+      'Lossy compression, re-encoding or platform transcoding can remove C2PA, ID3, WAV RIFF or M4A container metadata.',
+      '音訊經過有損壓縮、重新編碼或平台轉檔後，C2PA、ID3、WAV RIFF 或 M4A 容器中繼資料可能會被移除。',
+      '非可逆圧縮、再エンコード、プラットフォームでの変換を経ると、C2PA・ID3・WAV RIFF・M4A コンテナのメタデータが失われることがあります。',
+      '손실 압축, 재인코딩 또는 플랫폼 트랜스코딩을 거치면 C2PA, ID3, WAV RIFF 또는 M4A 컨테이너 메타데이터가 제거될 수 있습니다.',
+      'Verlustbehaftete Kompression, erneutes Kodieren oder Plattform-Transcoding können C2PA-, ID3-, WAV-RIFF- oder M4A-Container-Metadaten entfernen.',
+      'La compression avec perte, le réencodage ou le transcodage par une plateforme peuvent supprimer les métadonnées C2PA, ID3, WAV RIFF ou M4A.',
+      'La compresión con pérdida, la recodificación o la transcodificación en plataformas pueden eliminar los metadatos C2PA, ID3, WAV RIFF o M4A.',
+      'A compressão com perda, recodificação ou transcodificação em plataformas pode remover metadados C2PA, ID3, WAV RIFF ou M4A.',
+    ),
+  ],
 ];
 
 // {0}, {1} are the values captured from the engine message.
@@ -286,6 +312,46 @@ const SIGNAL_TEMPLATES = {
     'Faltan en EXIF los campos habituales de cámara, algo más común en imágenes de IA.',
     'Faltam no EXIF os campos comuns de câmera, o que é mais frequente em saídas de IA.',
   ),
+  id3Comment: table(
+    'ID3 comment (COMM) matches a known AI tool: {0}',
+    'ID3 COMM 註解命中已知 AI 工具：{0}',
+    'ID3 コメント（COMM）が既知のAIツールと一致しました：{0}',
+    'ID3 주석(COMM)이 알려진 AI 도구와 일치합니다: {0}',
+    'ID3-Kommentar (COMM) passt zu einem bekannten KI-Tool: {0}',
+    'Le commentaire ID3 (COMM) correspond à un outil IA connu : {0}',
+    'El comentario ID3 (COMM) coincide con una herramienta de IA conocida: {0}',
+    'O comentário ID3 (COMM) corresponde a uma ferramenta de IA conhecida: {0}',
+  ),
+  wavTts: table(
+    'Mono {0}Hz / {1}-bit WAV parameters match typical AI text-to-speech output.',
+    'WAV 單聲道 {0}Hz / {1}-bit 取樣參數與常見 AI 語音合成輸出一致。',
+    'モノラル {0}Hz / {1}-bit の WAV パラメータは一般的なAI音声合成の出力と一致します。',
+    '모노 {0}Hz / {1}-bit WAV 파라미터가 일반적인 AI 음성 합성 출력과 일치합니다.',
+    'Mono-WAV-Parameter ({0} Hz / {1} Bit) entsprechen typischer KI-Sprachsynthese.',
+    'Les paramètres WAV mono {0} Hz / {1} bits correspondent à une synthèse vocale IA typique.',
+    'Los parámetros WAV mono de {0} Hz / {1} bits coinciden con la salida típica de síntesis de voz IA.',
+    'Os parâmetros WAV mono de {0} Hz / {1} bits correspondem à saída típica de síntese de voz por IA.',
+  ),
+  audioCutoff: table(
+    'Audio spectrum shows a sharp bandwidth cutoff at {0}Hz ({2}% of {1}Hz Nyquist).',
+    '音訊頻譜在 {0}Hz 處存在陡峭頻寬截斷（佔奈奎斯特頻率 {1}Hz 的 {2}%）。',
+    '音声スペクトルに {0}Hz での急峻な帯域カットオフがあります（ナイキスト周波数 {1}Hz の {2}%）。',
+    '오디오 스펙트럼의 {0}Hz 부근에서 급격한 대역폭 차단이 감지되었습니다(나이퀴스트 주파수 {1}Hz의 {2}%).',
+    'Das Audiospektrum zeigt einen abrupten Bandbreitenabfall bei {0} Hz ({2} % der Nyquist-Frequenz {1} Hz).',
+    'Le spectre audio présente une coupure nette de bande passante à {0} Hz ({2} % de la fréquence de Nyquist {1} Hz).',
+    'El espectro de audio muestra un corte abrupto de ancho de banda en {0} Hz ({2} % de la frecuencia de Nyquist de {1} Hz).',
+    'O espectro de áudio mostra um corte acentuado de largura de banda em {0} Hz ({2}% da frequência de Nyquist de {1} Hz).',
+  ),
+  audioFlatness: table(
+    'Low spectral flatness ({0}) in low-sample-rate mono audio, consistent with some AI voice synthesis.',
+    '低取樣率單聲道音訊頻譜平坦度偏低（{0}），與部分 AI 語音合成特徵一致。',
+    '低サンプルレートのモノラル音声でスペクトル平坦度が低く（{0}）、一部のAI音声合成の特徴と一致します。',
+    '저샘플레이트 모노 오디오의 스펙트럼 평탄도가 낮아({0}) 일부 AI 음성 합성 특성과 일치합니다.',
+    'Niedrige spektrale Flachheit ({0}) bei Mono-Audio mit niedriger Abtastrate, typisch für manche KI-Sprachsynthese.',
+    'Faible planéité spectrale ({0}) dans un audio mono à faible fréquence d’échantillonnage, cohérente avec certaines voix de synthèse IA.',
+    'Baja planitud espectral ({0}) en audio mono de baja frecuencia de muestreo, coherente con cierta síntesis de voz IA.',
+    'Baixa planicidade espectral ({0}) em áudio mono de baixa taxa de amostragem, consistente com parte da síntese de voz por IA.',
+  ),
 };
 
 const SIGNAL_RULES = [
@@ -307,6 +373,13 @@ const SIGNAL_RULES = [
   [/^XMP 中发现 AIPromptInformation。$/, 'prompt'],
   [/^EXIF Artist 字段看起来像生成链路留下的哈希值。$/, 'artistHash'],
   [/^EXIF 中缺少典型相机字段，和 AI 输出更一致。$/, 'noCamera'],
+  [/^ID3 COMM 注释命中已知 AI 工具：(.+)$/s, 'id3Comment'],
+  [/^WAV 单声道 ([\d.]+)Hz \/ ([\d.]+)-bit 采样参数与常见 AI 语音合成输出一致。$/, 'wavTts'],
+  [
+    /^音频频谱在 ([\d.]+)Hz 处存在陡峭带宽截断（占奈奎斯特频率 ([\d.]+)Hz 的 ([\d.]+)%）。$/,
+    'audioCutoff',
+  ],
+  [/^低采样率单声道音频频谱平坦度偏低（([\d.]+)），与部分 AI 语音合成特征一致。$/, 'audioFlatness'],
   [/^(.+?) (?:字段)?命中(?:已知)? ?AI ?(?:视频)?(?:工具|平台)：(.+)$/s, 'tool'],
   [/^(EXIF .+?) 字段引用了 AI 工具。$/, 'toolField'],
 ];

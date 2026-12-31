@@ -4,7 +4,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test, { mock } from 'node:test';
 
-import init, { analyzeMedia, inspectExifXmp, verifyC2pa } from '../public/pkg/aicheck.js';
+import init, {
+  analyzeMedia,
+  inspectExifXmp,
+  supportedMediaCapabilities,
+  verifyC2pa,
+} from '../public/pkg/aicheck.js';
 import { deriveEvidenceState } from '../public/scripts/state.js';
 
 // The engine reads the clock from JS. The signing certificates in the fixtures
@@ -126,5 +131,158 @@ test('inspectExifXmp handles multi-byte Unicode whitespace before XMP attributes
       (f) => f.source === 'XMP' && f.key === 'xmp:CreatorTool' && f.value === 'UnicodeSpaceTest',
     ),
     'expected XMP attribute xmp:CreatorTool to be extracted',
+  );
+});
+
+function buildSyntheticWav({ channels, sampleRate, bitsPerSample, infoChunks = [], pcmSamples }) {
+  const byteRate = (sampleRate * channels * bitsPerSample) / 8;
+  const blockAlign = (channels * bitsPerSample) / 8;
+  const dataSize = pcmSamples.length * 2;
+  const infoParts = [];
+  if (infoChunks.length) {
+    infoParts.push(Buffer.from('INFO', 'ascii'));
+    for (const [key, value] of infoChunks) {
+      const valBuf = Buffer.from(value, 'utf8');
+      const paddedLen = (valBuf.length + 2) & ~1;
+      const hdr = Buffer.alloc(8);
+      hdr.write(key, 0, 4, 'ascii');
+      hdr.writeUInt32LE(paddedLen, 4);
+      const pad = Buffer.alloc(paddedLen - valBuf.length);
+      infoParts.push(hdr, valBuf, pad);
+    }
+  }
+  const infoBuf = Buffer.concat(infoParts);
+  const listSize = infoBuf.length ? 8 + infoBuf.length : 0;
+  const riffSize = 4 + 24 + listSize + 8 + dataSize;
+  const parts = [];
+  const riff = Buffer.alloc(12);
+  riff.write('RIFF', 0, 4, 'ascii');
+  riff.writeUInt32LE(riffSize, 4);
+  riff.write('WAVE', 8, 4, 'ascii');
+  parts.push(riff);
+
+  const fmt = Buffer.alloc(24);
+  fmt.write('fmt ', 0, 4, 'ascii');
+  fmt.writeUInt32LE(16, 4);
+  fmt.writeUInt16LE(1, 8);
+  fmt.writeUInt16LE(channels, 10);
+  fmt.writeUInt32LE(sampleRate, 12);
+  fmt.writeUInt32LE(byteRate, 16);
+  fmt.writeUInt16LE(blockAlign, 20);
+  fmt.writeUInt16LE(bitsPerSample, 22);
+  parts.push(fmt);
+
+  if (infoBuf.length) {
+    const listHdr = Buffer.alloc(8);
+    listHdr.write('LIST', 0, 4, 'ascii');
+    listHdr.writeUInt32LE(infoBuf.length, 4);
+    parts.push(listHdr, infoBuf);
+  }
+
+  const dataHdr = Buffer.alloc(8);
+  dataHdr.write('data', 0, 4, 'ascii');
+  dataHdr.writeUInt32LE(dataSize, 4);
+  const pcmBuf = Buffer.alloc(dataSize);
+  for (let i = 0; i < pcmSamples.length; i++) pcmBuf.writeInt16LE(pcmSamples[i], i * 2);
+  parts.push(dataHdr, pcmBuf);
+
+  return new Uint8Array(Buffer.concat(parts));
+}
+
+function buildMp4Box(type, payload) {
+  const hdr = Buffer.alloc(8);
+  hdr.writeUInt32BE(8 + payload.length, 0);
+  if (typeof type === 'string') hdr.write(type, 4, 4, 'latin1');
+  else Buffer.from(type).copy(hdr, 4, 0, 4);
+  return Buffer.concat([hdr, payload]);
+}
+
+function buildSyntheticM4a(toolValue) {
+  const ftyp = buildMp4Box('ftyp', Buffer.concat([Buffer.from('M4A \0\0\0\0M4A isom', 'ascii')]));
+  const dataPayload = Buffer.concat([
+    Buffer.from([0, 0, 0, 1, 0, 0, 0, 0]),
+    Buffer.from(toolValue, 'utf8'),
+  ]);
+  const dataBox = buildMp4Box('data', dataPayload);
+  const tooBox = buildMp4Box([0xa9, 0x74, 0x6f, 0x6f], dataBox);
+  const ilst = buildMp4Box('ilst', tooBox);
+  const meta = buildMp4Box('meta', Buffer.concat([Buffer.alloc(4), ilst]));
+  const udta = buildMp4Box('udta', meta);
+  const moov = buildMp4Box('moov', udta);
+  return new Uint8Array(Buffer.concat([ftyp, moov]));
+}
+
+test('supportedMediaCapabilities exposes audio media type, formats, and platforms', () => {
+  const caps = supportedMediaCapabilities();
+  assert.ok(caps.media_types.includes('audio'));
+  for (const fmt of ['audio/mpeg', 'audio/wav', 'audio/mp4', 'audio/m4a']) {
+    assert.ok(caps.supported_formats.includes(fmt), `missing format ${fmt}`);
+  }
+  for (const platform of ['Suno', 'Udio', 'ElevenLabs']) {
+    assert.ok(caps.supported_platforms.includes(platform), `missing platform ${platform}`);
+  }
+});
+
+test('analyzes Suno ID3 MP3 and ElevenLabs C2PA MP3 audio fixtures in WASM', async () => {
+  const sunoReport = analyzeMedia(await fixture('ai_suno.mp3'), 'ai_suno.mp3');
+  assert.equal(sunoReport.media_type, 'audio');
+  assert.equal(sunoReport.mime_type, 'audio/mpeg');
+  assert.equal(sunoReport.ai_generated, true);
+  assert.ok(
+    sunoReport.signals.some((s) => s.source === 'ID3' && s.tool === 'suno'),
+    'expected ID3 suno signal',
+  );
+
+  const elevenReport = analyzeMedia(await fixture('ai_elevenlabs.mp3'), 'ai_elevenlabs.mp3');
+  assert.equal(elevenReport.media_type, 'audio');
+  assert.equal(elevenReport.mime_type, 'audio/mpeg');
+  assert.equal(elevenReport.ai_generated, true);
+  assert.ok(
+    elevenReport.signals.some((s) => s.source === 'C2PA' && s.tool === 'elevenlabs'),
+    'expected C2PA elevenlabs signal',
+  );
+  assert.notEqual(verifyC2pa(await fixture('ai_elevenlabs.mp3'), 'audio/mpeg').state, 'unsigned');
+});
+
+test('analyzes WAV RIFF INFO, mono 24 kHz TTS heuristic, and spectral cutoff in WASM', () => {
+  const sampleRate = 24000;
+  const pcmSamples = Array.from({ length: 8192 }, (_, i) =>
+    Math.round(16000 * Math.sin((2 * Math.PI * 1000 * i) / sampleRate)),
+  );
+  const wav = buildSyntheticWav({
+    channels: 1,
+    sampleRate,
+    bitsPerSample: 16,
+    infoChunks: [['ISFT', 'ElevenLabs TTS']],
+    pcmSamples,
+  });
+
+  const report = analyzeMedia(wav, 'voice.wav');
+  assert.equal(report.media_type, 'audio');
+  assert.equal(report.mime_type, 'audio/wav');
+  assert.equal(report.ai_generated, true);
+  assert.ok(
+    report.signals.some((s) => s.source === 'WAV' && s.tool === 'elevenlabs'),
+    'expected WAV ISFT elevenlabs signal',
+  );
+  assert.ok(
+    report.signals.some((s) => s.source === 'WAV' && s.confidence === 'low'),
+    'expected WAV mono 24kHz TTS heuristic signal',
+  );
+  assert.ok(
+    report.signals.some((s) => s.source === 'SPEC'),
+    'expected SPEC bandwidth cutoff signal',
+  );
+});
+
+test('routes M4A audio through analyze_audio_report instead of video/mp4', () => {
+  const m4a = buildSyntheticM4a('Suno AI');
+  const report = analyzeMedia(m4a, 'track.m4a');
+  assert.equal(report.media_type, 'audio');
+  assert.equal(report.mime_type, 'audio/mp4');
+  assert.equal(report.ai_generated, true);
+  assert.ok(
+    report.signals.some((s) => s.source === 'MP4' && s.tool === 'suno'),
+    'expected MP4 container suno signal on M4A',
   );
 });
