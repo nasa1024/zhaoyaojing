@@ -94,10 +94,10 @@
   --info: #1d4ed8;
   --info-strong: #1e40af;
   --info-text: #1d4ed8;
-  --ok: #15803d;
+  --ok: #14532d;
   --warn: #784c07;
-  --fail: #b91c1c;
-  --fail-strong: #b91c1c;
+  --fail: #991b1b;
+  --fail-strong: #991b1b;
 
   --shadow: 0 16px 44px rgba(21,21,21,0.10);
   --focus-ring: 0 0 0 3px #3a5f0a;

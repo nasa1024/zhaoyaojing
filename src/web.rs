@@ -12,12 +12,15 @@ use crate::{
         self, Attribution, AttributionScope, Evidence, EvidenceKind, EvidenceLevel, SignalView,
         DETAIL_C2PA_VALIDATION, DETAIL_PRODUCT_ALIAS,
     },
+    audio_spectral_core::{self, SpectralHit},
     c2pa_core::{C2paHit, C2paHitKind},
+    id3_metadata_core::{self, Id3Hit, Id3HitKind},
     known_tools,
     metadata_core::{self, ExifHit, XmpHit},
     mp4_metadata_core::{self, CoreConfidence, Mp4HitKind, Mp4MetadataHit},
     png_text_core::{self, PngTextChunk},
     watermark_core::{self, InvisibleWatermarkHit, VisibleWatermarkHit, WatermarkConfidence},
+    wav_metadata_core::{self, WavHit},
     web_c2pa,
     web_c2pa_verify::{self, Provenance},
 };
@@ -69,6 +72,16 @@ const VIDEO_PLATFORMS: &[&str] = &[
     "Wan",
 ];
 
+const AUDIO_PLATFORMS: &[&str] = &[
+    "Suno",
+    "Udio",
+    "ElevenLabs",
+    "SoundRaw",
+    "AIVA",
+    "Boomy",
+    "Mubert",
+];
+
 const SUPPORTED_IMAGE_FORMATS: &[&str] = &[
     "image/jpeg",
     "image/png",
@@ -86,10 +99,27 @@ const SUPPORTED_VIDEO_FORMATS: &[&str] = &[
     "video/x-msvideo",
 ];
 
+const SUPPORTED_AUDIO_FORMATS: &[&str] = &[
+    "audio/mpeg",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/mp4",
+    "audio/m4a",
+    "audio/x-m4a",
+];
+
 /// Matched as whole words, so "taiwan", "sparkling" or "individual" do not hit
 /// a short tool name. An "ai" suffix ("KlingAI") is always accepted; other
 /// compounds in common use are listed.
 const FILENAME_PATTERNS: &[(&str, &str)] = &[
+    ("elevenlabs", "elevenlabs"),
+    ("suno", "suno"),
+    ("udio", "udio"),
+    ("soundraw", "soundraw"),
+    ("aiva", "aiva"),
+    ("mubert", "mubert"),
+    ("boomy", "boomy"),
+    ("beatoven", "beatoven"),
     ("dall-e", "dall-e"),
     ("dalle", "dall-e"),
     ("midjourney", "midjourney"),
@@ -273,6 +303,7 @@ pub fn supported_image_capabilities() -> Result<JsValue, JsValue> {
 pub fn supported_media_capabilities() -> Result<JsValue, JsValue> {
     let mut platforms: Vec<String> = IMAGE_PLATFORMS.iter().map(|s| s.to_string()).collect();
     platforms.extend(VIDEO_PLATFORMS.iter().map(|s| s.to_string()));
+    platforms.extend(AUDIO_PLATFORMS.iter().map(|s| s.to_string()));
     platforms.sort();
     platforms.dedup();
 
@@ -281,13 +312,18 @@ pub fn supported_media_capabilities() -> Result<JsValue, JsValue> {
         .map(|s| s.to_string())
         .collect();
     formats.extend(SUPPORTED_VIDEO_FORMATS.iter().map(|s| s.to_string()));
+    formats.extend(SUPPORTED_AUDIO_FORMATS.iter().map(|s| s.to_string()));
 
     let payload = BrowserCapabilities {
         supported_platforms: platforms,
         supported_formats: formats,
         supported_signal_types: supported_signal_types(),
         disclaimer: browser_disclaimer(),
-        media_types: vec!["image".to_string(), "video".to_string()],
+        media_types: vec![
+            "image".to_string(),
+            "video".to_string(),
+            "audio".to_string(),
+        ],
         limitations: media_limitations("media"),
     };
 
@@ -304,11 +340,13 @@ pub fn analyze_image(bytes: &[u8], file_name: Option<String>) -> Result<JsValue,
 pub fn analyze_media(bytes: &[u8], file_name: Option<String>) -> Result<JsValue, JsValue> {
     let report = if detect_image_mime(bytes).is_some() {
         analyze_image_report(bytes, file_name)?
+    } else if let Some(mime_type) = detect_audio_mime(bytes, file_name.as_deref()) {
+        analyze_audio_report(bytes, file_name, mime_type)
     } else if let Some(mime_type) = detect_video_mime(bytes, file_name.as_deref()) {
         analyze_video_report(bytes, file_name, mime_type)
     } else {
         return Err(JsValue::from_str(
-            "当前浏览器版仅支持常见图片和 MP4 / MOV / M4V / WebM / AVI 视频文件。",
+            "当前浏览器版仅支持常见图片、MP4 / MOV / M4V / WebM / AVI 视频和 MP3 / WAV / M4A 音频文件。",
         ));
     };
     serde_wasm_bindgen::to_value(&report).map_err(js_err)
@@ -319,6 +357,7 @@ pub fn verify_c2pa(bytes: &[u8], mime: &str) -> Result<JsValue, JsValue> {
     // The declared type comes from the file name, so trust the content first: a
     // JPEG saved as `.png` would otherwise fail to parse.
     let mime = detect_image_mime(bytes)
+        .or_else(|| detect_audio_mime(bytes, None))
         .or_else(|| detect_video_mime(bytes, None))
         .unwrap_or(mime);
     let (provenance, _) = web_c2pa_verify::read(bytes, mime);
@@ -461,6 +500,56 @@ fn analyze_video_report(
             .collect(),
         supported_signal_types: supported_signal_types(),
         limitations: media_limitations("video"),
+        provenance,
+    }
+}
+
+fn analyze_audio_report(
+    bytes: &[u8],
+    file_name: Option<String>,
+    mime_type: &'static str,
+) -> BrowserReport {
+    let (provenance, mut signals) = detect_c2pa(bytes, mime_type);
+
+    match mime_type {
+        "audio/mpeg" => {
+            signals.extend(detect_id3_metadata(bytes));
+        }
+        "audio/wav" | "audio/x-wav" => {
+            signals.extend(detect_wav_metadata(bytes));
+            signals.extend(detect_audio_spectral(bytes));
+        }
+        "audio/mp4" | "audio/m4a" | "audio/x-m4a" => {
+            signals.extend(detect_mp4_metadata(bytes));
+        }
+        _ => {}
+    }
+
+    signals.extend(detect_xmp(bytes));
+
+    if let Some(name) = file_name.as_deref() {
+        signals.extend(detect_filename(name));
+    }
+    let findings = Findings::new(signals);
+
+    BrowserReport {
+        mode: "browser-audio-alpha".to_string(),
+        file_name,
+        mime_type: mime_type.to_string(),
+        media_type: "audio".to_string(),
+        supported: true,
+        ai_generated: findings.overall_confidence != "none",
+        overall_confidence: findings.overall_confidence,
+        evidence_level: findings.evidence_level,
+        attribution: findings.attribution,
+        signals: findings.signals,
+        supported_platforms: AUDIO_PLATFORMS.iter().map(|s| s.to_string()).collect(),
+        supported_formats: SUPPORTED_AUDIO_FORMATS
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+        supported_signal_types: supported_signal_types(),
+        limitations: media_limitations("audio"),
         provenance,
     }
 }
@@ -794,7 +883,7 @@ fn inspect_mp4_metadata_report(bytes: &[u8]) -> Result<InspectorReport, JsValue>
 }
 
 fn browser_disclaimer() -> String {
-    "当前浏览器版检测图片和视频里的 C2PA Content Credentials / EXIF / XMP / PNG 文本块 / MP4 元数据 / 文件名 / 抽样视频帧水印等来源信号。它不是万能 AI 鉴定器，只能覆盖已知、且仍然保留在文件中的平台痕迹。".to_string()
+    "当前浏览器版检测图片、视频和音频里的 C2PA Content Credentials / EXIF / XMP / PNG 文本块 / MP4 元数据 / MP3 ID3 / WAV RIFF 与频谱 / 文件名 / 抽样视频帧水印等来源信号。它不是万能 AI 鉴定器，只能覆盖已知、且仍然保留在文件中的平台痕迹。".to_string()
 }
 
 fn supported_signal_types() -> Vec<String> {
@@ -803,7 +892,9 @@ fn supported_signal_types() -> Vec<String> {
         "EXIF metadata".to_string(),
         "XMP / IPTC metadata".to_string(),
         "PNG tEXt / iTXt chunks".to_string(),
-        "MP4 container metadata / AIGC labels / SEI markers".to_string(),
+        "MP4 / M4A container metadata / AIGC labels / SEI markers".to_string(),
+        "MP3 ID3 tags & WAV RIFF INFO metadata".to_string(),
+        "16-bit PCM WAV spectral FFT analysis".to_string(),
         "Sampled video frame watermark analysis".to_string(),
         "Filename heuristics".to_string(),
     ]
@@ -820,6 +911,15 @@ fn media_limitations(media_type: &str) -> Vec<String> {
     if media_type == "video" || media_type == "media" {
         limitations.push(
             "视频帧分析会抽样少量帧，结果可能受浏览器内转码、抽帧和文件大小影响。".to_string(),
+        );
+    }
+    if media_type == "audio" || media_type == "media" {
+        limitations.push(
+            "音频频谱 FFT 分析仅适用于未压缩的 16-bit PCM WAV 文件，不适用于 MP3 或 M4A 压缩音频。"
+                .to_string(),
+        );
+        limitations.push(
+            "音频经过有损压缩、重新编码或平台转码后，C2PA、ID3、WAV RIFF 或 M4A 容器元数据可能会被移除。".to_string(),
         );
     }
     limitations
@@ -875,6 +975,60 @@ fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
         || bytes.starts_with(&[0x4D, 0x4D, 0x00, 0x2A])
     {
         Some("image/tiff")
+    } else {
+        None
+    }
+}
+
+fn is_m4a_ftyp(bytes: &[u8]) -> bool {
+    if bytes.len() < 12 || &bytes[4..8] != b"ftyp" {
+        return false;
+    }
+    let major = &bytes[8..12];
+    if matches!(major, b"M4A " | b"M4B " | b"M4P ") {
+        return true;
+    }
+    let box_size = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize;
+    let box_end = if box_size >= 16 {
+        box_size.min(bytes.len()).min(64)
+    } else {
+        bytes.len().min(64)
+    };
+    let mut has_m4a = false;
+    let mut has_video_brand = false;
+    let mut offset = 16;
+    while offset + 4 <= box_end {
+        let brand = &bytes[offset..offset + 4];
+        if matches!(brand, b"M4A " | b"M4B " | b"M4P ") {
+            has_m4a = true;
+        } else if matches!(brand, b"mp41" | b"avc1" | b"hev1" | b"M4V " | b"qt  ") {
+            has_video_brand = true;
+        }
+        offset += 4;
+    }
+    has_m4a && !has_video_brand
+}
+
+fn is_mp3_frame_sync(bytes: &[u8]) -> bool {
+    bytes.len() >= 2
+        && bytes[0] == 0xFF
+        && (bytes[1] & 0xE0) == 0xE0
+        && (bytes[1] & 0x18) != 0x08
+        && (bytes[1] & 0x06) != 0x00
+}
+
+fn detect_audio_mime(bytes: &[u8], file_name: Option<&str>) -> Option<&'static str> {
+    let lower_name = file_name.unwrap_or_default().to_lowercase();
+    if (mp4_metadata_core::is_mp4_like(bytes) && is_m4a_ftyp(bytes)) || lower_name.ends_with(".m4a")
+    {
+        Some("audio/mp4")
+    } else if (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WAVE")
+        || lower_name.ends_with(".wav")
+    {
+        Some("audio/wav")
+    } else if bytes.starts_with(b"ID3") || is_mp3_frame_sync(bytes) || lower_name.ends_with(".mp3")
+    {
+        Some("audio/mpeg")
     } else {
         None
     }
@@ -1422,6 +1576,132 @@ fn browser_signal_from_exif_hit(hit: ExifHit) -> BrowserSignal {
     }
 }
 
+fn detect_id3_metadata(bytes: &[u8]) -> Vec<BrowserSignal> {
+    id3_metadata_core::detect_bytes(bytes)
+        .into_iter()
+        .map(browser_signal_from_id3_hit)
+        .collect()
+}
+
+fn browser_signal_from_id3_hit(hit: Id3Hit) -> BrowserSignal {
+    match hit.kind {
+        Id3HitKind::Comment { text } => make_signal(
+            "ID3",
+            "medium",
+            format!("ID3 COMM 注释命中已知 AI 工具：{text}"),
+            Some(hit.tool),
+            vec![detail("COMM", text)],
+            Evidence::unattributed(),
+        ),
+        Id3HitKind::Url { frame_id, url } => make_signal(
+            "ID3",
+            "medium",
+            format!("ID3 {frame_id} URL 命中已知 AI 平台：{url}"),
+            Some(hit.tool),
+            vec![detail(frame_id, url)],
+            Evidence::unattributed(),
+        ),
+        Id3HitKind::TextFrame { frame_id, text } => make_signal(
+            "ID3",
+            "medium",
+            format!("ID3 {frame_id} 字段命中已知 AI 工具：{text}"),
+            Some(hit.tool),
+            vec![detail(frame_id, text)],
+            Evidence::unattributed(),
+        ),
+        Id3HitKind::ExtendedText { description, value } => make_signal(
+            "ID3",
+            "medium",
+            format!("ID3 TXXX {description} 命中已知 AI 工具：{value}"),
+            Some(hit.tool),
+            vec![
+                detail("TXXX description", description),
+                detail("TXXX value", value),
+            ],
+            Evidence::unattributed(),
+        ),
+    }
+}
+
+fn detect_wav_metadata(bytes: &[u8]) -> Vec<BrowserSignal> {
+    wav_metadata_core::detect_bytes(bytes)
+        .into_iter()
+        .map(browser_signal_from_wav_hit)
+        .collect()
+}
+
+fn browser_signal_from_wav_hit(hit: WavHit) -> BrowserSignal {
+    match hit {
+        WavHit::InfoTool { key, value, tool } => make_signal(
+            "WAV",
+            "medium",
+            format!("WAV INFO {key} 字段命中已知 AI 工具：{value}"),
+            Some(tool),
+            vec![detail(key, value)],
+            Evidence::unattributed(),
+        ),
+        WavHit::TtsSampleRate {
+            channels,
+            sample_rate,
+            bits_per_sample,
+        } => make_signal(
+            "WAV",
+            "low",
+            format!("WAV 单声道 {sample_rate}Hz / {bits_per_sample}-bit 采样参数与常见 AI 语音合成输出一致。"),
+            None,
+            vec![
+                detail("channels", channels.to_string()),
+                detail("sample_rate", format!("{sample_rate}Hz")),
+                detail("bits_per_sample", bits_per_sample.to_string()),
+            ],
+            Evidence::heuristic(),
+        ),
+    }
+}
+
+fn detect_audio_spectral(bytes: &[u8]) -> Vec<BrowserSignal> {
+    audio_spectral_core::detect_bytes(bytes)
+        .into_iter()
+        .map(browser_signal_from_spectral_hit)
+        .collect()
+}
+
+fn browser_signal_from_spectral_hit(hit: SpectralHit) -> BrowserSignal {
+    match hit {
+        SpectralHit::BandwidthCutoff {
+            cutoff_freq,
+            nyquist,
+            bandwidth_ratio,
+        } => make_signal(
+            "SPEC",
+            "low",
+            format!(
+                "音频频谱在 {:.0}Hz 处存在陡峭带宽截断（占奈奎斯特频率 {:.0}Hz 的 {:.0}%）。",
+                cutoff_freq,
+                nyquist,
+                bandwidth_ratio * 100.0
+            ),
+            None,
+            vec![
+                detail("cutoff_frequency", format!("{:.0}Hz", cutoff_freq)),
+                detail("nyquist", format!("{:.0}Hz", nyquist)),
+                detail("bandwidth_used", format!("{:.1}%", bandwidth_ratio * 100.0)),
+            ],
+            Evidence::heuristic(),
+        ),
+        SpectralHit::LowFlatness { flatness } => make_signal(
+            "SPEC",
+            "low",
+            format!(
+                "低采样率单声道音频频谱平坦度偏低（{flatness:.4}），与部分 AI 语音合成特征一致。"
+            ),
+            None,
+            vec![detail("spectral_flatness", format!("{flatness:.4}"))],
+            Evidence::heuristic(),
+        ),
+    }
+}
+
 fn detect_png_text(bytes: &[u8]) -> Vec<BrowserSignal> {
     metadata_core::detect_png_text(bytes)
         .into_iter()
@@ -1731,6 +2011,7 @@ fn normalize_xml_text(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use id3::TagLike;
     use wasm_bindgen_test::*;
 
     fn build_xmp_jpeg(xml: &str) -> Vec<u8> {
@@ -1815,5 +2096,179 @@ mod tests {
                 && f.value == "UnicodeSpaceTest"),
             "expected XMP attribute 'xmp:CreatorTool' to be extracted"
         );
+    }
+
+    fn build_wav_bytes(
+        channels: u16,
+        sample_rate: u32,
+        bits_per_sample: u16,
+        info_chunks: &[(&str, &str)],
+        pcm_samples: &[i16],
+    ) -> Vec<u8> {
+        let byte_rate = sample_rate * channels as u32 * bits_per_sample as u32 / 8;
+        let block_align = channels * bits_per_sample / 8;
+        let data_size = (pcm_samples.len() * 2) as u32;
+        let mut info_buf = Vec::new();
+        if !info_chunks.is_empty() {
+            info_buf.extend_from_slice(b"INFO");
+            for &(key, value) in info_chunks {
+                let val_bytes = value.as_bytes();
+                let padded_len = ((val_bytes.len() + 2) & !1) as u32;
+                info_buf.extend_from_slice(key.as_bytes());
+                info_buf.extend_from_slice(&padded_len.to_le_bytes());
+                info_buf.extend_from_slice(val_bytes);
+                info_buf.push(0);
+                if (val_bytes.len() + 1) % 2 != 0 {
+                    info_buf.push(0);
+                }
+            }
+        }
+        let list_chunk_size = if info_buf.is_empty() {
+            0
+        } else {
+            8 + info_buf.len() as u32
+        };
+        let riff_size = 4 + (8 + 16) + list_chunk_size + (8 + data_size);
+        let mut buf = Vec::with_capacity((riff_size + 8) as usize);
+        buf.extend_from_slice(b"RIFF");
+        buf.extend_from_slice(&riff_size.to_le_bytes());
+        buf.extend_from_slice(b"WAVE");
+        buf.extend_from_slice(b"fmt ");
+        buf.extend_from_slice(&16u32.to_le_bytes());
+        buf.extend_from_slice(&1u16.to_le_bytes());
+        buf.extend_from_slice(&channels.to_le_bytes());
+        buf.extend_from_slice(&sample_rate.to_le_bytes());
+        buf.extend_from_slice(&byte_rate.to_le_bytes());
+        buf.extend_from_slice(&block_align.to_le_bytes());
+        buf.extend_from_slice(&bits_per_sample.to_le_bytes());
+        if !info_buf.is_empty() {
+            buf.extend_from_slice(b"LIST");
+            buf.extend_from_slice(&(info_buf.len() as u32).to_le_bytes());
+            buf.extend_from_slice(&info_buf);
+        }
+        buf.extend_from_slice(b"data");
+        buf.extend_from_slice(&data_size.to_le_bytes());
+        for &s in pcm_samples {
+            buf.extend_from_slice(&s.to_le_bytes());
+        }
+        buf
+    }
+
+    fn build_mp4_box(box_type: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+        let size = (8 + payload.len()) as u32;
+        let mut out = Vec::with_capacity(size as usize);
+        out.extend_from_slice(&size.to_be_bytes());
+        out.extend_from_slice(box_type);
+        out.extend_from_slice(payload);
+        out
+    }
+
+    fn build_m4a_with_ilst_tool(tool_value: &str) -> Vec<u8> {
+        let mut ftyp_payload = Vec::new();
+        ftyp_payload.extend_from_slice(b"M4A ");
+        ftyp_payload.extend_from_slice(&0u32.to_be_bytes());
+        ftyp_payload.extend_from_slice(b"M4A ");
+        ftyp_payload.extend_from_slice(b"isom");
+        let ftyp = build_mp4_box(b"ftyp", &ftyp_payload);
+
+        let mut data_payload = Vec::new();
+        data_payload.extend_from_slice(&1u32.to_be_bytes()); // UTF-8 type
+        data_payload.extend_from_slice(&0u32.to_be_bytes()); // locale
+        data_payload.extend_from_slice(tool_value.as_bytes());
+        let data_box = build_mp4_box(b"data", &data_payload);
+        let too_box = build_mp4_box(b"\xa9too", &data_box);
+        let ilst = build_mp4_box(b"ilst", &too_box);
+        let mut meta_payload = vec![0u8; 4]; // FullBox version+flags
+        meta_payload.extend_from_slice(&ilst);
+        let meta = build_mp4_box(b"meta", &meta_payload);
+        let udta = build_mp4_box(b"udta", &meta);
+        let moov = build_mp4_box(b"moov", &udta);
+
+        let mut out = Vec::new();
+        out.extend_from_slice(&ftyp);
+        out.extend_from_slice(&moov);
+        out
+    }
+
+    #[wasm_bindgen_test]
+    fn analyze_audio_detects_suno_id3_mp3() {
+        let mut tag = id3::Tag::new();
+        tag.add_frame(id3::frame::Comment {
+            lang: "eng".into(),
+            description: String::new(),
+            text: "made with suno".into(),
+        });
+        let mut mp3 = Vec::new();
+        tag.write_to(&mut mp3, id3::Version::Id3v24).unwrap();
+        mp3.extend_from_slice(&[0xFF, 0xFB, 0x90, 0x00, 0x00, 0x00]);
+
+        assert_eq!(
+            detect_audio_mime(&mp3, Some("track.mp3")),
+            Some("audio/mpeg")
+        );
+        let report = analyze_audio_report(&mp3, Some("track.mp3".to_string()), "audio/mpeg");
+        assert_eq!(report.media_type, "audio");
+        assert_eq!(report.mime_type, "audio/mpeg");
+        assert!(report.ai_generated);
+        assert!(report
+            .signals
+            .iter()
+            .any(|s| s.source == "ID3" && s.tool.as_deref() == Some("suno")));
+    }
+
+    #[wasm_bindgen_test]
+    fn analyze_audio_detects_wav_info_tts_and_spectral_cutoff() {
+        let sample_rate = 24_000u32;
+        let samples: Vec<i16> = (0..8192)
+            .map(|i| {
+                let t = i as f64 / sample_rate as f64;
+                (16000.0 * (2.0 * std::f64::consts::PI * 1000.0 * t).sin()) as i16
+            })
+            .collect();
+        let wav = build_wav_bytes(1, sample_rate, 16, &[("ISFT", "ElevenLabs TTS")], &samples);
+
+        assert_eq!(
+            detect_audio_mime(&wav, Some("voice.wav")),
+            Some("audio/wav")
+        );
+        let report = analyze_audio_report(&wav, Some("voice.wav".to_string()), "audio/wav");
+        assert_eq!(report.media_type, "audio");
+        assert_eq!(report.mime_type, "audio/wav");
+        assert!(report.ai_generated);
+        assert!(report
+            .signals
+            .iter()
+            .any(|s| s.source == "WAV" && s.tool.as_deref() == Some("elevenlabs")));
+        assert!(report
+            .signals
+            .iter()
+            .any(|s| s.source == "WAV" && s.confidence == "low"));
+        assert!(report.signals.iter().any(|s| s.source == "SPEC"));
+    }
+
+    #[wasm_bindgen_test]
+    fn m4a_routes_as_audio_before_video_mime_detection() {
+        let m4a = build_m4a_with_ilst_tool("Suno AI");
+        assert_eq!(detect_audio_mime(&m4a, Some("song.m4a")), Some("audio/mp4"));
+        assert_eq!(detect_audio_mime(&m4a, None), Some("audio/mp4"));
+
+        let report = analyze_audio_report(&m4a, Some("song.m4a".to_string()), "audio/mp4");
+        assert_eq!(report.media_type, "audio");
+        assert_eq!(report.mime_type, "audio/mp4");
+        assert!(report.ai_generated);
+        assert!(report
+            .signals
+            .iter()
+            .any(|s| s.source == "MP4" && s.tool.as_deref() == Some("suno")));
+
+        // Standard MP4 video header must not be misclassified as audio.
+        let mut mp4_ftyp = Vec::new();
+        mp4_ftyp.extend_from_slice(b"isom");
+        mp4_ftyp.extend_from_slice(&0u32.to_be_bytes());
+        mp4_ftyp.extend_from_slice(b"isom");
+        mp4_ftyp.extend_from_slice(b"avc1");
+        let mp4 = build_mp4_box(b"ftyp", &mp4_ftyp);
+        assert_eq!(detect_audio_mime(&mp4, Some("clip.mp4")), None);
+        assert_eq!(detect_video_mime(&mp4, Some("clip.mp4")), Some("video/mp4"));
     }
 }

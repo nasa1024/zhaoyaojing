@@ -39,7 +39,7 @@ const translations = {
     'upload.subtitle': '选择图片或视频后点击检测。所有分析都在本机完成，视频帧分析可能较慢。',
     'upload.zone.title': '点击、拖拽或粘贴图片/视频到此处',
     'upload.zone.formats':
-      '支持 JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI',
+      '支持 JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A',
     'upload.button': '开始检测',
     'upload.status.init': '正在初始化…',
     'platforms.title': '可识别的平台 / 工具',
@@ -57,7 +57,7 @@ const translations = {
     'status.selected': '已选择：',
     'status.analyzing': '正在本地分析文件…',
     'status.done': '分析完成。',
-    'status.unsupported': '请选择支持的图片或视频文件。',
+    'status.unsupported': '请选择支持的图片、视频或音频文件。',
     'btn.idle': '开始检测',
     'btn.running': '检测中…',
     'upload.files.selected': '个文件已选择',
@@ -155,7 +155,7 @@ const translations = {
     'upload.subtitle': '選擇圖片或影片後點擊偵測。所有分析都在本機完成，影片幀分析可能較慢。',
     'upload.zone.title': '點擊、拖曳或貼上圖片/影片到此處',
     'upload.zone.formats':
-      '支援 JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI',
+      '支援 JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A',
     'upload.button': '開始偵測',
     'upload.status.init': '正在初始化…',
     'platforms.title': '可識別的平台 / 工具',
@@ -173,7 +173,7 @@ const translations = {
     'status.selected': '已選擇：',
     'status.analyzing': '正在本地分析檔案…',
     'status.done': '分析完成。',
-    'status.unsupported': '請選擇支援的圖片或影片檔案。',
+    'status.unsupported': '請選擇支援的圖片、影片或音訊檔案。',
     'btn.idle': '開始偵測',
     'btn.running': '偵測中…',
     'upload.files.selected': '個檔案已選擇',
@@ -284,7 +284,7 @@ const translations = {
       'Select an image or video and click Analyze. All processing happens locally; video-frame analysis may be slower.',
     'upload.zone.title': 'Click, drag, or paste an image/video here',
     'upload.zone.formats':
-      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI supported',
+      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A supported',
     'upload.button': 'Analyze',
     'upload.status.init': 'Initializing…',
     'platforms.title': 'Detectable Platforms / Tools',
@@ -304,7 +304,7 @@ const translations = {
     'status.selected': 'Selected: ',
     'status.analyzing': 'Analyzing file locally…',
     'status.done': 'Analysis complete.',
-    'status.unsupported': 'Please select a supported image or video file.',
+    'status.unsupported': 'Please select a supported image, video, or audio file.',
     'btn.idle': 'Analyze',
     'btn.running': 'Analyzing…',
     'upload.files.selected': 'files selected',
@@ -405,7 +405,7 @@ const translations = {
       '画像または動画を選択して「検出」をクリックしてください。すべての処理はローカルで行われます。',
     'upload.zone.title': '画像/動画をクリック、ドラッグ、または貼り付け',
     'upload.zone.formats':
-      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI 対応',
+      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A 対応',
     'upload.button': '検出開始',
     'upload.status.init': '初期化中…',
     'platforms.title': '検出可能なプラットフォーム / ツール',
@@ -424,7 +424,7 @@ const translations = {
     'status.selected': '選択済み：',
     'status.analyzing': 'ローカルでファイルを分析中…',
     'status.done': '分析完了。',
-    'status.unsupported': '対応する画像または動画ファイルを選択してください。',
+    'status.unsupported': '対応する画像・動画・音声ファイルを選択してください。',
     'btn.idle': '検出開始',
     'btn.running': '検出中…',
     'report.ai_yes': 'AI出所シグナルを検出',
@@ -531,7 +531,7 @@ const translations = {
       '이미지 또는 동영상을 선택하고 분석을 클릭하세요. 모든 처리는 로컬에서 이루어집니다.',
     'upload.zone.title': '이미지/동영상을 클릭, 드래그 또는 붙여넣기',
     'upload.zone.formats':
-      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI 지원',
+      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A 지원',
     'upload.button': '분석 시작',
     'upload.status.init': '초기화 중…',
     'platforms.title': '감지 가능한 플랫폼 / 도구',
@@ -549,7 +549,7 @@ const translations = {
     'status.selected': '선택됨: ',
     'status.analyzing': '로컬에서 파일 분석 중…',
     'status.done': '분석 완료.',
-    'status.unsupported': '지원되는 이미지 또는 동영상 파일을 선택하세요.',
+    'status.unsupported': '지원되는 이미지, 동영상 또는 오디오 파일을 선택하세요.',
     'btn.idle': '분석 시작',
     'btn.running': '분석 중…',
     'report.ai_yes': 'AI 출처 신호 감지됨',
@@ -656,7 +656,7 @@ const translations = {
       'Wählen Sie ein Bild oder Video und klicken Sie auf „Analysieren". Die Verarbeitung erfolgt lokal.',
     'upload.zone.title': 'Bild/Video anklicken, hierher ziehen oder einfügen',
     'upload.zone.formats':
-      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI unterstützt',
+      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A unterstützt',
     'upload.button': 'Analysieren',
     'upload.status.init': 'Initialisierung…',
     'platforms.title': 'Erkennbare Plattformen / Tools',
@@ -676,7 +676,7 @@ const translations = {
     'status.selected': 'Ausgewählt: ',
     'status.analyzing': 'Datei wird lokal analysiert…',
     'status.done': 'Analyse abgeschlossen.',
-    'status.unsupported': 'Bitte wählen Sie eine unterstützte Bild- oder Videodatei.',
+    'status.unsupported': 'Bitte wählen Sie eine unterstützte Bild-, Video- oder Audiodatei.',
     'btn.idle': 'Analysieren',
     'btn.running': 'Analysiert…',
     'report.ai_yes': 'KI-Herkunftssignale erkannt',
@@ -783,7 +783,7 @@ const translations = {
       "Sélectionnez une image ou une vidéo et cliquez sur Analyser. Tout le traitement s'effectue localement.",
     'upload.zone.title': 'Cliquez, glissez ou collez une image/vidéo ici',
     'upload.zone.formats':
-      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI supportés',
+      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A supportés',
     'upload.button': 'Analyser',
     'upload.status.init': 'Initialisation…',
     'platforms.title': 'Plateformes / Outils détectables',
@@ -803,7 +803,7 @@ const translations = {
     'status.selected': 'Sélectionné : ',
     'status.analyzing': 'Analyse du fichier en local…',
     'status.done': 'Analyse terminée.',
-    'status.unsupported': 'Veuillez sélectionner une image ou vidéo prise en charge.',
+    'status.unsupported': 'Veuillez sélectionner une image, vidéo ou piste audio prise en charge.',
     'btn.idle': 'Analyser',
     'btn.running': 'Analyse…',
     'report.ai_yes': "Signaux d'origine IA détectés",
@@ -911,7 +911,7 @@ const translations = {
       'Selecciona una imagen o video y haz clic en Analizar. Todo el procesamiento ocurre localmente.',
     'upload.zone.title': 'Haz clic, arrastra o pega una imagen/video aquí',
     'upload.zone.formats':
-      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI compatibles',
+      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A compatibles',
     'upload.button': 'Analizar',
     'upload.status.init': 'Inicializando…',
     'platforms.title': 'Plataformas / Herramientas detectables',
@@ -931,7 +931,7 @@ const translations = {
     'status.selected': 'Seleccionado: ',
     'status.analyzing': 'Analizando archivo localmente…',
     'status.done': 'Análisis completo.',
-    'status.unsupported': 'Selecciona una imagen o video compatible.',
+    'status.unsupported': 'Selecciona una imagen, video o archivo de audio compatible.',
     'btn.idle': 'Analizar',
     'btn.running': 'Analizando…',
     'report.ai_yes': 'Señales de origen IA detectadas',
@@ -1038,7 +1038,7 @@ const translations = {
       'Selecione uma imagem ou vídeo e clique em Analisar. Todo o processamento ocorre localmente.',
     'upload.zone.title': 'Clique, arraste ou cole uma imagem/vídeo aqui',
     'upload.zone.formats':
-      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI suportados',
+      'JPEG / PNG / WebP / GIF / BMP / TIFF / MP4 / MOV / M4V / WebM / AVI / MP3 / WAV / M4A suportados',
     'upload.button': 'Analisar',
     'upload.status.init': 'Inicializando…',
     'platforms.title': 'Plataformas / Ferramentas detectáveis',
@@ -1058,7 +1058,7 @@ const translations = {
     'status.selected': 'Selecionado: ',
     'status.analyzing': 'Analisando arquivo localmente…',
     'status.done': 'Análise concluída.',
-    'status.unsupported': 'Selecione uma imagem ou vídeo compatível.',
+    'status.unsupported': 'Selecione uma imagem, vídeo ou arquivo de áudio compatível.',
     'btn.idle': 'Analisar',
     'btn.running': 'Analisando…',
     'report.ai_yes': 'Sinais de origem IA detectados',
@@ -3325,6 +3325,141 @@ const RECEIPT_AND_SHARE_EXPORT_LABELS = {
   },
 };
 for (const [lang, labels] of Object.entries(RECEIPT_AND_SHARE_EXPORT_LABELS)) {
+  if (translations[lang]) Object.assign(translations[lang], labels);
+}
+
+const UPLOAD_VALIDATION_LABELS = {
+  'zh-CN': {
+    'status.unsupported_files': '已跳过 {count} 个不支持的文件（{names}）。支持格式：{formats}。',
+    'status.duplicate_files': '已跳过 {count} 个重复文件（{names}）。',
+    'status.added_with_skips': '已添加 {added} 个文件。{details}',
+    'status.busy_drop': '当前正在分析，请等待完成或取消后再添加文件。',
+    'status.batch_partial_failed':
+      '已完成 {succeeded}/{total} 个文件，{failed} 个失败。请查看下方错误详情。',
+    'status.batch_all_failed': '全部 {failed} 个文件分析失败。请查看下方错误详情。',
+    'batch.failed': '个失败',
+    'batch.status_error': '分析失败',
+    'batch.error_heading': '文件分析失败',
+  },
+  'zh-TW': {
+    'status.unsupported_files': '已略過 {count} 個不支援的檔案（{names}）。支援格式：{formats}。',
+    'status.duplicate_files': '已略過 {count} 個重複檔案（{names}）。',
+    'status.added_with_skips': '已加入 {added} 個檔案。{details}',
+    'status.busy_drop': '目前正在分析，請等待完成或取消後再加入檔案。',
+    'status.batch_partial_failed':
+      '已完成 {succeeded}/{total} 個檔案，{failed} 個失敗。請查看下方錯誤詳情。',
+    'status.batch_all_failed': '全部 {failed} 個檔案分析失敗。請查看下方錯誤詳情。',
+    'batch.failed': '個失敗',
+    'batch.status_error': '分析失敗',
+    'batch.error_heading': '檔案分析失敗',
+  },
+  en: {
+    'status.unsupported_files':
+      'Skipped {count} unsupported file(s) ({names}). Accepted formats: {formats}.',
+    'status.duplicate_files': 'Skipped {count} duplicate file(s) already in queue ({names}).',
+    'status.added_with_skips': 'Added {added} file(s). {details}',
+    'status.busy_drop':
+      'Analysis is in progress. Wait for it to finish or cancel before adding more files.',
+    'status.batch_partial_failed':
+      'Completed {succeeded} of {total} files; {failed} failed. Review the error details below.',
+    'status.batch_all_failed':
+      'All {failed} files failed to analyze. Review the error details below.',
+    'batch.failed': 'failed',
+    'batch.status_error': 'Error',
+    'batch.error_heading': 'Analysis failed',
+  },
+  ja: {
+    'status.unsupported_files':
+      '未対応のファイル {count} 件をスキップしました（{names}）。対応形式：{formats}。',
+    'status.duplicate_files': '重複ファイル {count} 件をスキップしました（{names}）。',
+    'status.added_with_skips': '{added} 件を追加しました。{details}',
+    'status.busy_drop':
+      '解析を実行中です。完了するかキャンセルしてからファイルを追加してください。',
+    'status.batch_partial_failed':
+      '{total} 件中 {succeeded} 件を完了、{failed} 件が失敗しました。下のエラー詳細を確認してください。',
+    'status.batch_all_failed':
+      '全 {failed} 件の解析に失敗しました。下のエラー詳細を確認してください。',
+    'batch.failed': '件失敗',
+    'batch.status_error': 'エラー',
+    'batch.error_heading': '解析に失敗しました',
+  },
+  ko: {
+    'status.unsupported_files':
+      '지원되지 않는 파일 {count}개를 건너뛰었습니다({names}). 지원 형식: {formats}.',
+    'status.duplicate_files': '중복 파일 {count}개를 건너뛰었습니다({names}).',
+    'status.added_with_skips': '{added}개 파일을 추가했습니다. {details}',
+    'status.busy_drop': '분석이 진행 중입니다. 완료되거나 취소한 뒤 파일을 추가해 주세요.',
+    'status.batch_partial_failed':
+      '{total}개 중 {succeeded}개 완료, {failed}개 실패했습니다. 아래 오류 세부 정보를 확인하세요.',
+    'status.batch_all_failed':
+      '전체 {failed}개 파일 분석에 실패했습니다. 아래 오류 세부 정보를 확인하세요.',
+    'batch.failed': '개 실패',
+    'batch.status_error': '오류',
+    'batch.error_heading': '분석 실패',
+  },
+  de: {
+    'status.unsupported_files':
+      '{count} nicht unterstützte Datei(en) übersprungen ({names}). Unterstützte Formate: {formats}.',
+    'status.duplicate_files':
+      '{count} doppelte Datei(en) bereits in der Warteschlange übersprungen ({names}).',
+    'status.added_with_skips': '{added} Datei(en) hinzugefügt. {details}',
+    'status.busy_drop':
+      'Die Analyse läuft bereits. Warten Sie bis zum Abschluss oder brechen Sie ab, bevor Sie weitere Dateien hinzufügen.',
+    'status.batch_partial_failed':
+      '{succeeded} von {total} Dateien abgeschlossen; {failed} fehlgeschlagen. Details siehe unten.',
+    'status.batch_all_failed':
+      'Alle {failed} Dateien konnten nicht analysiert werden. Details siehe unten.',
+    'batch.failed': 'fehlgeschlagen',
+    'batch.status_error': 'Fehler',
+    'batch.error_heading': 'Analyse fehlgeschlagen',
+  },
+  fr: {
+    'status.unsupported_files':
+      '{count} fichier(s) non pris en charge ignoré(s) ({names}). Formats acceptés : {formats}.',
+    'status.duplicate_files': '{count} doublon(s) déjà dans la file ignoré(s) ({names}).',
+    'status.added_with_skips': '{added} fichier(s) ajouté(s). {details}',
+    'status.busy_drop':
+      'Analyse en cours. Attendez la fin ou annulez avant d’ajouter d’autres fichiers.',
+    'status.batch_partial_failed':
+      '{succeeded} sur {total} fichiers analysés ; {failed} en échec. Consultez les détails ci-dessous.',
+    'status.batch_all_failed':
+      'Échec de l’analyse des {failed} fichiers. Consultez les détails ci-dessous.',
+    'batch.failed': 'en échec',
+    'batch.status_error': 'Erreur',
+    'batch.error_heading': 'Échec de l’analyse',
+  },
+  es: {
+    'status.unsupported_files':
+      'Se omitieron {count} archivo(s) no admitidos ({names}). Formatos aceptados: {formats}.',
+    'status.duplicate_files': 'Se omitieron {count} archivo(s) duplicados ya en la cola ({names}).',
+    'status.added_with_skips': 'Se agregaron {added} archivo(s). {details}',
+    'status.busy_drop':
+      'El análisis está en curso. Espera a que termine o cancélalo antes de agregar más archivos.',
+    'status.batch_partial_failed':
+      'Completados {succeeded} de {total} archivos; {failed} fallaron. Revisa los detalles abajo.',
+    'status.batch_all_failed':
+      'Falló el análisis de los {failed} archivos. Revisa los detalles abajo.',
+    'batch.failed': 'con error',
+    'batch.status_error': 'Error',
+    'batch.error_heading': 'Error de análisis',
+  },
+  'pt-BR': {
+    'status.unsupported_files':
+      '{count} arquivo(s) não suportado(s) ignorado(s) ({names}). Formatos aceitos: {formats}.',
+    'status.duplicate_files': '{count} arquivo(s) duplicado(s) já na fila ignorado(s) ({names}).',
+    'status.added_with_skips': '{added} arquivo(s) adicionado(s). {details}',
+    'status.busy_drop':
+      'A análise está em andamento. Aguarde concluir ou cancele antes de adicionar mais arquivos.',
+    'status.batch_partial_failed':
+      '{succeeded} de {total} arquivos concluídos; {failed} falharam. Veja os detalhes abaixo.',
+    'status.batch_all_failed':
+      'Todos os {failed} arquivos falharam na análise. Veja os detalhes abaixo.',
+    'batch.failed': 'com erro',
+    'batch.status_error': 'Erro',
+    'batch.error_heading': 'Falha na análise',
+  },
+};
+for (const [lang, labels] of Object.entries(UPLOAD_VALIDATION_LABELS)) {
   if (translations[lang]) Object.assign(translations[lang], labels);
 }
 

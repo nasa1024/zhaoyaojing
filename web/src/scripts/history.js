@@ -23,8 +23,10 @@ export function setHistoryEnabled(enabled) {
 
 export function saveHistory(results) {
   if (!isHistoryEnabled()) return;
+  const validResults = (results || []).filter((entry) => entry && !entry.error && entry.report);
+  if (!validResults.length) return;
   const existing = loadHistoryRaw();
-  const newItems = results.map(({ file, report, rawReport, frameAnalysisFailed }) => ({
+  const newItems = validResults.map(({ file, report, rawReport, frameAnalysisFailed }) => ({
     name: file.name,
     size: file.size,
     confidence: report.overall_confidence || 'none',

@@ -145,6 +145,11 @@ function specialCopy(d) {
 function renderReportPreview(preview, fileName) {
   if (!preview || typeof preview.url !== 'string' || !preview.url.startsWith('blob:')) return '';
   const altText = fileName || tt('preview.label', '媒体预览');
+  if (preview.kind === 'audio') {
+    return `<div class="report-preview" data-preview-kind="audio">
+      <audio class="report-preview-media report-preview-audio" src="${esc(preview.url)}" preload="metadata" controls aria-label="${esc(altText)}"></audio>
+    </div>`;
+  }
   if (preview.kind === 'video') {
     return `<div class="report-preview" data-preview-kind="video">
       <video class="report-preview-media" src="${esc(preview.url)}" preload="metadata" muted playsinline controls aria-label="${esc(altText)}"></video>

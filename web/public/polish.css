@@ -573,7 +573,6 @@ h2 {
 .vanish-badge { font: 700 11px/1.4 var(--font-mono); letter-spacing: 0.06em; }
 .vanish-badge--intact { background: var(--fp-verified); color: #0f1a02; border: 1.5px solid var(--pop-ink); }
 .vanish-badge--lost { background: none; color: var(--fail); border: 1.5px solid currentColor; }
-[data-theme="light"] .vanish-badge--lost { color: #b91c1c; }
 .vanish-emphasis {
   max-width: none;
   margin-top: 24px;
@@ -983,14 +982,23 @@ h2 {
 .faq-item summary::after { color: var(--text-strong); }
 .faq-item p { color: var(--text-soft); }
 
-.content-article a:not(.primary):not(.cta-btn):not(.btn-primary) {
+.content-article a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule),
+.content-section a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule) {
   text-decoration: underline;
-  text-decoration-color: var(--fp-verified);
+  text-decoration-color: currentColor;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
 }
-.content-article a:not(.primary):not(.cta-btn):not(.btn-primary):hover { text-decoration-thickness: 4px; }
-.content-article .article-toc-links a:not(.primary):not(.cta-btn), .content-article .related-links a:not(.primary):not(.cta-btn) { text-decoration: none; }
+.content-article a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule):hover,
+.content-section a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule):hover {
+  text-decoration-thickness: 4px;
+}
+.content-article .article-toc-links a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule),
+.content-article .related-links a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule),
+.content-section .article-toc-links a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule),
+.content-section .related-links a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule) {
+  text-decoration: none;
+}
 .breadcrumb a { text-decoration: underline; }
 .article-back a { font-weight: 600; color: var(--text-strong); }
 
