@@ -63,6 +63,7 @@ dependencies = [
  "image",
  "infer",
  "kamadak-exif",
+ "memchr",
  "predicates",
  "rayon",
  "rust-i18n",

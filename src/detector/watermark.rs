@@ -2,10 +2,13 @@ use anyhow::{Context, Result};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 use super::{Confidence, Signal, SignalBuilder, SignalSource};
 use crate::i18n;
-use crate::watermark_core::{analyze_invisible_rgba, WatermarkConfidence, INVISIBLE_MAX_DIM};
+use crate::watermark_core::{
+    analyze_invisible_rgba, WatermarkConfidence, INVISIBLE_MAX_DIM, VISIBLE_MAX_DIM,
+};
 
 pub fn detect(path: &Path) -> Result<Vec<Signal>> {
     let img = image::open(path).context("Failed to open image for watermark analysis")?;
@@ -87,13 +90,26 @@ pub fn detect_image(img: &image::DynamicImage) -> Result<Vec<Signal>> {
 /// Number of frames to extract from a video for watermark analysis.
 const VIDEO_FRAME_COUNT: usize = 3;
 
+fn is_ffmpeg_available() -> bool {
+    static FFMPEG_AVAILABLE: OnceLock<bool> = OnceLock::new();
+    *FFMPEG_AVAILABLE.get_or_init(|| {
+        Command::new("ffmpeg")
+            .arg("-version")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    })
+}
+
 /// Analyze video frames for invisible watermarks by extracting keyframes via ffmpeg.
 /// Returns empty if ffmpeg is not available or extraction fails.
 pub fn detect_video(path: &Path) -> Result<Vec<Signal>> {
     let debug = std::env::var("AIC_DEBUG").is_ok();
 
-    // Check if ffmpeg is available
-    if Command::new("ffmpeg").arg("-version").output().is_err() {
+    // Check if ffmpeg is available (cached for the lifetime of the process)
+    if !is_ffmpeg_available() {
         if debug {
             eprintln!("  [debug] Watermark video: ffmpeg not found, skipping frame analysis");
         }
@@ -116,93 +132,106 @@ pub fn detect_video(path: &Path) -> Result<Vec<Signal>> {
         return Ok(vec![]);
     }
 
-    let tmp_dir = tempfile::tempdir().context("Failed to create temp dir for video frames")?;
-    let tmp_dir_path =
-        std::fs::canonicalize(tmp_dir.path()).unwrap_or_else(|_| tmp_dir.path().to_path_buf());
     let mut all_signals = Vec::new();
 
     // Extract frames at evenly spaced positions (25%, 50%, 75%)
     for i in 1..=VIDEO_FRAME_COUNT {
         let timestamp = duration * i as f64 / (VIDEO_FRAME_COUNT as f64 + 1.0);
-        let frame_path = tmp_dir_path.join(format!("frame_{}.png", i));
-        let ffmpeg_args = build_ffmpeg_frame_args(&input_arg, timestamp, &frame_path);
+        let ffmpeg_args = build_ffmpeg_frame_args(&input_arg, timestamp);
 
-        let status = Command::new("ffmpeg")
+        let output = match Command::new("ffmpeg")
             .args(&ffmpeg_args)
-            .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
-            .status();
-
-        if let Ok(s) = status {
-            if s.success() && frame_path.exists() {
+            .output()
+        {
+            Ok(output) => output,
+            Err(e) => {
                 if debug {
-                    eprintln!(
-                        "  [debug] Watermark video: analyzing frame {} at {:.1}s",
-                        i, timestamp
+                    eprintln!("  [debug] Watermark video frame {} spawn: {}", i, e);
+                }
+                continue;
+            }
+        };
+
+        if !output.status.success() || output.stdout.is_empty() {
+            if debug {
+                eprintln!(
+                    "  [debug] Watermark video frame {} extraction failed or empty (status={})",
+                    i, output.status
+                );
+            }
+            continue;
+        }
+
+        if debug {
+            eprintln!(
+                "  [debug] Watermark video: analyzing frame {} at {:.1}s",
+                i, timestamp
+            );
+        }
+
+        let frame_img =
+            match image::load_from_memory_with_format(&output.stdout, image::ImageFormat::Bmp) {
+                Ok(img) => img,
+                Err(e) => {
+                    if debug {
+                        eprintln!("  [debug] Watermark video frame {} decode: {}", i, e);
+                    }
+                    continue;
+                }
+            };
+
+        // Invisible watermark analysis
+        match detect_image(&frame_img) {
+            Ok(signals) if !signals.is_empty() => {
+                // Re-wrap signals with video frame context
+                for signal in signals {
+                    let frame_confidence = signal.confidence;
+                    let indicators = signal
+                        .details
+                        .iter()
+                        .map(|(k, v)| format!("{}={}", k, v))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    all_signals.push(
+                        SignalBuilder::new(
+                            SignalSource::Watermark,
+                            frame_confidence,
+                            "signal_video_frame_watermark",
+                        )
+                        .param("frame", format!("{:.1}s", timestamp))
+                        .param(
+                            "indicators",
+                            if indicators.is_empty() {
+                                &signal.description
+                            } else {
+                                &indicators
+                            },
+                        )
+                        .details(signal.details)
+                        .build(),
                     );
                 }
-                let frame_img = match image::open(&frame_path) {
-                    Ok(img) => img,
-                    Err(e) => {
-                        if debug {
-                            eprintln!("  [debug] Watermark video frame {} open: {}", i, e);
-                        }
-                        continue;
-                    }
-                };
-                // Invisible watermark analysis
-                match detect_image(&frame_img) {
-                    Ok(signals) if !signals.is_empty() => {
-                        // Re-wrap signals with video frame context
-                        for signal in signals {
-                            let frame_confidence = signal.confidence;
-                            let indicators = signal
-                                .details
-                                .iter()
-                                .map(|(k, v)| format!("{}={}", k, v))
-                                .collect::<Vec<_>>()
-                                .join(", ");
-                            all_signals.push(
-                                SignalBuilder::new(
-                                    SignalSource::Watermark,
-                                    frame_confidence,
-                                    "signal_video_frame_watermark",
-                                )
-                                .param("frame", format!("{:.1}s", timestamp))
-                                .param(
-                                    "indicators",
-                                    if indicators.is_empty() {
-                                        &signal.description
-                                    } else {
-                                        &indicators
-                                    },
-                                )
-                                .details(signal.details)
-                                .build(),
-                            );
-                        }
-                        // One positive frame is enough evidence
-                        break;
-                    }
-                    Ok(_) => {}
-                    Err(e) => {
-                        if debug {
-                            eprintln!("  [debug] Watermark video frame {}: {}", i, e);
-                        }
-                    }
+                // One positive frame is enough evidence
+                break;
+            }
+            Ok(_) => {}
+            Err(e) => {
+                if debug {
+                    eprintln!("  [debug] Watermark video frame {}: {}", i, e);
                 }
+            }
+        }
 
-                // Visible watermark analysis on the same decoded frame
-                match super::visible_watermark::detect_image(&frame_img) {
-                    Ok(signals) if !signals.is_empty() => {
-                        all_signals.extend(signals);
-                    }
-                    Ok(_) => {}
-                    Err(e) => {
-                        if debug {
-                            eprintln!("  [debug] Visible watermark video frame {}: {}", i, e);
-                        }
-                    }
+        // Visible watermark analysis on the same decoded frame
+        match super::visible_watermark::detect_image(&frame_img) {
+            Ok(signals) if !signals.is_empty() => {
+                all_signals.extend(signals);
+            }
+            Ok(_) => {}
+            Err(e) => {
+                if debug {
+                    eprintln!("  [debug] Visible watermark video frame {}: {}", i, e);
                 }
             }
         }
@@ -282,7 +311,7 @@ fn build_ffprobe_duration_args(input_arg: &OsStr) -> Vec<OsString> {
     ]
 }
 
-fn build_ffmpeg_frame_args(input_arg: &OsStr, timestamp: f64, frame_path: &Path) -> Vec<OsString> {
+fn build_ffmpeg_frame_args(input_arg: &OsStr, timestamp: f64) -> Vec<OsString> {
     vec![
         OsString::from("-protocol_whitelist"),
         OsString::from("file"),
@@ -292,10 +321,16 @@ fn build_ffmpeg_frame_args(input_arg: &OsStr, timestamp: f64, frame_path: &Path)
         input_arg.to_os_string(),
         OsString::from("-frames:v"),
         OsString::from("1"),
-        OsString::from("-q:v"),
-        OsString::from("1"),
-        ffmpeg_file_arg(frame_path),
-        OsString::from("-y"),
+        OsString::from("-vf"),
+        OsString::from(format!(
+            "scale=w='min(iw,{max_dim})':h='min(ih,{max_dim})':force_original_aspect_ratio=decrease:flags=lanczos",
+            max_dim = VISIBLE_MAX_DIM
+        )),
+        OsString::from("-f"),
+        OsString::from("image2pipe"),
+        OsString::from("-c:v"),
+        OsString::from("bmp"),
+        OsString::from("pipe:1"),
     ]
 }
 
@@ -330,19 +365,54 @@ mod tests {
         }
     }
 
-    fn assert_has_protocol_whitelist_file(args: &[OsString]) {
-        let pos = args
-            .iter()
-            .position(|a| a == "-protocol_whitelist")
-            .expect("missing -protocol_whitelist flag");
-        assert_eq!(
-            args.get(pos + 1).map(OsString::as_os_str),
-            Some(OsStr::new("file")),
-            "-protocol_whitelist must be set to file"
-        );
+    #[test]
+    fn test_detect_image_from_in_memory_bmp() {
+        let img = image::RgbImage::from_fn(256, 256, |x, y| {
+            image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8])
+        });
+        let dynamic = image::DynamicImage::ImageRgb8(img);
+
+        let mut bmp_bytes = std::io::Cursor::new(Vec::new());
+        dynamic
+            .write_to(&mut bmp_bytes, image::ImageOutputFormat::Bmp)
+            .unwrap();
+
+        let decoded =
+            image::load_from_memory_with_format(bmp_bytes.get_ref(), image::ImageFormat::Bmp)
+                .unwrap();
+        assert_eq!(decoded.width(), 256);
+        assert_eq!(decoded.height(), 256);
+
+        let from_original = detect_image(&dynamic).unwrap();
+        let from_bmp = detect_image(&decoded).unwrap();
+        assert_eq!(from_original.len(), from_bmp.len());
+        for (a, b) in from_original.iter().zip(from_bmp.iter()) {
+            assert_eq!(a.confidence, b.confidence);
+            assert_eq!(a.description, b.description);
+            assert_eq!(a.details, b.details);
+        }
     }
 
-    fn assert_has_file_input(args: &[OsString], expected_canonical: &Path) {
+    fn assert_has_flag_value(args: &[OsString], flag: &str, expected: &str) -> usize {
+        let pos = args
+            .iter()
+            .position(|a| a == flag)
+            .unwrap_or_else(|| panic!("missing {} flag", flag));
+        assert_eq!(
+            args.get(pos + 1).map(OsString::as_os_str),
+            Some(OsStr::new(expected)),
+            "{} must be set to {}",
+            flag,
+            expected
+        );
+        pos
+    }
+
+    fn assert_has_protocol_whitelist_file(args: &[OsString]) -> usize {
+        assert_has_flag_value(args, "-protocol_whitelist", "file")
+    }
+
+    fn assert_has_file_input(args: &[OsString], expected_canonical: &Path) -> usize {
         let pos = args
             .iter()
             .position(|a| a == "-i")
@@ -354,12 +424,16 @@ mod tests {
             "input argument must start with file:, got {:?}",
             input
         );
+        pos
     }
 
     #[test]
     fn test_ffmpeg_and_ffprobe_args_for_normal_and_adversarial_filenames() {
         let tmp_dir = tempfile::tempdir().unwrap();
-        let frame_path = tmp_dir.path().join("frame_1.png");
+        let expected_scale = format!(
+            "scale=w='min(iw,{max_dim})':h='min(ih,{max_dim})':force_original_aspect_ratio=decrease:flags=lanczos",
+            max_dim = VISIBLE_MAX_DIM
+        );
 
         for filename in [
             "sample.mp4",
@@ -375,17 +449,24 @@ mod tests {
             assert_eq!(input_arg, ffmpeg_file_arg(&canonical));
 
             let ffprobe_args = build_ffprobe_duration_args(&input_arg);
-            assert_has_protocol_whitelist_file(&ffprobe_args);
-            assert_has_file_input(&ffprobe_args, &canonical);
-
-            let ffmpeg_args = build_ffmpeg_frame_args(&input_arg, 2.5, &frame_path);
-            assert_has_protocol_whitelist_file(&ffmpeg_args);
-            assert_has_file_input(&ffmpeg_args, &canonical);
-            assert_eq!(
-                ffmpeg_args[ffmpeg_args.len() - 2],
-                ffmpeg_file_arg(&frame_path)
+            let probe_wl_pos = assert_has_protocol_whitelist_file(&ffprobe_args);
+            let probe_input_pos = assert_has_file_input(&ffprobe_args, &canonical);
+            assert!(
+                probe_wl_pos < probe_input_pos,
+                "-protocol_whitelist must appear before -i"
             );
-            assert_eq!(ffmpeg_args[ffmpeg_args.len() - 1], OsStr::new("-y"));
+
+            let ffmpeg_args = build_ffmpeg_frame_args(&input_arg, 2.5);
+            let wl_pos = assert_has_protocol_whitelist_file(&ffmpeg_args);
+            let input_pos = assert_has_file_input(&ffmpeg_args, &canonical);
+            assert!(
+                wl_pos < input_pos,
+                "-protocol_whitelist must appear before -i"
+            );
+            assert_has_flag_value(&ffmpeg_args, "-vf", &expected_scale);
+            assert_has_flag_value(&ffmpeg_args, "-f", "image2pipe");
+            assert_has_flag_value(&ffmpeg_args, "-c:v", "bmp");
+            assert_eq!(ffmpeg_args.last(), Some(&OsString::from("pipe:1")));
         }
     }
 

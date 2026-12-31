@@ -3,6 +3,7 @@
 // AICheck365 server or Worker route.
 
 export const DEFAULT_MAX_IMAGE_BYTES = 50 * 1024 * 1024; // 50 MB
+export const DEFAULT_MAX_AUDIO_BYTES = 100 * 1024 * 1024; // 100 MB
 export const DEFAULT_MAX_VIDEO_BYTES = 200 * 1024 * 1024; // 200 MB
 export const DEFAULT_FETCH_TIMEOUT_MS = 25 * 1000; // 25 seconds
 
@@ -24,6 +25,17 @@ export const SUPPORTED_VIDEO_MIMES = new Set([
   'video/avi',
 ]);
 
+export const SUPPORTED_AUDIO_MIMES = new Set([
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/wave',
+  'audio/mp4',
+  'audio/m4a',
+  'audio/x-m4a',
+]);
+
 export const MIME_TO_EXT = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -37,6 +49,14 @@ export const MIME_TO_EXT = {
   'video/webm': 'webm',
   'video/x-msvideo': 'avi',
   'video/avi': 'avi',
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/wave': 'wav',
+  'audio/mp4': 'm4a',
+  'audio/m4a': 'm4a',
+  'audio/x-m4a': 'm4a',
 };
 
 export const EXT_TO_MIME = {
@@ -53,6 +73,9 @@ export const EXT_TO_MIME = {
   m4v: 'video/x-m4v',
   webm: 'video/webm',
   avi: 'video/x-msvideo',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  m4a: 'audio/mp4',
 };
 
 export class MediaUrlError extends Error {
@@ -121,7 +144,11 @@ export function extractClipboardUrl(clipboardData) {
 export function parseAcceptAttribute(accept) {
   if (!accept || typeof accept !== 'string') {
     return {
-      allowedMimes: new Set([...SUPPORTED_IMAGE_MIMES, ...SUPPORTED_VIDEO_MIMES]),
+      allowedMimes: new Set([
+        ...SUPPORTED_IMAGE_MIMES,
+        ...SUPPORTED_VIDEO_MIMES,
+        ...SUPPORTED_AUDIO_MIMES,
+      ]),
       allowedExtensions: new Set(Object.keys(EXT_TO_MIME)),
     };
   }
@@ -138,13 +165,29 @@ export function parseAcceptAttribute(accept) {
       allowedMimes.add(clean);
       if (clean === 'video/x-msvideo') allowedMimes.add('video/avi');
       if (clean === 'video/avi') allowedMimes.add('video/x-msvideo');
+      if (clean === 'audio/mpeg') allowedMimes.add('audio/mp3');
+      if (clean === 'audio/mp3') allowedMimes.add('audio/mpeg');
+      if (clean === 'audio/wav' || clean === 'audio/x-wav' || clean === 'audio/wave') {
+        allowedMimes.add('audio/wav');
+        allowedMimes.add('audio/x-wav');
+        allowedMimes.add('audio/wave');
+      }
+      if (clean === 'audio/mp4' || clean === 'audio/m4a' || clean === 'audio/x-m4a') {
+        allowedMimes.add('audio/mp4');
+        allowedMimes.add('audio/m4a');
+        allowedMimes.add('audio/x-m4a');
+      }
       const ext = MIME_TO_EXT[clean];
       if (ext) allowedExtensions.add(ext);
     }
   }
   if (!allowedMimes.size && !allowedExtensions.size) {
     return {
-      allowedMimes: new Set([...SUPPORTED_IMAGE_MIMES, ...SUPPORTED_VIDEO_MIMES]),
+      allowedMimes: new Set([
+        ...SUPPORTED_IMAGE_MIMES,
+        ...SUPPORTED_VIDEO_MIMES,
+        ...SUPPORTED_AUDIO_MIMES,
+      ]),
       allowedExtensions: new Set(Object.keys(EXT_TO_MIME)),
     };
   }
@@ -155,6 +198,8 @@ function normalizeMime(contentType) {
   if (!contentType || typeof contentType !== 'string') return '';
   const base = contentType.split(';')[0].trim().toLowerCase();
   if (base === 'image/jpg') return 'image/jpeg';
+  if (base === 'audio/mp3') return 'audio/mpeg';
+  if (base === 'audio/wave') return 'audio/wav';
   return base;
 }
 
@@ -207,7 +252,11 @@ function resolveFileName(urlHref, disposition, resolvedMime) {
     return `${fromPath}.${ext}`;
   }
 
-  const prefix = resolvedMime.startsWith('video/') ? 'remote-video' : 'remote-image';
+  const prefix = resolvedMime.startsWith('audio/')
+    ? 'remote-audio'
+    : resolvedMime.startsWith('video/')
+      ? 'remote-video'
+      : 'remote-image';
   return `${prefix}.${ext}`;
 }
 
@@ -337,9 +386,14 @@ async function readResponseWithLimit(
 export async function fetchRemoteMedia(rawUrl, options = {}) {
   const url = parseRemoteMediaUrl(rawUrl);
   const {
-    allowedMimes = new Set([...SUPPORTED_IMAGE_MIMES, ...SUPPORTED_VIDEO_MIMES]),
+    allowedMimes = new Set([
+      ...SUPPORTED_IMAGE_MIMES,
+      ...SUPPORTED_VIDEO_MIMES,
+      ...SUPPORTED_AUDIO_MIMES,
+    ]),
     allowedExtensions = new Set(Object.keys(EXT_TO_MIME)),
     maxImageBytes = DEFAULT_MAX_IMAGE_BYTES,
+    maxAudioBytes = DEFAULT_MAX_AUDIO_BYTES,
     maxVideoBytes = DEFAULT_MAX_VIDEO_BYTES,
     signal,
     timeoutMs = DEFAULT_FETCH_TIMEOUT_MS,
@@ -462,8 +516,9 @@ export async function fetchRemoteMedia(rawUrl, options = {}) {
       );
     }
 
+    const isAudio = resolvedMime.startsWith('audio/');
     const isVideo = resolvedMime.startsWith('video/');
-    const maxBytes = isVideo ? maxVideoBytes : maxImageBytes;
+    const maxBytes = isVideo ? maxVideoBytes : isAudio ? maxAudioBytes : maxImageBytes;
     const rawBlob = await readResponseWithLimit(response, maxBytes, internalController.signal, {
       isTimedOut: () => timedOut,
       url,

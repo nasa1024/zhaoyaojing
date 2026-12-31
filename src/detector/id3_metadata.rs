@@ -3,121 +3,74 @@ use id3::{Tag, TagLike};
 use std::path::Path;
 
 use super::{Confidence, Signal, SignalBuilder, SignalSource};
-use crate::known_tools;
+use crate::id3_metadata_core::{self, Id3Hit, Id3HitKind};
 
-/// Known AI audio platform URL domains.
-const AI_URL_DOMAINS: &[(&str, &str)] = &[
-    ("suno.com", "suno"),
-    ("udio.com", "udio"),
-    ("soundraw.io", "soundraw"),
-    ("aiva.ai", "aiva"),
-    ("boomy.com", "boomy"),
-    ("mubert.com", "mubert"),
-];
+fn signal_from_hit(hit: Id3Hit) -> Signal {
+    match hit.kind {
+        Id3HitKind::Comment { text } => SignalBuilder::new(
+            SignalSource::Id3Metadata,
+            Confidence::Medium,
+            "signal_id3_comment",
+        )
+        .param("text", text.as_str())
+        .tool(hit.tool)
+        .detail("COMM", text)
+        .build(),
+        Id3HitKind::Url { frame_id, url } => SignalBuilder::new(
+            SignalSource::Id3Metadata,
+            Confidence::Medium,
+            "signal_id3_url",
+        )
+        .param("url", url.as_str())
+        .tool(hit.tool)
+        .detail(frame_id, url)
+        .build(),
+        Id3HitKind::TextFrame { frame_id, text } => SignalBuilder::new(
+            SignalSource::Id3Metadata,
+            Confidence::Medium,
+            "signal_id3_text_frame",
+        )
+        .param("frame", frame_id.as_str())
+        .param("text", text.as_str())
+        .tool(hit.tool)
+        .detail(frame_id, text)
+        .build(),
+        Id3HitKind::ExtendedText { description, value } => SignalBuilder::new(
+            SignalSource::Id3Metadata,
+            Confidence::Medium,
+            "signal_id3_txxx",
+        )
+        .param("desc", description.as_str())
+        .param("value", value.as_str())
+        .tool(hit.tool)
+        .detail("TXXX description", description)
+        .detail("TXXX value", value)
+        .build(),
+    }
+}
 
+#[cfg(test)]
 fn detect_comments(tag: &Tag) -> Vec<Signal> {
-    let mut signals = Vec::new();
-    for comment in tag.comments() {
-        let text = &comment.text;
-        if text.is_empty() {
-            continue;
-        }
-        if let Some(tool_name) = known_tools::match_ai_tool(text) {
-            signals.push(
-                SignalBuilder::new(
-                    SignalSource::Id3Metadata,
-                    Confidence::Medium,
-                    "signal_id3_comment",
-                )
-                .param("text", text.as_str())
-                .tool(tool_name)
-                .detail("COMM", text.as_str())
-                .build(),
-            );
-        }
-    }
-    signals
+    id3_metadata_core::detect_comments(tag)
+        .into_iter()
+        .map(signal_from_hit)
+        .collect()
 }
 
+#[cfg(test)]
 fn detect_urls(tag: &Tag) -> Vec<Signal> {
-    let mut signals = Vec::new();
-    let url_frame_ids = ["WOAS", "WOAF", "WOAR", "WORS", "WPUB"];
-    for frame in tag.frames() {
-        let frame_id = frame.id();
-        if !url_frame_ids.contains(&frame_id) {
-            continue;
-        }
-        if let Some(link) = frame.content().link() {
-            check_url(&mut signals, frame_id, link);
-        }
-    }
-    for ext_link in tag.extended_links() {
-        let url = &ext_link.link;
-        check_url(&mut signals, "WXXX", url);
-    }
-    signals
+    id3_metadata_core::detect_urls(tag)
+        .into_iter()
+        .map(signal_from_hit)
+        .collect()
 }
 
-fn check_url(signals: &mut Vec<Signal>, frame_id: &str, url: &str) {
-    let lower = url.to_lowercase();
-    for &(domain, tool_name) in AI_URL_DOMAINS {
-        if lower.contains(domain) {
-            signals.push(
-                SignalBuilder::new(
-                    SignalSource::Id3Metadata,
-                    Confidence::Medium,
-                    "signal_id3_url",
-                )
-                .param("url", url)
-                .tool(tool_name)
-                .detail(frame_id, url)
-                .build(),
-            );
-            break;
-        }
-    }
-}
-
+#[cfg(test)]
 fn detect_text_frames(tag: &Tag) -> Vec<Signal> {
-    let mut signals = Vec::new();
-    let check_frames = ["TENC", "TPUB", "TSSE"];
-    for frame_id in &check_frames {
-        if let Some(text) = tag.get(frame_id).and_then(|f| f.content().text()) {
-            if let Some(tool_name) = known_tools::match_ai_tool(text) {
-                signals.push(
-                    SignalBuilder::new(
-                        SignalSource::Id3Metadata,
-                        Confidence::Medium,
-                        "signal_id3_text_frame",
-                    )
-                    .param("frame", *frame_id)
-                    .param("text", text)
-                    .tool(tool_name)
-                    .detail(*frame_id, text)
-                    .build(),
-                );
-            }
-        }
-    }
-    for txxx in tag.extended_texts() {
-        let combined = format!("{} {}", txxx.description, txxx.value);
-        if let Some(tool_name) = known_tools::match_ai_tool(&combined) {
-            signals.push(
-                SignalBuilder::new(
-                    SignalSource::Id3Metadata,
-                    Confidence::Medium,
-                    "signal_id3_txxx",
-                )
-                .param("desc", &txxx.description)
-                .param("value", &txxx.value)
-                .tool(tool_name)
-                .detail("TXXX description", &txxx.description)
-                .detail("TXXX value", &txxx.value)
-                .build(),
-            );
-        }
-    }
-    signals
+    id3_metadata_core::detect_text_frames(tag)
+        .into_iter()
+        .map(signal_from_hit)
+        .collect()
 }
 
 pub fn detect(path: &Path) -> Result<Vec<Signal>> {
@@ -125,11 +78,10 @@ pub fn detect(path: &Path) -> Result<Vec<Signal>> {
         Ok(t) => t,
         Err(_) => return Ok(vec![]),
     };
-    let mut signals = Vec::new();
-    signals.extend(detect_comments(&tag));
-    signals.extend(detect_urls(&tag));
-    signals.extend(detect_text_frames(&tag));
-    Ok(signals)
+    Ok(id3_metadata_core::detect_tag(&tag)
+        .into_iter()
+        .map(signal_from_hit)
+        .collect())
 }
 
 pub fn dump_info(path: &Path) -> Result<Vec<(String, String)>> {
