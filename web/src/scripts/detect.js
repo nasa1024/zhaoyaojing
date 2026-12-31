@@ -125,6 +125,7 @@ export function initDetector() {
   let isAnalyzing = false;
   let isFetchingUrl = false;
   let activeAbortController = null;
+  let activeUrlAbortController = null;
   let activeViewState = { mode: 'empty' };
   let lastStatusSpec = null;
 
@@ -259,6 +260,10 @@ export function initDetector() {
           return { messageKey: 'status.url_unsupported', isError: true };
         case 'too_large':
           return { messageKey: 'status.url_too_large', isError: true };
+        case 'timeout':
+          return { messageKey: 'status.url_timeout', isError: true };
+        case 'aborted':
+          return { messageKey: 'status.url_cancelled', isError: false };
         default:
           break;
       }
@@ -266,25 +271,52 @@ export function initDetector() {
     return { messageKey: 'status.url_http_error', isError: true };
   }
 
+  function abortActiveUrlFetch(reason = 'superseded') {
+    const controller = activeUrlAbortController;
+    if (!controller) return false;
+    activeUrlAbortController = null;
+    isFetchingUrl = false;
+    controller.abort(reason);
+    syncAnalyzeButton();
+    if (reason === 'user') {
+      const spec = statusForUrlError(new MediaUrlError('aborted', 'Fetch aborted.'));
+      setStatus(t(spec.messageKey), spec);
+      ga('url_fetch_cancelled');
+    }
+    return true;
+  }
+
   async function loadMediaFromUrl(rawUrl, { inputSource = 'url' } = {}) {
     if (isAnalyzing || isFetchingUrl) return;
+    const controller = new AbortController();
+    activeUrlAbortController = controller;
     isFetchingUrl = true;
     syncAnalyzeButton();
     setStatus(t('status.url_fetching'), { messageKey: 'status.url_fetching' });
     let fetchedFile;
     try {
-      const { file } = await fetchRemoteMedia(rawUrl);
+      const { file } = await fetchRemoteMedia(rawUrl, { signal: controller.signal });
+      if (controller.signal.aborted || activeUrlAbortController !== controller) return;
       fetchedFile = file;
       if (urlInputEl) urlInputEl.value = '';
     } catch (error) {
-      if (error?.code === 'aborted') return;
+      if (error?.code === 'aborted' || controller.signal.aborted) {
+        if (controller.signal.reason !== 'superseded' && controller.signal.reason !== 'user') {
+          const spec = statusForUrlError(error);
+          setStatus(t(spec.messageKey), spec);
+        }
+        return;
+      }
       const spec = statusForUrlError(error);
       setStatus(t(spec.messageKey), spec);
       ga('url_fetch_failed', { error_code: error?.code || 'unknown' });
       return;
     } finally {
-      isFetchingUrl = false;
-      syncAnalyzeButton();
+      if (activeUrlAbortController === controller) {
+        activeUrlAbortController = null;
+        isFetchingUrl = false;
+        syncAnalyzeButton();
+      }
     }
 
     if (fetchedFile) {
@@ -392,6 +424,7 @@ export function initDetector() {
       );
       return;
     }
+    if (isFetchingUrl) abortActiveUrlFetch('superseded');
 
     const unsupported = [];
     const valid = [];
@@ -480,7 +513,6 @@ export function initDetector() {
   });
 
   document.addEventListener('paste', (event) => {
-    if (isFetchingUrl) return;
     if (isEditableElement(event.target) || isEditableElement(document.activeElement)) return;
     const files = extractClipboardFiles(event.clipboardData);
     if (files.length) {
@@ -492,7 +524,7 @@ export function initDetector() {
       });
       return;
     }
-    if (isAnalyzing) return;
+    if (isAnalyzing || isFetchingUrl) return;
     const pastedUrl = extractClipboardUrl(event.clipboardData);
     if (pastedUrl) {
       event.preventDefault();
@@ -792,6 +824,10 @@ export function initDetector() {
 
   analyzeBtn.addEventListener('click', runAnalysis);
   cancelBtn?.addEventListener('click', () => {
+    if (isFetchingUrl && activeUrlAbortController) {
+      abortActiveUrlFetch('user');
+      return;
+    }
     if (!isAnalyzing || !activeAbortController) return;
     activeAbortController.abort();
   });
@@ -1576,11 +1612,12 @@ export function initDetector() {
   }
 
   function syncAnalyzeButton() {
-    analyzeBtn.disabled = !selectedFiles.length || isAnalyzing || isFetchingUrl;
+    const busy = isAnalyzing || isFetchingUrl;
+    analyzeBtn.disabled = !selectedFiles.length || busy;
     analyzeBtn.textContent = isAnalyzing ? t('btn.running') : t('btn.idle');
     if (cancelBtn) {
-      cancelBtn.classList.toggle('hidden', !isAnalyzing);
-      cancelBtn.disabled = !isAnalyzing;
+      cancelBtn.classList.toggle('hidden', !busy);
+      cancelBtn.disabled = !busy;
       cancelBtn.textContent = t('btn.cancel');
     }
     syncQueueControls();
@@ -1669,6 +1706,7 @@ export function initDetector() {
   const openSampleBtn = document.querySelector('#open-sample');
   // Load a specific sample file (by its public fileRef) into the detector and analyze it.
   async function loadSampleIntoDetector(fileRef, id) {
+    if (isFetchingUrl) abortActiveUrlFetch('superseded');
     if (!fileRef) {
       setStatus(t('sample.soon') || '样本即将上线');
       return;
@@ -1702,6 +1740,7 @@ export function initDetector() {
   }
 
   openSampleBtn?.addEventListener('click', async () => {
+    if (isFetchingUrl) abortActiveUrlFetch('superseded');
     ga('sample_opened', { input_source: 'cta' });
     ensureWasm().catch(() => {});
     let samplesData = [];

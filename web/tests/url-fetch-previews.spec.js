@@ -337,4 +337,179 @@ test.describe('Client-side URL fetch and object-URL media previews', () => {
     await expect(toolStatus.locator('a.status-link')).toHaveAttribute('href', blockedUrl);
     await expect(page.locator('#tool-url-btn')).toBeEnabled();
   });
+
+  test('homepage cancel button aborts pending URL fetch, restores idle controls, and announces cancellation', async ({
+    page,
+  }) => {
+    const stalledUrl = 'https://slow.example.test/stalled-image.png';
+    let releaseRoute;
+    const routeStarted = new Promise((resolve) => {
+      page.route(stalledUrl, async (route) => {
+        resolve();
+        await new Promise((done) => {
+          releaseRoute = done;
+        });
+        await route.abort('aborted').catch(() => {});
+      });
+    });
+
+    await page.goto('/en/');
+    await page.fill('#url-input', stalledUrl);
+    await page.click('#url-load-btn');
+    await routeStarted;
+
+    // Cancel button is visible and enabled while URL fetch is in progress
+    const cancelBtn = page.locator('#cancel-btn');
+    await expect(cancelBtn).toBeVisible();
+    await expect(cancelBtn).toBeEnabled();
+    await expect(page.locator('#url-load-btn')).toBeDisabled();
+    await expect(page.locator('#url-input')).toBeDisabled();
+
+    await cancelBtn.click();
+
+    // Controls return to idle and cancellation is announced
+    await expect(cancelBtn).toBeHidden();
+    await expect(page.locator('#url-load-btn')).toBeEnabled();
+    await expect(page.locator('#url-load-btn')).toHaveText('Load URL');
+    await expect(page.locator('#url-input')).toBeEnabled();
+    await expect(page.locator('#status')).toContainText('URL fetch cancelled');
+    await expect(page.locator('#file-meta .file-chip')).toHaveCount(0);
+
+    releaseRoute?.();
+  });
+
+  test('tool inspector cancel button aborts pending URL fetch, restores idle controls, and announces cancellation', async ({
+    page,
+  }) => {
+    const stalledUrl = 'https://slow.example.test/stalled-tool.png';
+    let releaseRoute;
+    const routeStarted = new Promise((resolve) => {
+      page.route(stalledUrl, async (route) => {
+        resolve();
+        await new Promise((done) => {
+          releaseRoute = done;
+        });
+        await route.abort('aborted').catch(() => {});
+      });
+    });
+
+    await page.goto('/en/tools/exif-xmp-reader/');
+    await expect(page.locator('#tool-url-cancel-btn')).toBeHidden();
+
+    await page.fill('#tool-url-input', stalledUrl);
+    await page.click('#tool-url-btn');
+    await routeStarted;
+
+    const toolCancelBtn = page.locator('#tool-url-cancel-btn');
+    await expect(toolCancelBtn).toBeVisible();
+    await expect(toolCancelBtn).toBeEnabled();
+    await expect(page.locator('#tool-url-btn')).toBeDisabled();
+    await expect(page.locator('#tool-url-input')).toBeDisabled();
+
+    await toolCancelBtn.click();
+
+    await expect(toolCancelBtn).toBeHidden();
+    await expect(page.locator('#tool-url-btn')).toBeEnabled();
+    await expect(page.locator('#tool-url-btn')).toHaveText('Load URL');
+    await expect(page.locator('#tool-url-input')).toBeEnabled();
+    await expect(page.locator('#tool-status')).toContainText('URL fetch cancelled');
+    await expect(page.locator('#tool-output')).toHaveClass(/hidden/);
+
+    releaseRoute?.();
+  });
+
+  test('dropping a local file on homepage aborts pending URL fetch and renders only local file result', async ({
+    page,
+  }) => {
+    const stalledUrl = 'https://slow.example.test/stale-remote.png';
+    let releaseRoute;
+    const routeStarted = new Promise((resolve) => {
+      page.route(stalledUrl, async (route) => {
+        resolve();
+        await new Promise((done) => {
+          releaseRoute = done;
+        });
+        await route
+          .fulfill({
+            status: 200,
+            headers: { 'content-type': 'image/png', 'access-control-allow-origin': '*' },
+            body: TINY_PNG,
+          })
+          .catch(() => {});
+      });
+    });
+
+    await page.goto('/en/');
+    await page.fill('#url-input', stalledUrl);
+    await page.click('#url-load-btn');
+    await routeStarted;
+
+    await expect(page.locator('#cancel-btn')).toBeVisible();
+
+    // Drop a local file while URL fetch is still pending
+    await page.evaluate((pngBase64) => {
+      const bin = atob(pngBase64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      const file = new File([bytes], 'local-drop.png', { type: 'image/png' });
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      const dropEvent = new DragEvent('drop', {
+        dataTransfer: dt,
+        bubbles: true,
+        cancelable: true,
+      });
+      document.querySelector('#upload-zone').dispatchEvent(dropEvent);
+    }, TINY_PNG.toString('base64'));
+
+    await expect(page.locator('#report .case-file-name')).toHaveText('local-drop.png');
+    await expect(page.locator('#file-meta .file-chip-name')).toHaveText('local-drop.png');
+
+    // Release the stale remote response and ensure it never overwrites the local result
+    releaseRoute?.();
+    await page.waitForTimeout(150);
+    await expect(page.locator('#report .case-file-name')).toHaveText('local-drop.png');
+    await expect(page.locator('#file-meta .file-chip')).toHaveCount(1);
+  });
+
+  test('clicking a sample on tool page aborts pending URL fetch and renders only sample result', async ({
+    page,
+  }) => {
+    const stalledUrl = 'https://slow.example.test/stale-tool-remote.png';
+    let releaseRoute;
+    const routeStarted = new Promise((resolve) => {
+      page.route(stalledUrl, async (route) => {
+        resolve();
+        await new Promise((done) => {
+          releaseRoute = done;
+        });
+        await route
+          .fulfill({
+            status: 200,
+            headers: { 'content-type': 'image/png', 'access-control-allow-origin': '*' },
+            body: TINY_PNG,
+          })
+          .catch(() => {});
+      });
+    });
+
+    await page.goto('/en/tools/exif-xmp-reader/');
+    await page.fill('#tool-url-input', stalledUrl);
+    await page.click('#tool-url-btn');
+    await routeStarted;
+
+    await expect(page.locator('#tool-url-cancel-btn')).toBeVisible();
+
+    const sampleBtn = page.locator('#tool-inspector [data-sample-url]').first();
+    const expectedSampleName = await sampleBtn.getAttribute('data-sample-name');
+    await sampleBtn.click();
+
+    await expect(page.locator('#tool-url-cancel-btn')).toBeHidden();
+    await expect(page.locator('#tool-output .tool-preview-name')).toHaveText(expectedSampleName);
+
+    // Release the stale remote response and verify the sample result stays intact
+    releaseRoute?.();
+    await page.waitForTimeout(150);
+    await expect(page.locator('#tool-output .tool-preview-name')).toHaveText(expectedSampleName);
+  });
 });
