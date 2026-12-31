@@ -20,10 +20,15 @@ export const CSV_COLUMNS = [
   'declared_model',
   'attribution_scope',
   'evidence_field',
+  'status',
+  'error',
 ];
 
 export function matchesBatchFilter(entry, filter = 'all') {
-  const report = entry?.report || {};
+  if (entry?.error || !entry?.report) {
+    return filter === 'all';
+  }
+  const report = entry.report;
   const aiDetected = Boolean(report.ai_generated);
   const confidence = String(report.overall_confidence || 'none').toLowerCase();
 
@@ -56,7 +61,31 @@ export function formatSignalSummary(signal) {
 
 export function serializeBatchRecord(entry, deriveEvidenceState) {
   const file = entry?.file;
-  const report = entry?.report || {};
+  if (entry?.error || !entry?.report) {
+    const mimeType = file?.type || 'unknown';
+    const mediaType = mimeType.startsWith('video/') ? 'video' : 'image';
+    const errorMessage = String(entry?.error || 'Analysis failed');
+    return {
+      file_name: file?.name || '—',
+      mime_type: mimeType,
+      media_type: mediaType,
+      status: 'error',
+      error: errorMessage,
+      ai_generated: false,
+      ai_verdict: 'Analysis error',
+      overall_confidence: 'error',
+      evidence_state: 'ERROR',
+      signal_count: 0,
+      signal_summaries: [],
+      evidence_level: '',
+      declared_tool: '',
+      declared_model: '',
+      attribution_scope: '',
+      evidence_field: '',
+    };
+  }
+
+  const report = entry.report;
   const mimeType = report.mime_type || file?.type || 'unknown';
   const mediaType = report.media_type || (mimeType.startsWith('video/') ? 'video' : 'image');
   const signals = Array.isArray(report.signals) ? report.signals : [];
@@ -68,6 +97,8 @@ export function serializeBatchRecord(entry, deriveEvidenceState) {
     file_name: report.file_name || file?.name || '—',
     mime_type: mimeType,
     media_type: mediaType,
+    status: 'ok',
+    error: '',
     ai_generated: Boolean(report.ai_generated),
     ai_verdict: report.ai_generated ? 'AI signals detected' : 'No AI signals found',
     overall_confidence: String(report.overall_confidence || 'none').toLowerCase(),
@@ -116,6 +147,7 @@ export function buildBatchJson(allResults, filteredResults, filter, deriveEviden
     total_files: all.length,
     exported_files: records.length,
     ai_detected_count: records.filter((r) => r.ai_generated).length,
+    error_count: records.filter((r) => r.status === 'error').length,
     reports: records,
   };
   return JSON.stringify(payload, null, 2);

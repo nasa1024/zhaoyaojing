@@ -1947,6 +1947,48 @@ body[data-theme="light"] .theme-btn {
   border-top: 1px solid var(--border);
 }
 
+.badge.error {
+  background: rgb(var(--fail-rgb) / 0.15);
+  color: var(--fail-strong);
+}
+
+.batch-item--error {
+  border-color: rgb(var(--fail-rgb) / 0.4);
+}
+
+.batch-item--error .batch-item-header {
+  background: rgb(var(--fail-rgb) / 0.06);
+}
+
+.batch-item-body--error {
+  background: rgb(var(--fail-rgb) / 0.03);
+}
+
+.batch-item-error-msg {
+  margin: 0;
+  color: var(--fail-strong);
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.single-error-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid rgb(var(--fail-rgb) / 0.4);
+  border-radius: 14px;
+  background: rgb(var(--fail-rgb) / 0.05);
+}
+
+.single-error-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 /* ─── Blog cards ─── */
 
 .blog-grid {

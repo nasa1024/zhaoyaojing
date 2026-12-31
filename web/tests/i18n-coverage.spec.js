@@ -182,6 +182,16 @@ const CRITICAL_KEYS = [
   'c2pa.action.c2pa.edited',
   'c2pa.action.c2pa.opened',
   'c2pa.source.trainedAlgorithmicMedia',
+  // Upload rejection notices & batch error isolation
+  'status.unsupported_files',
+  'status.duplicate_files',
+  'status.added_with_skips',
+  'status.busy_drop',
+  'status.batch_partial_failed',
+  'status.batch_all_failed',
+  'batch.failed',
+  'batch.status_error',
+  'batch.error_heading',
 ];
 
 test('all 9 language objects contain every critical Phase-1 i18n key with a non-empty value', async ({
