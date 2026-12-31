@@ -246,10 +246,76 @@ test('createPreviewManager tracks and revokes object URLs 1:1 across lifecycle t
   assert.equal(manager.size, 0);
   assert.deepEqual(revoked, [hA1.url, bUrl, cUrl]);
 
-  // renderMediaThumbHtml rejects non-blob URLs and renders safe video/image markup
+  // renderMediaThumbHtml rejects non-blob URLs and renders safe video/image/audio markup
   assert.equal(renderMediaThumbHtml({ url: 'https://evil.example/x.png', kind: 'image' }), '');
   assert.match(
     renderMediaThumbHtml({ url: 'blob:https://aicheck365.test/99', kind: 'video' }),
     /<video[^>]+preload="metadata"[^>]+muted[^>]+playsinline/,
   );
+  assert.match(
+    renderMediaThumbHtml(
+      { url: 'blob:https://aicheck365.test/100', kind: 'audio' },
+      { controls: true, alt: 'clip.mp3' },
+    ),
+    /<audio[^>]+preload="metadata"[^>]+controls[^>]+aria-label="clip\.mp3"/,
+  );
+  assert.match(
+    renderMediaThumbHtml({ url: 'blob:https://aicheck365.test/100', kind: 'audio' }),
+    /<span[^>]+media-thumb--audio-badge/,
+  );
+});
+
+test('fetchRemoteMedia supports MP3, WAV, and M4A URLs and enforces maxAudioBytes', async () => {
+  const bytes = new Uint8Array([0x49, 0x44, 0x33, 0x04, 0x00]);
+  const res = await fetchRemoteMedia('https://cdn.example.com/audio/clip.mp3', {
+    fetchImpl: async () =>
+      new Response(bytes, {
+        status: 200,
+        headers: {
+          'content-type': 'audio/mpeg',
+          'content-length': String(bytes.byteLength),
+        },
+      }),
+  });
+  assert.equal(res.file.name, 'clip.mp3');
+  assert.equal(res.file.type, 'audio/mpeg');
+
+  await assert.rejects(
+    () =>
+      fetchRemoteMedia('https://cdn.example.com/audio/huge.wav', {
+        maxAudioBytes: 4,
+        fetchImpl: async () =>
+          new Response(bytes, {
+            status: 200,
+            headers: {
+              'content-type': 'audio/wav',
+              'content-length': '1024',
+            },
+          }),
+      }),
+    (err) => err instanceof MediaUrlError && err.code === 'too_large',
+  );
+
+  const accept = parseAcceptAttribute('audio/mpeg,audio/wav,audio/mp4,.mp3,.wav,.m4a');
+  assert.ok(accept.allowedMimes.has('audio/mpeg'));
+  assert.ok(accept.allowedMimes.has('audio/wav'));
+  assert.ok(accept.allowedMimes.has('audio/mp4'));
+  assert.ok(accept.allowedExtensions.has('m4a'));
+});
+
+test('createPreviewManager detects audio kind and revokes audio blob URLs on clear', () => {
+  const revoked = [];
+  let seq = 0;
+  const manager = createPreviewManager({
+    createObjectURL: () => `blob:https://aicheck365.test/audio-${++seq}`,
+    revokeObjectURL: (url) => revoked.push(url),
+  });
+  const mp3 = new File([new Uint8Array([1, 2, 3])], 'song.mp3', { type: 'audio/mpeg' });
+  const m4a = new File([new Uint8Array([4, 5, 6])], 'voice.m4a', { type: '' });
+  const h1 = manager.getOrCreate('k1', mp3);
+  const h2 = manager.getOrCreate('k2', m4a);
+  assert.equal(h1.kind, 'audio');
+  assert.equal(h2.kind, 'audio');
+  manager.clear();
+  assert.deepEqual(revoked, [h1.url, h2.url]);
 });

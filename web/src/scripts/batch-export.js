@@ -63,7 +63,11 @@ export function serializeBatchRecord(entry, deriveEvidenceState) {
   const file = entry?.file;
   if (entry?.error || !entry?.report) {
     const mimeType = file?.type || 'unknown';
-    const mediaType = mimeType.startsWith('video/') ? 'video' : 'image';
+    const mediaType = mimeType.startsWith('audio/')
+      ? 'audio'
+      : mimeType.startsWith('video/')
+        ? 'video'
+        : 'image';
     const errorMessage = String(entry?.error || 'Analysis failed');
     return {
       file_name: file?.name || '—',
@@ -87,7 +91,9 @@ export function serializeBatchRecord(entry, deriveEvidenceState) {
 
   const report = entry.report;
   const mimeType = report.mime_type || file?.type || 'unknown';
-  const mediaType = report.media_type || (mimeType.startsWith('video/') ? 'video' : 'image');
+  const mediaType =
+    report.media_type ||
+    (mimeType.startsWith('audio/') ? 'audio' : mimeType.startsWith('video/') ? 'video' : 'image');
   const signals = Array.isArray(report.signals) ? report.signals : [];
   const attribution = report.attribution || {};
   const derived =

@@ -79,13 +79,18 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
           surface3: resolveColor('var(--surface-3)'),
           accentText: resolveColor('var(--accent-text)'),
           success: resolveColor('var(--success)'),
+          ok: resolveColor('var(--ok)'),
           warn: resolveColor('var(--warn)'),
+          fail: resolveColor('var(--fail)'),
+          failStrong: resolveColor('var(--fail-strong)'),
           borderStrong: resolveColor('var(--border-strong)'),
           focusRing: rootStyle.getPropertyValue('--focus-ring').trim(),
           badgeNone: resolveClassBg('badge none'),
           badgeMedium: resolveClassBg('badge medium'),
           pillAi: resolveClassBg('tool-pill tool-pill--ai'),
           pillSensitive: resolveClassBg('tool-pill tool-pill--sensitive'),
+          c2paPillValid: resolveClassBg('c2pa-pill c2pa-pill--valid'),
+          c2paPillInvalid: resolveClassBg('c2pa-pill c2pa-pill--invalid'),
         };
       });
     };
@@ -95,12 +100,18 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
     const lightSurfaces = [light.bg, light.surface, light.surface2, light.surface3].map(parseRgb);
     const lightAccent = parseRgb(light.accentText);
     const lightSuccess = parseRgb(light.success);
+    const lightOk = parseRgb(light.ok);
     const lightWarn = parseRgb(light.warn);
+    const lightFail = parseRgb(light.fail);
+    const lightFailStrong = parseRgb(light.failStrong);
     const lightBorder = parseRgb(light.borderStrong);
 
     expect(lightAccent.slice(0, 3)).toEqual([58, 95, 10]); // #3a5f0a
     expect(lightSuccess.slice(0, 3)).toEqual([58, 95, 10]); // aliased to --accent-text
+    expect(lightOk.slice(0, 3)).toEqual([20, 83, 45]); // #14532d
     expect(lightWarn.slice(0, 3)).toEqual([120, 76, 7]); // #784c07
+    expect(lightFail.slice(0, 3)).toEqual([153, 27, 27]); // #991b1b
+    expect(lightFailStrong.slice(0, 3)).toEqual([153, 27, 27]); // #991b1b
     expect(lightBorder.slice(0, 3)).toEqual([121, 117, 108]); // #79756c
     expect(lightBorder[3]).toBe(1);
     expect(light.focusRing.toLowerCase()).toBe('0 0 0 3px #3a5f0a');
@@ -132,6 +143,25 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
       );
       expect(
         contrastRatio(parseRgb(light.pillSensitive.color), pillSensitiveBg),
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+
+    // C2PA status pill composited checks over both --surface-2 (#ECE7DC) and --surface (#FFFFFF)
+    for (const c2paNodeSurface of [parseRgb(light.surface2), parseRgb(light.surface)]) {
+      const c2paValidBg = compositeOver(
+        parseRgb(light.c2paPillValid.backgroundColor),
+        c2paNodeSurface,
+      );
+      expect(
+        contrastRatio(parseRgb(light.c2paPillValid.color), c2paValidBg),
+      ).toBeGreaterThanOrEqual(4.5);
+
+      const c2paInvalidBg = compositeOver(
+        parseRgb(light.c2paPillInvalid.backgroundColor),
+        c2paNodeSurface,
+      );
+      expect(
+        contrastRatio(parseRgb(light.c2paPillInvalid.color), c2paInvalidBg),
       ).toBeGreaterThanOrEqual(4.5);
     }
 
@@ -585,4 +615,107 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
 
     await context.close();
   });
+
+  for (const theme of ['light', 'dark']) {
+    test(`.content-section inline prose links are underlined at rest while button and capsule links stay non-underlined in ${theme} mode`, async ({
+      page,
+    }) => {
+      // Check / (index.astro) for inline <p><a> prose links inside .content-section
+      await page.goto('/');
+      await page.evaluate((t) => {
+        document.documentElement.setAttribute('data-theme', t);
+        document.body.setAttribute('data-theme', t);
+      }, theme);
+
+      const rootInlineLinks = page.locator(
+        '.content-section p a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule)',
+      );
+      const rootInlineCount = await rootInlineLinks.count();
+      expect(rootInlineCount).toBeGreaterThan(0);
+
+      for (let i = 0; i < rootInlineCount; i += 1) {
+        const decoration = await rootInlineLinks.nth(i).evaluate((el) => {
+          const s = getComputedStyle(el);
+          return {
+            line: s.textDecorationLine,
+            color: s.textDecorationColor,
+            textColor: s.color,
+          };
+        });
+        expect(decoration.line).toContain('underline');
+        expect(parseRgb(decoration.color).slice(0, 3)).toEqual(
+          parseRgb(decoration.textColor).slice(0, 3),
+        );
+      }
+
+      // Check /en/ (MarketHomePage.astro) for .content-section links, capsules, related links, and buttons
+      await page.goto('/en/');
+      await page.evaluate((t) => {
+        document.documentElement.setAttribute('data-theme', t);
+        document.body.setAttribute('data-theme', t);
+      }, theme);
+
+      const enContentLinks = page.locator(
+        '.content-section a:not(.primary):not(.cta-btn):not(.btn-primary):not(.btn-secondary):not(.platform-capsule)',
+      );
+      const enLinkStats = await enContentLinks.evaluateAll((els) =>
+        els
+          .filter((el) => !el.closest('.related-links') && !el.closest('.article-toc-links'))
+          .map((el) => {
+            const s = getComputedStyle(el);
+            return {
+              line: s.textDecorationLine,
+              color: s.textDecorationColor,
+              textColor: s.color,
+            };
+          }),
+      );
+      expect(enLinkStats.length).toBeGreaterThan(0);
+      for (const stat of enLinkStats) {
+        expect(stat.line).toContain('underline');
+        expect(parseRgb(stat.color).slice(0, 3)).toEqual(parseRgb(stat.textColor).slice(0, 3));
+      }
+
+      const capsuleLinks = page.locator('.content-section a.platform-capsule');
+      expect(await capsuleLinks.count()).toBeGreaterThan(0);
+      for (let i = 0; i < (await capsuleLinks.count()); i += 1) {
+        const line = await capsuleLinks
+          .nth(i)
+          .evaluate((el) => getComputedStyle(el).textDecorationLine);
+        expect(line).toBe('none');
+      }
+
+      const relatedLinks = page.locator('.content-section .related-links a');
+      expect(await relatedLinks.count()).toBeGreaterThan(0);
+      for (let i = 0; i < (await relatedLinks.count()); i += 1) {
+        const line = await relatedLinks
+          .nth(i)
+          .evaluate((el) => getComputedStyle(el).textDecorationLine);
+        expect(line).toBe('none');
+      }
+
+      const nonUnderlinedControls = await page.evaluate(() => {
+        const section = document.querySelector('.content-section');
+        const makeProbe = (className) => {
+          const link = document.createElement('a');
+          link.href = '#probe';
+          link.textContent = 'Probe';
+          link.className = className;
+          section.appendChild(link);
+          const line = getComputedStyle(link).textDecorationLine;
+          link.remove();
+          return line;
+        };
+        return {
+          btnPrimary: makeProbe('btn-primary'),
+          ctaBtn: makeProbe('cta-btn'),
+          platformCapsule: makeProbe('platform-capsule'),
+        };
+      });
+
+      expect(nonUnderlinedControls.btnPrimary).toBe('none');
+      expect(nonUnderlinedControls.ctaBtn).toBe('none');
+      expect(nonUnderlinedControls.platformCapsule).toBe('none');
+    });
+  }
 });

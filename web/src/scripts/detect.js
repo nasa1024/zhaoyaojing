@@ -51,7 +51,8 @@ const [
 ]);
 setTranslator(t);
 
-const ACCEPTED_MEDIA_FORMATS = 'JPEG, PNG, WebP, GIF, BMP, TIFF, MP4, MOV, M4V, WebM, AVI';
+const ACCEPTED_MEDIA_FORMATS =
+  'JPEG, PNG, WebP, GIF, BMP, TIFF, MP4, MOV, M4V, WebM, AVI, MP3, WAV, M4A';
 
 function extractErrorMessage(error) {
   if (typeof error === 'string') return error.trim();
@@ -310,6 +311,14 @@ export function initDetector() {
       'video/webm': 'webm',
       'video/x-msvideo': 'avi',
       'video/avi': 'avi',
+      'audio/mpeg': 'mp3',
+      'audio/mp3': 'mp3',
+      'audio/wav': 'wav',
+      'audio/x-wav': 'wav',
+      'audio/wave': 'wav',
+      'audio/mp4': 'm4a',
+      'audio/m4a': 'm4a',
+      'audio/x-m4a': 'm4a',
     };
     return map[(mime || '').toLowerCase()] || '';
   }
@@ -317,10 +326,11 @@ export function initDetector() {
   function normalizePastedFile(file) {
     if (file.name && file.name.trim()) return file;
     const isVideo = isSupportedVideo(file);
-    const ext = fallbackExtensionForMime(file.type) || (isVideo ? 'mp4' : 'png');
-    const prefix = isVideo ? 'pasted-video' : 'pasted-image';
+    const isAudio = isSupportedAudio(file);
+    const ext = fallbackExtensionForMime(file.type) || (isAudio ? 'mp3' : isVideo ? 'mp4' : 'png');
+    const prefix = isAudio ? 'pasted-audio' : isVideo ? 'pasted-video' : 'pasted-image';
     return new File([file], `${prefix}.${ext}`, {
-      type: file.type || (isVideo ? 'video/mp4' : 'image/png'),
+      type: file.type || (isAudio ? 'audio/mpeg' : isVideo ? 'video/mp4' : 'image/png'),
       lastModified: file.lastModified || Date.now(),
     });
   }
@@ -828,7 +838,10 @@ export function initDetector() {
 
   function shouldAnalyzeVideoFrames(file, report) {
     return (
-      isSupportedVideo(file) && wasmApi?.analyzeVideoFrameRgba && !(report.signals || []).length
+      report?.media_type !== 'audio' &&
+      isSupportedVideo(file) &&
+      wasmApi?.analyzeVideoFrameRgba &&
+      !(report.signals || []).length
     );
   }
 
@@ -1575,7 +1588,7 @@ export function initDetector() {
   }
 
   function isSupportedMedia(file) {
-    return isSupportedImage(file) || isSupportedVideo(file);
+    return isSupportedImage(file) || isSupportedVideo(file) || isSupportedAudio(file);
   }
 
   function isSupportedImage(file) {
@@ -1592,7 +1605,15 @@ export function initDetector() {
     );
   }
 
+  function isSupportedAudio(file) {
+    return (
+      /^audio\/(mpeg|mp3|wav|x-wav|wave|mp4|m4a|x-m4a)$/.test(file.type) ||
+      /\.(mp3|wav|m4a)$/i.test(file.name)
+    );
+  }
+
   function mediaTypeFromName(name) {
+    if (/\.(mp3|wav|m4a)$/i.test(name)) return 'audio';
     if (/\.(mp4|mov|m4v|webm|avi)$/i.test(name)) return 'video';
     if (/\.(jpe?g|png|webp|gif|bmp|tiff?)$/i.test(name)) return 'image';
     return 'unknown';

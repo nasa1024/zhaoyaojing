@@ -11,6 +11,9 @@ function detectPreviewKind(file) {
   if (mime.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|tiff?)$/i.test(name)) {
     return 'image';
   }
+  if (mime.startsWith('audio/') || /\.(mp3|wav|m4a)$/i.test(name)) {
+    return 'audio';
+  }
   if (mime.startsWith('video/') || /\.(mp4|mov|m4v|webm|avi)$/i.test(name)) {
     return 'video';
   }
@@ -135,6 +138,13 @@ export function renderMediaThumbHtml(
 ) {
   if (!preview || !isSafeBlobUrl(preview.url)) return '';
   const cls = `media-thumb media-thumb--${variant}`;
+  if (preview.kind === 'audio') {
+    if (controls) {
+      const ariaAttr = alt ? ` aria-label="${escapeHtml(alt)}"` : ' aria-label="Audio preview"';
+      return `<audio class="${cls} media-thumb--audio" src="${escapeHtml(preview.url)}" preload="metadata" controls${ariaAttr}></audio>`;
+    }
+    return `<span class="${cls} media-thumb--audio-badge" aria-hidden="true">&#9835;</span>`;
+  }
   if (preview.kind === 'video') {
     const controlsAttr = controls ? ' controls' : '';
     const ariaAttr = alt ? ` aria-label="${escapeHtml(alt)}"` : ' aria-hidden="true"';
