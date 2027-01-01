@@ -18,16 +18,41 @@ const CONCLUSION = {
   C: 'No recognizable origin signals were found. This is not proof of human creation.',
   D: 'A provenance claim exists but could not be verified, or fields conflict.',
 };
+const CONCLUSION_KEY = {
+  A: 'receipt.conclusion.a',
+  B: 'receipt.conclusion.b',
+  C: 'receipt.conclusion.c',
+  D: 'receipt.conclusion.d',
+};
 const HEURISTIC_CONCLUSION =
   'Only heuristic clues were found (file name, missing camera fields or image statistics). The file itself does not declare an AI origin.';
 const EXPIRED_CONCLUSION =
   'The signature matches the file, but the signing certificate has expired. The provenance claim does not count as verified.';
 const DISCLAIMER = 'This is a provenance reading, not a legal authenticity verdict.';
+const DEFAULT_HEADER = 'AICheck365 — SIGNAL RECEIPT';
+const DEFAULT_CITATION =
+  'AICheck365 provenance reading of "{file}" ({checked}): state {state}. {disclaimer} — aicheck365.com';
+
+const RECEIPT_FONT_STACK =
+  '"JetBrains Mono", "SFMono-Regular", Consolas, Menlo, "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK JP", "Noto Sans CJK KR", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Malgun Gothic", sans-serif, monospace';
+
 // A summary opened from a share link is only as reliable as whoever wrote the
 // link, so every export of it (PNG, JSON, text) has to say so by itself.
 const SHARED_SOURCE = 'Share link, not verified by AICheck365';
 const SHARED_NOTICE =
   'This summary was read from an editable share link. The file was not checked when this copy was exported. Check the original file to confirm it.';
+
+function makeTranslator(translate) {
+  if (typeof translate !== 'function') return (_key, fallback) => fallback;
+  return (key, fallback) => {
+    try {
+      const value = translate(key, fallback);
+      return value && value !== key ? value : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+}
 
 // The only values a receipt is built from. A share link carries exactly these.
 // `checkedAt` is the time of the detection in ms, not the time of the export.
@@ -51,26 +76,35 @@ function receiptFields(report, checkedAt) {
   };
 }
 
-function modelFromFields(f, shared = false) {
-  let conclusion = CONCLUSION[f.state];
-  if (f.heuristic) conclusion = HEURISTIC_CONCLUSION;
-  if (f.expired) conclusion = EXPIRED_CONCLUSION;
+function modelFromFields(f, shared = false, translate) {
+  const tr = shared ? (_key, fallback) => fallback : makeTranslator(translate);
+  let conclusion = tr(CONCLUSION_KEY[f.state], CONCLUSION[f.state]);
+  if (f.heuristic) conclusion = tr('receipt.conclusion.heuristic', HEURISTIC_CONCLUSION);
+  if (f.expired) conclusion = tr('receipt.conclusion.expired', EXPIRED_CONCLUSION);
   if (shared) conclusion = `According to the link: ${conclusion}`;
-  const processing = shared ? 'Not checked here' : 'Local browser only';
+  const processing = shared
+    ? 'Not checked here'
+    : tr('receipt.processing.local', 'Local browser only');
+  const signatureValue = f.expired
+    ? tr('receipt.sig.expired', 'certificate expired')
+    : tr(`receipt.sig.${f.sig}`, f.sig);
+  const disclaimer = shared
+    ? `${SHARED_NOTICE} ${DISCLAIMER}`
+    : tr('receipt.disclaimer', DISCLAIMER);
   const lines = [
     ...(shared ? [{ label: 'Source', value: SHARED_SOURCE }] : []),
-    { label: 'File', value: f.file || '—' },
+    { label: tr('receipt.field.file', 'File'), value: f.file || '—' },
     // Spec §7 field order: File / Checked / Processing / signal statuses.
     // Kept in `lines` so it also appears in the text, PNG, and print receipts,
     // not only JSON/citation.
-    { label: 'Checked', value: f.checked },
-    { label: 'Processing', value: processing },
-    { label: 'Evidence State', value: f.state },
-    { label: 'Signature', value: f.expired ? 'certificate expired' : f.sig },
-    { label: 'Claim Generator', value: f.gen || '—' },
-    { label: 'AI Source Type', value: f.dst || '—' },
-    { label: 'Declared Origin', value: f.origin || '—' },
-    { label: 'Signals', value: String(f.signals) },
+    { label: tr('receipt.field.checked', 'Checked'), value: f.checked },
+    { label: tr('receipt.field.processing', 'Processing'), value: processing },
+    { label: tr('receipt.field.state', 'Evidence State'), value: f.state },
+    { label: tr('receipt.field.signature', 'Signature'), value: signatureValue },
+    { label: tr('receipt.field.claim_generator', 'Claim Generator'), value: f.gen || '—' },
+    { label: tr('receipt.field.source_type', 'AI Source Type'), value: f.dst || '—' },
+    { label: tr('receipt.field.declared_origin', 'Declared Origin'), value: f.origin || '—' },
+    { label: tr('receipt.field.signals', 'Signals'), value: String(f.signals) },
   ];
   return {
     file: f.file || '—',
@@ -82,18 +116,23 @@ function modelFromFields(f, shared = false) {
     certificateExpired: f.expired,
     lines,
     conclusion,
-    disclaimer: shared ? `${SHARED_NOTICE} ${DISCLAIMER}` : DISCLAIMER,
+    disclaimer,
   };
 }
 
-export function buildReceiptModel(report, checkedAt) {
-  return modelFromFields(receiptFields(report, checkedAt));
+export function buildReceiptModel(report, second, third) {
+  const translate =
+    typeof second === 'function' ? second : typeof third === 'function' ? third : undefined;
+  const checkedAt =
+    typeof second === 'number' ? second : typeof third === 'number' ? third : undefined;
+  return modelFromFields(receiptFields(report, checkedAt), false, translate);
 }
 
 const isSharedModel = (model) => model.source === 'share_link';
 
-function receiptTitle(model) {
-  return `AICheck365 — ${isSharedModel(model) ? 'SHARED SUMMARY (NOT VERIFIED)' : 'SIGNAL RECEIPT'}`;
+function receiptTitle(model, tr) {
+  if (isSharedModel(model)) return 'AICheck365 — SHARED SUMMARY (NOT VERIFIED)';
+  return tr('receipt.header', DEFAULT_HEADER);
 }
 
 // ─── Share link ───────────────────────────────────────────────────
@@ -221,17 +260,28 @@ export function decodeShareReceipt(hash) {
   }
 }
 
-export function receiptToText(model) {
+export function receiptToText(model, translate) {
+  const shared = isSharedModel(model);
+  const tr = shared ? (_key, fallback) => fallback : makeTranslator(translate);
+  const header = receiptTitle(model, tr);
+  const conclusionLabel = tr('receipt.section.conclusion', 'Conclusion');
+  const disclaimerLabel = tr('receipt.section.disclaimer', 'Disclaimer');
   const body = model.lines.map((l) => `${l.label}: ${l.value}`).join('\n');
-  return `${receiptTitle(model)}\n\n${body}\n\nConclusion:\n${model.conclusion}\n\nDisclaimer:\n${model.disclaimer}\n\naicheck365.com`;
+  return `${header}\n\n${body}\n\n${conclusionLabel}:\n${model.conclusion}\n\n${disclaimerLabel}:\n${model.disclaimer}\n\naicheck365.com`;
 }
 
 export function receiptToJSON(model) {
   return JSON.stringify({ tool: 'AICheck365', ...model }, null, 2);
 }
 
-export function receiptToCitation(model) {
-  return `AICheck365 provenance reading of "${model.file}" (${model.checked}): state ${model.state}. ${model.disclaimer} — aicheck365.com`;
+export function receiptToCitation(model, translate) {
+  const tr = makeTranslator(translate);
+  const tpl = tr('receipt.citation', DEFAULT_CITATION);
+  return tpl
+    .replaceAll('{file}', String(model.file ?? '—'))
+    .replaceAll('{checked}', String(model.checked ?? ''))
+    .replaceAll('{state}', String(model.state ?? ''))
+    .replaceAll('{disclaimer}', String(model.disclaimer ?? ''));
 }
 
 export function wrapCanvasText(ctx, text, maxWidth) {
@@ -271,7 +321,13 @@ export function wrapCanvasText(ctx, text, maxWidth) {
   return lines;
 }
 
-export async function receiptToPngBlob(model) {
+export async function receiptToPngBlob(model, translate) {
+  const shared = isSharedModel(model);
+  const tr = shared ? (_key, fallback) => fallback : makeTranslator(translate);
+  const headerText = receiptTitle(model, tr);
+  const conclusionHeading = `${tr('receipt.section.conclusion', 'Conclusion')}:`;
+  const headerFont = `700 22px ${RECEIPT_FONT_STACK}`;
+  const bodyFont = `15px ${RECEIPT_FONT_STACK}`;
   const W = 720,
     pad = 32,
     lh = 30,
@@ -281,24 +337,29 @@ export async function receiptToPngBlob(model) {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   const ctx = canvas.getContext('2d');
-  ctx.font = '15px monospace';
 
+  ctx.font = headerFont;
+  const headerLines = wrapCanvasText(ctx, headerText, maxWidth);
+
+  ctx.font = bodyFont;
   const fieldLines = (model.lines || []).flatMap((l) =>
     wrapCanvasText(ctx, `${l.label}: ${l.value}`, maxWidth),
   );
+  const conclusionHeadingLines = wrapCanvasText(ctx, conclusionHeading, maxWidth);
   const conclusionLines = wrapCanvasText(ctx, model.conclusion, maxWidth);
   const disclaimerLines = wrapCanvasText(ctx, model.disclaimer, maxWidth);
 
-  let layoutY = headerY + lh;
-  let lastBaseline = headerY;
+  let layoutY = headerY + Math.max(headerLines.length, 1) * lh;
+  let lastBaseline = headerY + Math.max(headerLines.length - 1, 0) * lh;
   if (fieldLines.length > 0) {
     lastBaseline = layoutY + (fieldLines.length - 1) * lh;
     layoutY += fieldLines.length * lh;
   }
   if (conclusionLines.length > 0) {
     layoutY += sectionGap;
-    lastBaseline = layoutY + conclusionLines.length * lh;
-    layoutY += (1 + conclusionLines.length) * lh;
+    const headingCount = Math.max(conclusionHeadingLines.length, 1);
+    lastBaseline = layoutY + (headingCount + conclusionLines.length - 1) * lh;
+    layoutY += (headingCount + conclusionLines.length) * lh;
   }
   if (disclaimerLines.length > 0) {
     layoutY += sectionGap;
@@ -312,13 +373,17 @@ export async function receiptToPngBlob(model) {
   ctx.fillStyle = '#151515';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.fillStyle = isSharedModel(model) ? '#FFB020' : '#C8FF3D';
-  ctx.font = '700 22px monospace';
-  ctx.fillText(receiptTitle(model), pad, headerY);
+  ctx.fillStyle = shared ? '#FFB020' : '#C8FF3D';
+  ctx.font = headerFont;
+  let y = headerY;
+  for (const line of headerLines) {
+    ctx.fillText(line, pad, y);
+    y += lh;
+  }
 
   ctx.fillStyle = '#ECE7DC';
-  ctx.font = '15px monospace';
-  let y = headerY + lh;
+  ctx.font = bodyFont;
+  y = headerY + Math.max(headerLines.length, 1) * lh;
   for (const line of fieldLines) {
     ctx.fillText(line, pad, y);
     y += lh;
@@ -327,8 +392,10 @@ export async function receiptToPngBlob(model) {
   if (conclusionLines.length > 0) {
     y += sectionGap;
     ctx.fillStyle = '#C8FF3D';
-    ctx.fillText('Conclusion:', pad, y);
-    y += lh;
+    for (const line of conclusionHeadingLines) {
+      ctx.fillText(line, pad, y);
+      y += lh;
+    }
     ctx.fillStyle = '#ECE7DC';
     for (const line of conclusionLines) {
       ctx.fillText(line, pad, y);
@@ -352,11 +419,12 @@ export function mountReceipt(container, report, translate, checkedAt = Date.now(
   if (!container) return;
   // translate(key, fallback) is injected by render.js (the client i18n translator).
   // Falls back to the Chinese default copy when not provided.
-  const tr = typeof translate === 'function' ? translate : (_k, fb) => fb;
+  const tr = makeTranslator(translate);
   // An older cached i18n.js has no label for this button, so leave it out then.
   const shareLabel =
-    typeof translate === 'function' ? translate('receipt.btn.share_link', '') : '复制分享链接';
-  mountActions(container, buildReceiptModel(report, checkedAt), tr, {
+    typeof translate === 'function' ? tr('receipt.btn.share_link', '') : '复制分享链接';
+  mountActions(container, buildReceiptModel(report, translate, checkedAt), tr, {
+    translate,
     shareLabel,
     shareNote: tr('receipt.share_name_note', ''),
     shareUrl: () => encodeShareReceipt(report, checkedAt),
@@ -366,7 +434,7 @@ export function mountReceipt(container, report, translate, checkedAt = Date.now(
 // Export buttons for a summary opened from a share link.
 export function mountSharedReceipt(container, model, translate) {
   if (!container) return;
-  mountActions(container, model, typeof translate === 'function' ? translate : (_k, fb) => fb, {
+  mountActions(container, model, makeTranslator(translate), {
     only: ['json', 'png', 'print'],
   });
 }
@@ -377,7 +445,7 @@ function mountActions(
   container,
   model,
   tr,
-  { shareLabel = '', shareNote = '', shareUrl = null, only = null } = {},
+  { translate = undefined, shareLabel = '', shareNote = '', shareUrl = null, only = null } = {},
 ) {
   const wrap = document.createElement('div');
   wrap.className = 'receipt-actions';
@@ -443,11 +511,11 @@ function mountActions(
     const act = btn?.dataset?.act;
     if (!act) return;
     if (act === 'text') {
-      const ok = await copyToClipboard(receiptToText(model));
+      const ok = await copyToClipboard(receiptToText(model, translate));
       showCopyFeedback(btn, ok);
       if (ok) ga('report_exported', { format: 'text' });
     } else if (act === 'cite') {
-      const ok = await copyToClipboard(receiptToCitation(model));
+      const ok = await copyToClipboard(receiptToCitation(model, translate));
       showCopyFeedback(btn, ok);
       if (ok) ga('report_exported', { format: 'citation' });
     } else if (act === 'share-link') {
@@ -462,7 +530,7 @@ function mountActions(
       );
       ga('report_exported', { format: 'json' });
     } else if (act === 'png') {
-      downloadBlob(`${downloadName}.png`, await receiptToPngBlob(model));
+      downloadBlob(`${downloadName}.png`, await receiptToPngBlob(model, translate));
       ga('report_exported', { format: 'png' });
     } else if (act === 'print') {
       window.print();

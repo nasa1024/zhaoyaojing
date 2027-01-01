@@ -151,11 +151,46 @@ export function initDetector() {
   let activeUrlAbortController = null;
   let activeViewState = { mode: 'empty' };
   let lastStatusSpec = null;
+  let langChangeSeq = 0;
   let sharedSyncPending = false;
 
   const queuePreviews = createPreviewManager();
   const reportPreviews = createPreviewManager();
   bindPageHideCleanup(queuePreviews, reportPreviews);
+
+  async function buildLocalizedReport(rawReport, { frameAnalysisFailed = false } = {}) {
+    if (!rawReport) return rawReport;
+    const localized = await localizeEngineReport(rawReport);
+    return frameAnalysisFailed
+      ? withLimitation(localized, t('video.frame_failed_detail'))
+      : localized;
+  }
+
+  async function relocalizeActiveView(seq) {
+    if (activeViewState.mode === 'single' || activeViewState.mode === 'history') {
+      if (!activeViewState.rawReport) return;
+      const nextReport = await buildLocalizedReport(activeViewState.rawReport, {
+        frameAnalysisFailed: activeViewState.frameAnalysisFailed,
+      });
+      if (seq !== langChangeSeq) return;
+      activeViewState.report = nextReport;
+      return;
+    }
+    if (activeViewState.mode === 'batch' && Array.isArray(activeViewState.results)) {
+      const updated = await Promise.all(
+        activeViewState.results.map(async (entry) => {
+          if (!entry.rawReport) return entry.report;
+          return await buildLocalizedReport(entry.rawReport, {
+            frameAnalysisFailed: entry.frameAnalysisFailed,
+          });
+        }),
+      );
+      if (seq !== langChangeSeq) return;
+      activeViewState.results.forEach((entry, idx) => {
+        entry.report = updated[idx];
+      });
+    }
+  }
 
   function syncHistoryToggle() {
     if (!historyToggleEl) return;
@@ -181,10 +216,10 @@ export function initDetector() {
         ga('report_exported', { format: 'history_share_link' });
         return;
       }
-      const model = api.buildReceiptModel(item.report, item.ts);
+      const model = api.buildReceiptModel(item.report, t, item.ts);
       const blob =
         act === 'export-png'
-          ? await api.receiptToPngBlob(model)
+          ? await api.receiptToPngBlob(model, t)
           : new Blob([api.receiptToJSON(model)], { type: 'application/json' });
       const filename = `aicheck365-receipt.${act === 'export-png' ? 'png' : 'json'}`;
       downloadBlob(filename, blob);
@@ -227,6 +262,7 @@ export function initDetector() {
       t,
       locale: getCurrentLang(),
       renderSingleReport,
+      localizeReport: buildLocalizedReport,
       clearBtnEl: historyClearEl,
       exportBtnEls: [historyCsvEl, historyJsonEl],
       rowActions: HAS_HISTORY_EXPORT_LABELS
@@ -291,11 +327,12 @@ export function initDetector() {
     }
   });
 
-  document.addEventListener('langchange', () => {
+  document.addEventListener('langchange', async () => {
+    const seq = ++langChangeSeq;
     syncAnalyzeButton();
     refreshHistory();
     if (selectedFiles.length) renderSelectedFiles(selectedFiles, { updateStatus: false });
-    if (lastStatusSpec?.messageKey) {
+    if (lastStatusSpec) {
       const retryLabel = lastStatusSpec.retryKey
         ? t(lastStatusSpec.retryKey)
         : lastStatusSpec.retryLabel;
@@ -307,9 +344,17 @@ export function initDetector() {
               : lastStatusSpec.link.label,
           }
         : undefined;
-      setStatus(t(lastStatusSpec.messageKey), { ...lastStatusSpec, retryLabel, link });
+      const rawMessage = lastStatusSpec.messageKey
+        ? t(lastStatusSpec.messageKey)
+        : lastStatusSpec.message;
+      const nextMessage = lastStatusSpec.messageVars
+        ? fillTemplate(rawMessage, lastStatusSpec.messageVars)
+        : rawMessage;
+      setStatus(nextMessage, { ...lastStatusSpec, retryLabel, link });
     }
     if (!reportEl.classList.contains('hidden')) {
+      await relocalizeActiveView(seq);
+      if (seq !== langChangeSeq) return;
       renderActiveView({ flash: false });
     }
   });
@@ -815,7 +860,9 @@ export function initDetector() {
           results.push({
             file,
             report: outcome.report,
-            baseReport: outcome.baseReport,
+            rawReport: outcome.rawReport,
+            rawBaseReport: outcome.rawBaseReport,
+            rawFrameReports: outcome.rawFrameReports,
             frameAnalysisFailed: outcome.frameAnalysisFailed,
             checkedAt: Date.now(),
           });
@@ -827,7 +874,9 @@ export function initDetector() {
           results.push({
             file,
             report: null,
-            baseReport: null,
+            rawReport: null,
+            rawBaseReport: null,
+            rawFrameReports: [],
             frameAnalysisFailed: false,
             error: errorMessage,
           });
@@ -835,7 +884,6 @@ export function initDetector() {
       }
 
       const succeededResults = results.filter((entry) => !entry.error && entry.report);
-      const failedCount = results.length - succeededResults.length;
 
       // Derive evidence state from the first succeeded result for the completion event
       const firstReport = succeededResults[0]?.report;
@@ -854,41 +902,7 @@ export function initDetector() {
       renderReports(results, { filter: 'all', flash: true });
       saveHistory(results);
       refreshHistory();
-
-      if (failedCount > 0) {
-        if (results.length === 1) {
-          setStatus(results[0].error || t('status.analysis_failed'), { isError: true });
-        } else if (succeededResults.length === 0) {
-          const tpl =
-            t('status.batch_all_failed') ||
-            'All {failed} files failed to analyze. Review the error details below.';
-          setStatus(fillTemplate(tpl, { failed: failedCount, total: results.length }), {
-            isError: true,
-          });
-        } else {
-          const tpl =
-            t('status.batch_partial_failed') ||
-            'Completed {succeeded} of {total} files; {failed} failed. Review the error details below.';
-          setStatus(
-            fillTemplate(tpl, {
-              succeeded: succeededResults.length,
-              total: results.length,
-              failed: failedCount,
-            }),
-            { isError: true },
-          );
-        }
-      } else if (results.some((entry) => entry.frameAnalysisFailed)) {
-        setStatus(t('video.frame_failed_detail'), {
-          isError: true,
-          messageKey: 'video.frame_failed_detail',
-          retryKey: 'video.retry_frames',
-          retryLabel: t('video.retry_frames'),
-          onRetry: () => retryVideoFrames(results),
-        });
-      } else {
-        setStatus(t('status.done'));
-      }
+      announceResultsStatus(results);
     } catch (error) {
       if (isAbortError(error) || signal.aborted) {
         if (results.length > 0) {
@@ -926,6 +940,175 @@ export function initDetector() {
     }
   }
 
+  function announceResultsStatus(results) {
+    const succeededResults = results.filter((entry) => !entry.error && entry.report);
+    const failedCount = results.length - succeededResults.length;
+
+    if (failedCount > 0) {
+      if (results.length === 1) {
+        setStatus(results[0].error || t('status.analysis_failed'), {
+          isError: true,
+          retryKey: 'status.retry',
+          retryLabel: t('status.retry') || 'Retry',
+          onRetry: () => retryFailedEntries(results, [0]),
+        });
+      } else if (succeededResults.length === 0) {
+        const tpl =
+          t('status.batch_all_failed') ||
+          'All {failed} files failed to analyze. Review the error details below.';
+        const messageVars = { failed: failedCount, total: results.length };
+        setStatus(fillTemplate(tpl, messageVars), {
+          isError: true,
+          messageKey: 'status.batch_all_failed',
+          messageVars,
+          retryKey: 'batch.retry_failed',
+          retryLabel: t('batch.retry_failed') || 'Retry failed',
+          onRetry: () => retryFailedEntries(results),
+        });
+      } else {
+        const tpl =
+          t('status.batch_partial_failed') ||
+          'Completed {succeeded} of {total} files; {failed} failed. Review the error details below.';
+        const messageVars = {
+          succeeded: succeededResults.length,
+          total: results.length,
+          failed: failedCount,
+        };
+        setStatus(fillTemplate(tpl, messageVars), {
+          isError: true,
+          messageKey: 'status.batch_partial_failed',
+          messageVars,
+          retryKey: 'batch.retry_failed',
+          retryLabel: t('batch.retry_failed') || 'Retry failed',
+          onRetry: () => retryFailedEntries(results),
+        });
+      }
+    } else if (results.some((entry) => entry.frameAnalysisFailed)) {
+      setStatus(t('video.frame_failed_detail'), {
+        isError: true,
+        messageKey: 'video.frame_failed_detail',
+        retryKey: 'video.retry_frames',
+        retryLabel: t('video.retry_frames'),
+        onRetry: () => retryVideoFrames(results),
+      });
+    } else {
+      setStatus(t('status.done'));
+    }
+  }
+
+  async function retryFailedEntries(targetResults, indices = null) {
+    if (isAnalyzing) return;
+    const results = Array.isArray(targetResults) ? targetResults : [];
+    const targetIndices = Array.isArray(indices)
+      ? indices.filter(
+          (idx) =>
+            Number.isInteger(idx) &&
+            idx >= 0 &&
+            idx < results.length &&
+            (Boolean(results[idx]?.error) || !results[idx]?.report),
+        )
+      : results
+          .map((entry, idx) => (entry?.error || !entry?.report ? idx : -1))
+          .filter((idx) => idx >= 0);
+
+    if (!targetIndices.length) return;
+
+    const controller = new AbortController();
+    activeAbortController = controller;
+    const { signal } = controller;
+    const newlySucceeded = [];
+
+    const resolveNextFilter = () => {
+      const preserved = activeViewState.mode === 'batch' ? activeViewState.filter : 'all';
+      const remainingFailed = results.filter((entry) => entry.error || !entry.report).length;
+      return preserved === 'error' && remainingFailed === 0 ? 'all' : preserved;
+    };
+
+    try {
+      isAnalyzing = true;
+      syncAnalyzeButton();
+      setStatus(t('status.loading_engine') || '正在加载检测引擎…');
+      wasmApi = await runWasmCall(() => ensureWasm(), signal);
+      throwIfAborted(signal);
+
+      for (let i = 0; i < targetIndices.length; i++) {
+        throwIfAborted(signal);
+        const idx = targetIndices[i];
+        const entry = results[idx];
+        const file = entry.file;
+        setStatus(
+          targetIndices.length > 1
+            ? `${t('status.analyzing')} (${i + 1}/${targetIndices.length})`
+            : t('status.analyzing'),
+        );
+        try {
+          const bytes = new Uint8Array(await raceWithAbort(file.arrayBuffer(), signal));
+          throwIfAborted(signal);
+          const outcome = await analyzeFile(file, bytes, signal);
+          throwIfAborted(signal);
+          const updatedEntry = {
+            file,
+            report: outcome.report,
+            baseReport: outcome.baseReport,
+            frameAnalysisFailed: outcome.frameAnalysisFailed,
+            checkedAt: Date.now(),
+          };
+          results[idx] = updatedEntry;
+          newlySucceeded.push(updatedEntry);
+        } catch (error) {
+          if (isAbortError(error) || signal.aborted) throw error;
+          if (error instanceof EngineLoadError || error?.name === 'EngineLoadError') throw error;
+          console.warn(`Retry analysis failed for ${file.name}`, error);
+          const errorMessage = await localizeEngineError(error);
+          results[idx] = {
+            file,
+            report: null,
+            baseReport: null,
+            frameAnalysisFailed: false,
+            error: errorMessage,
+          };
+        }
+      }
+
+      renderReports(results, { filter: resolveNextFilter(), flash: true });
+      if (newlySucceeded.length > 0) {
+        saveHistory(newlySucceeded);
+        refreshHistory();
+      }
+      announceResultsStatus(results);
+    } catch (error) {
+      if (isAbortError(error) || signal.aborted) {
+        if (newlySucceeded.length > 0) {
+          renderReports(results, { filter: resolveNextFilter(), flash: true });
+          saveHistory(newlySucceeded);
+          refreshHistory();
+        }
+        setStatus(t('status.cancelled'), { messageKey: 'status.cancelled' });
+        ga('analysis_cancelled', {
+          file_count: targetIndices.length,
+          completed_count: newlySucceeded.length,
+        });
+        return;
+      }
+      console.error(error);
+      const isEngineError = error instanceof EngineLoadError || error?.name === 'EngineLoadError';
+      const messageKey = isEngineError ? 'status.engine_load_failed' : 'status.analysis_failed';
+      const retryKey = targetIndices.length > 1 ? 'batch.retry_failed' : 'status.retry';
+      setStatus(t(messageKey), {
+        isError: true,
+        messageKey,
+        retryKey,
+        retryLabel: t(retryKey) || t('status.retry') || 'Retry',
+        onRetry: () => retryFailedEntries(results, targetIndices),
+      });
+    } finally {
+      if (activeAbortController === controller) activeAbortController = null;
+      isAnalyzing = false;
+      syncAnalyzeButton();
+      runPendingSharedSync();
+    }
+  }
+
   async function retryVideoFrames(results) {
     if (isAnalyzing) return;
     const controller = new AbortController();
@@ -942,18 +1125,27 @@ export function initDetector() {
       for (const entry of results) {
         if (!entry.frameAnalysisFailed) continue;
         throwIfAborted(signal);
+        const rawBase = entry.rawBaseReport || entry.rawReport;
         try {
           const bytes = new Uint8Array(await raceWithAbort(entry.file.arrayBuffer(), signal));
           throwIfAborted(signal);
-          const frameReports = await analyzeVideoFrames(entry.file, bytes, signal);
+          const rawFrameReports = await analyzeVideoFrames(entry.file, bytes, signal);
           throwIfAborted(signal);
-          entry.report = mergeFrameReports(entry.baseReport, frameReports);
+          entry.rawFrameReports = rawFrameReports;
+          entry.rawReport = mergeFrameReports(rawBase, rawFrameReports);
           entry.frameAnalysisFailed = false;
+          entry.report = await raceWithAbort(
+            buildLocalizedReport(entry.rawReport, { frameAnalysisFailed: false }),
+            signal,
+          );
+          throwIfAborted(signal);
         } catch (error) {
           if (isAbortError(error) || signal.aborted) throw error;
           console.warn('Video frame analysis retry failed', error);
-          entry.report = withLimitation(entry.baseReport, t('video.frame_failed_detail'));
+          entry.rawFrameReports = [];
+          entry.rawReport = rawBase;
           entry.frameAnalysisFailed = true;
+          entry.report = await buildLocalizedReport(rawBase, { frameAnalysisFailed: true });
         }
       }
 
@@ -1010,7 +1202,7 @@ export function initDetector() {
 
   async function analyzeFile(file, bytes, signal) {
     throwIfAborted(signal);
-    const rawReport = await runWasmCall(
+    const rawBaseReport = await runWasmCall(
       () =>
         wasmApi.analyzeMedia
           ? wasmApi.analyzeMedia(bytes, file.name)
@@ -1018,11 +1210,20 @@ export function initDetector() {
       signal,
     );
     throwIfAborted(signal);
-    const report = await raceWithAbort(localizeEngineReport(rawReport), signal);
-    throwIfAborted(signal);
 
-    if (!shouldAnalyzeVideoFrames(file, report)) {
-      return { report, baseReport: report, frameAnalysisFailed: false };
+    if (!shouldAnalyzeVideoFrames(file, rawBaseReport)) {
+      const report = await raceWithAbort(
+        buildLocalizedReport(rawBaseReport, { frameAnalysisFailed: false }),
+        signal,
+      );
+      throwIfAborted(signal);
+      return {
+        report,
+        rawReport: rawBaseReport,
+        rawBaseReport,
+        rawFrameReports: [],
+        frameAnalysisFailed: false,
+      };
     }
 
     try {
@@ -1030,19 +1231,30 @@ export function initDetector() {
       // only when video frame extraction actually runs (matching retryVideoFrames).
       const videoBytes = new Uint8Array(await raceWithAbort(file.arrayBuffer(), signal));
       throwIfAborted(signal);
-      const frameReports = await analyzeVideoFrames(file, videoBytes, signal);
+      const rawFrameReports = await analyzeVideoFrames(file, videoBytes, signal);
+      throwIfAborted(signal);
+      const rawReport = mergeFrameReports(rawBaseReport, rawFrameReports);
+      const report = await raceWithAbort(
+        buildLocalizedReport(rawReport, { frameAnalysisFailed: false }),
+        signal,
+      );
       throwIfAborted(signal);
       return {
-        report: mergeFrameReports(report, frameReports),
-        baseReport: report,
+        report,
+        rawReport,
+        rawBaseReport,
+        rawFrameReports,
         frameAnalysisFailed: false,
       };
     } catch (error) {
       if (isAbortError(error) || signal?.aborted) throw error;
       console.warn('Video frame analysis failed', error);
+      const report = await buildLocalizedReport(rawBaseReport, { frameAnalysisFailed: true });
       return {
-        report: withLimitation(report, t('video.frame_failed_detail')),
-        baseReport: report,
+        report,
+        rawReport: rawBaseReport,
+        rawBaseReport,
+        rawFrameReports: [],
         frameAnalysisFailed: true,
       };
     }
@@ -1061,7 +1273,7 @@ export function initDetector() {
     throwIfAborted(signal);
     const frames = await extractVideoFrames(file, bytes, signal);
     throwIfAborted(signal);
-    const reports = [];
+    const rawReports = [];
     for (const frame of frames) {
       throwIfAborted(signal);
       if (!frame?.rgba || !frame.width || !frame.height) continue;
@@ -1076,9 +1288,9 @@ export function initDetector() {
         signal,
       );
       throwIfAborted(signal);
-      reports.push(await raceWithAbort(localizeEngineReport(rawFrameReport), signal));
+      rawReports.push(rawFrameReport);
     }
-    return reports;
+    return rawReports;
   }
 
   const VIDEO_FRAME_WIDTH = 320;
@@ -1470,6 +1682,7 @@ export function initDetector() {
     if (activeViewState.mode === 'single_error') {
       const { entry, preview } = activeViewState;
       const thumbHtml = renderMediaThumbHtml(preview, { variant: 'batch', alt: '' });
+      const disabledAttr = isAnalyzing ? ' disabled' : '';
       reportEl.innerHTML = `
         <div class="single-error-card" role="alert">
           <div class="single-error-header">
@@ -1478,10 +1691,22 @@ export function initDetector() {
             <strong class="batch-item-name">${escapeHtml(entry.file?.name || '—')}</strong>
           </div>
           <p class="batch-item-error-msg" data-single-error-msg></p>
+          <div class="single-error-actions">
+            <button type="button" class="share-btn single-retry-btn" data-single-retry${disabledAttr}>${escapeHtml(t('status.retry') || 'Retry')}</button>
+            <button type="button" class="share-btn single-choose-btn" data-single-choose${disabledAttr}>${escapeHtml(t('status.choose_another_file') || 'Choose another file')}</button>
+          </div>
         </div>
       `;
       const msgEl = reportEl.querySelector('[data-single-error-msg]');
       if (msgEl) msgEl.textContent = entry.error || t('status.analysis_failed');
+      reportEl.querySelector('[data-single-retry]')?.addEventListener('click', () => {
+        retryFailedEntries([entry], [0]);
+      });
+      reportEl.querySelector('[data-single-choose]')?.addEventListener('click', () => {
+        if (isAnalyzing) return;
+        fileInput.value = '';
+        fileInput.click();
+      });
       return;
     }
 
@@ -1503,6 +1728,7 @@ export function initDetector() {
       high: 'High',
       medium: 'Medium',
       low: 'Low',
+      error: 'Failed',
     };
     const initialFilter = getActiveFilter();
     const filterPillsHtml = BATCH_FILTERS.map((key) => {
@@ -1517,6 +1743,11 @@ export function initDetector() {
         ? `<span class="badge error" data-batch-error-count>${errorCount} ${escapeHtml(t('batch.failed') || 'failed')}</span>`
         : '';
 
+    const retryFailedBtnHtml =
+      errorCount > 0
+        ? `<button type="button" class="share-btn batch-retry-failed-btn" id="retry-failed-btn"${isAnalyzing ? ' disabled' : ''}>${escapeHtml(t('batch.retry_failed') || 'Retry failed')}</button>`
+        : '';
+
     const summaryHtml = `
       <div class="batch-summary">
         <div class="batch-summary-top">
@@ -1527,6 +1758,7 @@ export function initDetector() {
             <span class="batch-visible-count" data-batch-visible-count></span>
           </div>
           <div class="batch-actions">
+            ${retryFailedBtnHtml}
             <button type="button" class="share-btn" id="share-btn">${escapeHtml(t('share.button') || '📋 Copy Report')}</button>
             <button type="button" class="share-btn batch-export-btn" id="export-csv-btn">${escapeHtml(t('batch.export_csv') || 'Export CSV')}</button>
             <button type="button" class="share-btn batch-export-btn" id="export-json-btn">${escapeHtml(t('batch.export_json') || 'Export JSON')}</button>
@@ -1579,7 +1811,21 @@ export function initDetector() {
         msgEl.className = 'batch-item-error-msg';
         msgEl.setAttribute('role', 'alert');
         msgEl.textContent = r.error || t('status.analysis_failed');
-        bodyEl.replaceChildren(msgEl);
+
+        const actionsEl = document.createElement('div');
+        actionsEl.className = 'batch-item-error-actions';
+        const retryBtn = document.createElement('button');
+        retryBtn.type = 'button';
+        retryBtn.className = 'share-btn batch-retry-item-btn';
+        retryBtn.dataset.retryIndex = String(i);
+        retryBtn.disabled = isAnalyzing;
+        retryBtn.textContent = t('batch.retry_item') || t('status.retry') || 'Retry';
+        retryBtn.addEventListener('click', () => {
+          retryFailedEntries(results, [i]);
+        });
+        actionsEl.appendChild(retryBtn);
+
+        bodyEl.replaceChildren(msgEl, actionsEl);
         return;
       }
       const preview = previewMap.get(`${i}::${fileQueueKey(r.file)}`) || null;
@@ -1640,6 +1886,9 @@ export function initDetector() {
       applyBatchFilter(pill.dataset.batchFilter, { announce: true });
     });
 
+    document.getElementById('retry-failed-btn')?.addEventListener('click', () => {
+      retryFailedEntries(results);
+    });
     document.getElementById('share-btn')?.addEventListener('click', () => {
       copyReport(filterBatchResults(results, getActiveFilter()));
     });
@@ -1686,21 +1935,24 @@ export function initDetector() {
     );
 
     if (results.length === 1) {
-      const singlePreview = previewMap.get(`0::${fileQueueKey(results[0].file)}`) || null;
-      if (results[0].error || !results[0].report) {
+      const single = results[0];
+      const singlePreview = previewMap.get(`0::${fileQueueKey(single.file)}`) || null;
+      if (single.error || !single.report) {
         activeViewState = {
           mode: 'single_error',
-          entry: results[0],
+          entry: single,
           preview: singlePreview,
         };
         renderActiveView({ flash });
         return;
       }
-      renderSingleReport(results[0].report, {
+      renderSingleReport(single.report, {
         mode: 'single',
         flash,
         preview: singlePreview,
-        checkedAt: results[0].checkedAt,
+        rawReport: single.rawReport || null,
+        frameAnalysisFailed: Boolean(single.frameAnalysisFailed),
+        checkedAt: single.checkedAt,
       });
       return;
     }
@@ -1716,13 +1968,22 @@ export function initDetector() {
 
   function renderSingleReport(
     report,
-    { mode = 'single', flash = false, preview = null, checkedAt = Date.now() } = {},
+    {
+      mode = 'single',
+      flash = false,
+      preview = null,
+      rawReport = null,
+      frameAnalysisFailed = false,
+      checkedAt = Date.now(),
+    } = {},
   ) {
     forgetSharedReceipt();
     if (!preview) reportPreviews.clear();
     activeViewState = {
       mode: mode === 'history' ? 'history' : 'single',
       report,
+      rawReport: rawReport || null,
+      frameAnalysisFailed: Boolean(frameAnalysisFailed),
       preview,
       checkedAt,
     };
@@ -1734,6 +1995,23 @@ export function initDetector() {
     if (!results?.length) return;
     const btn = document.getElementById('share-btn');
     const liveStatus = reportEl.querySelector('.batch-copy-status');
+    const tr = (key, fallback) => {
+      const value = t(key);
+      return value && value !== key ? value : fallback;
+    };
+    const fileLabel = tr('share.field.file', 'File');
+    const resultLabel = tr('share.field.result', 'Result');
+    const confidenceLabel = tr('share.field.confidence', 'Confidence');
+    const originLabel = tr('share.field.declared_origin', 'Declared origin');
+    const evidenceLabel = tr('share.field.evidence', 'Evidence');
+    const signalsLabel = tr('share.field.signals', 'Signals');
+    const aiDetectedText = tr('share.result.ai', 'AI signals detected');
+    const noSignalsText = tr('share.result.none', 'No AI signals found');
+    const heuristicNote = tr(
+      'share.evidence.heuristic',
+      'heuristic clues only, not declared by the file',
+    );
+    const footer = tr('share.footer', 'Analyzed by AICheck365 (aicheck365.com)');
     const lines = results
       .map(({ file, report, error }) => {
         if (error || !report) {
@@ -1745,20 +2023,18 @@ export function initDetector() {
           ].join('\n');
         }
         const signals = (report.signals || [])
-          .map((s) => `  • [${s.confidence?.toUpperCase()}] ${s.description}`)
+          .map((s) => `  • [${labelForConfidence(s.confidence, t)}] ${s.description}`)
           .join('\n');
         const { origin } = deriveEvidenceState(report);
         return [
-          `File: ${report.file_name || file?.name || '—'}`,
-          `Result: ${report.ai_generated ? 'AI signals detected' : 'No AI signals found'}`,
-          `Confidence: ${(report.overall_confidence || 'none').toUpperCase()}`,
-          origin ? `Declared origin: ${origin}` : '',
-          report.evidence_level === 'heuristic'
-            ? 'Evidence: heuristic clues only, not declared by the file'
-            : '',
-          `Signals: ${(report.signals || []).length}`,
-          signals ? `\nSignals:\n${signals}` : '',
-          `\nAnalyzed by AICheck365 (aicheck365.com)`,
+          `${fileLabel}: ${report.file_name || file?.name || '—'}`,
+          `${resultLabel}: ${report.ai_generated ? aiDetectedText : noSignalsText}`,
+          `${confidenceLabel}: ${labelForConfidence(report.overall_confidence, t)}`,
+          origin ? `${originLabel}: ${origin}` : '',
+          report.evidence_level === 'heuristic' ? `${evidenceLabel}: ${heuristicNote}` : '',
+          `${signalsLabel}: ${(report.signals || []).length}`,
+          signals ? `\n${signalsLabel}:\n${signals}` : '',
+          `\n${footer}`,
         ]
           .filter(Boolean)
           .join('\n');
@@ -1804,6 +2080,19 @@ export function initDetector() {
     });
   }
 
+  function syncRetryControls() {
+    reportEl
+      .querySelectorAll(
+        '.batch-retry-item-btn, .batch-retry-failed-btn, [data-single-retry], [data-single-choose]',
+      )
+      .forEach((btn) => {
+        btn.disabled = isAnalyzing;
+      });
+    statusEl?.querySelectorAll('.status-retry-btn').forEach((btn) => {
+      btn.disabled = isAnalyzing;
+    });
+  }
+
   function syncAnalyzeButton({ focusFallbacks } = {}) {
     const busy = isAnalyzing || isFetchingUrl;
     const fallbacks = focusFallbacks || [analyzeBtn, urlInputEl, urlLoadBtn, fileInput];
@@ -1820,6 +2109,7 @@ export function initDetector() {
         }
         syncQueueControls();
         syncUrlControls();
+        syncRetryControls();
       },
     });
   }
@@ -1887,7 +2177,7 @@ export function initDetector() {
 
   function setStatus(message, options = false) {
     const opts = typeof options === 'boolean' ? { isError: options } : options || {};
-    lastStatusSpec = opts.messageKey ? { ...opts, message } : null;
+    lastStatusSpec = opts.messageKey || opts.retryKey ? { ...opts, message } : null;
     const link = opts.link
       ? {
           ...opts.link,

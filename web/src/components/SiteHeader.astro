@@ -52,12 +52,12 @@ const activeLangOption = langOptions.find((opt) => opt.code === currentLang) ?? 
       type="button"
       id="lang-switch"
       class="lang-select lang-switch-btn"
-      aria-label={a11y.selectLanguage}
       aria-expanded="false"
       aria-controls="lang-menu"
       data-current-lang={currentLang}
     >
-      <span class="lang-switch-label">{activeLangOption?.label ?? currentLang}</span>
+      <span class="lang-switch-label">{activeLangOption?.label ?? currentLang}</span>{' '}
+      <span class="sr-only">{a11y.selectLanguage}</span>
     </button>
     <ul id="lang-menu" class="lang-menu" hidden>
       {langOptions.map((opt) => (
