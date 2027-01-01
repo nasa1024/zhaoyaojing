@@ -1,0 +1,34 @@
+---
+// Renders nothing unless the platform is enabled in platform-affiliates.js.
+// Mount it below the guide, never next to an upload control or a result.
+import AffiliateDisclosure from './AffiliateDisclosure.astro';
+import { platformAffiliate } from '../data/platform-affiliates.js';
+
+interface Props {
+  slug?: string | null;
+  lang: string;
+}
+
+const { slug, lang } = Astro.props;
+const card = platformAffiliate(slug, lang);
+---
+
+{card && (
+  <section class="card content-section" data-platform-affiliate={slug}>
+    <h2>{card.title}</h2>
+    <AffiliateDisclosure lang={lang} compact />
+    <p>{card.body}</p>
+    <div class="related-links">
+      <a
+        href={card.href}
+        target="_blank"
+        rel="sponsored noopener noreferrer"
+        data-no-localize
+        data-affiliate-partner={card.partnerSlug}
+        data-affiliate-placement={card.placement}
+      >
+        {card.cta} {'->'}
+      </a>
+    </div>
+  </section>
+)}

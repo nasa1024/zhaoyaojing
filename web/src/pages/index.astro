@@ -501,7 +501,7 @@ homeCopy['zh-TW'] = {
 
 const copy = homeCopy[pageLang] ?? homeCopy.en;
 const dateModified =
-  { 'zh-TW': '2026-12-30', ja: '2026-12-30', ko: '2026-12-30', es: '2026-12-26' }[pageLang] ??
+  { 'zh-TW': '2027-01-01', ja: '2027-01-01', ko: '2027-01-01', es: '2026-12-26' }[pageLang] ??
   '2026-07-10';
 const deepfakeGuide = DEEPFAKE_GUIDE[pageLang];
 const faqJsonLd = copy.faq
@@ -692,7 +692,8 @@ const jsonLd = {
           <>
             {' '}
             · <a href="/ja/ai-illust-checker/">AIイラスト判定ツール</a> ·{' '}
-            <a href="/ja/ai-image-checker/">AI画像・写真判定ツール</a>
+            <a href="/ja/ai-image-checker/">AI画像・写真判定ツール</a> ·{' '}
+            <a href="/ja/blog/metadata-vs-ai-classifier-detection/">AI判定の仕組みの違い</a>
           </>
         )}
         {pageLang === 'ko' && (
@@ -704,7 +705,8 @@ const jsonLd = {
         {pageLang === 'zh-TW' && (
           <>
             {' '}
-            · <a href="/zh-TW/ai-image-checker/">AI 圖片辨識網站</a>
+            · <a href="/zh-TW/ai-image-checker/">AI 圖片辨識網站</a> ·{' '}
+            <a href="/zh-TW/blog/metadata-vs-ai-classifier-detection/">AI 檢測原理比較</a>
           </>
         )}
         {pageLang === 'es' && (

@@ -14,3 +14,8 @@ run_worker_first = ["/*"]
 
 [vars]
 ENVIRONMENT = "production"
+# TODO(owner): after AdSense approval, uncomment and use the real publisher ID.
+# /ads.txt answers 404 until this is a valid pub-<16 digits> value.
+# ADSENSE_PUBLISHER_ID = "pub-XXXXXXXXXXXXXXXX"
+# Optional extra ads.txt records, one per line:
+# ADS_TXT_EXTRA_LINES = "example.com, 12345, RESELLER"

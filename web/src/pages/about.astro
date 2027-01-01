@@ -6,7 +6,7 @@ const jsonLd = {
   '@type': 'AboutPage',
   name: '关于 AICheck365',
   url: 'https://www.aicheck365.com/about/',
-  dateModified: '2026-11-19',
+  dateModified: '2027-01-01',
   description:
     'AICheck365 是免费的 AI 图片/视频来源检测工具，基于 EXIF、XMP、C2PA、MP4 元数据和视频帧水印线索分析，完全在浏览器本地运行。',
 };
@@ -82,7 +82,7 @@ const jsonLd = {
           </li>
           <li>
             <strong>视频抽样帧水印与文件名线索</strong>：当容器元数据未命中时，按需通过本地{' '}
-            <code>ffmpeg.wasm</code> 抽样帧检查可见或已知水印线索，并结合文件名模式作弱辅助提示。
+            <code>ffmpeg.wasm</code> 抽样帧检查已知隐形水印，并结合文件名模式作弱辅助提示。
           </li>
         </ul>
         <p>
@@ -159,7 +159,15 @@ const jsonLd = {
           <a href="https://github.com/MatrixA/aicheck" target="_blank" rel="noopener noreferrer">
             MatrixA/aicheck
           </a>{' '}
-          之上并遵循适用开源许可证；网站前端使用{' '}
+          。AICheck365 的代码与上游项目一样，以{' '}
+          <a
+            href="https://github.com/nasa1024/zhaoyaojing/blob/main/LICENSE"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GNU AGPL-3.0
+          </a>{' '}
+          许可证公开；网站前端使用{' '}
           <a href="https://astro.build" target="_blank" rel="noopener noreferrer">
             Astro
           </a>{' '}

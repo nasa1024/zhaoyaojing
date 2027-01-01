@@ -11,6 +11,8 @@ import {
   isHistoryEnabled,
   setHistoryEnabled,
   clearHistory,
+  loadHistoryRaw,
+  isHistoryStorageKey,
 } from './history.js';
 import { escapeHtml, labelForConfidence } from './format.js';
 import { ga } from './analytics.js';
@@ -33,14 +35,16 @@ import {
   bindPageHideCleanup,
   renderMediaThumbHtml,
 } from './preview-manager.js';
+import { publicScriptUrl } from '../config/public-scripts.js';
 
-const i18nModuleUrl = '/scripts/i18n.js';
-const renderModuleUrl = '/scripts/render.js';
-const stateModuleUrl = '/scripts/state.js';
-const announcerModuleUrl = '/scripts/status-announcer.js';
+const i18nModuleUrl = publicScriptUrl('i18n.js');
+const renderModuleUrl = publicScriptUrl('render.js');
+const stateModuleUrl = publicScriptUrl('state.js');
+const announcerModuleUrl = publicScriptUrl('status-announcer.js');
+const receiptModuleUrl = publicScriptUrl('receipt.js');
 const [
   { t, applyI18n, getCurrentLang },
-  { renderResult, setTranslator },
+  { renderResult, renderSharedReceipt, setTranslator },
   { deriveEvidenceState },
   { announceStatus },
 ] = await Promise.all([
@@ -50,6 +54,22 @@ const [
   import(/* @vite-ignore */ announcerModuleUrl),
 ]);
 setTranslator(t);
+
+// Script URLs are versioned, but while a deploy is spreading a server can still
+// answer with the previous i18n.js. Without the new labels the row actions stay
+// hidden instead of showing keys.
+const HAS_HISTORY_EXPORT_LABELS = t('history.exported') !== 'history.exported';
+const HISTORY_ROW_ACTIONS = [
+  { act: 'export-png', content: 'PNG', labelKey: 'history.row.png' },
+  { act: 'export-json', content: 'JSON', labelKey: 'history.row.json' },
+  {
+    act: 'share-link',
+    content:
+      '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>',
+    labelKey: 'history.row.share',
+    noteKey: 'receipt.share_name_note',
+  },
+];
 
 const ACCEPTED_MEDIA_FORMATS =
   'JPEG, PNG, WebP, GIF, BMP, TIFF, MP4, MOV, M4V, WebM, AVI, MP3, WAV, M4A';
@@ -118,6 +138,8 @@ export function initDetector() {
   const historyListEl = document.querySelector('#history-list');
   const historyToggleEl = document.querySelector('#history-toggle');
   const historyClearEl = document.querySelector('#history-clear');
+  const historyCsvEl = document.querySelector('#history-export-csv');
+  const historyJsonEl = document.querySelector('#history-export-json');
   const expertModeEl = document.getElementById('expert-mode');
 
   let wasmApi = null;
@@ -125,9 +147,11 @@ export function initDetector() {
   let isAnalyzing = false;
   let isFetchingUrl = false;
   let activeAbortController = null;
+  let activeUrlAbortController = null;
   let activeViewState = { mode: 'empty' };
   let lastStatusSpec = null;
   let langChangeSeq = 0;
+  let sharedSyncPending = false;
 
   const queuePreviews = createPreviewManager();
   const reportPreviews = createPreviewManager();
@@ -172,7 +196,64 @@ export function initDetector() {
     historyToggleEl.setAttribute('aria-checked', isHistoryEnabled() ? 'true' : 'false');
   }
 
+  // receipt.js is loaded ahead of the first click: Safari only allows clipboard
+  // writes directly inside the click handler.
+  let receiptApi = null;
+  async function loadReceiptApi() {
+    receiptApi ??= await import(/* @vite-ignore */ receiptModuleUrl);
+    return receiptApi;
+  }
+
+  async function runHistoryRowAction(act, item) {
+    try {
+      const api = receiptApi || (await loadReceiptApi());
+      if (act === 'share-link') {
+        const url = api.encodeShareReceipt(item.report, item.ts);
+        if (!url) throw new Error('Share link too long');
+        await navigator.clipboard.writeText(url);
+        setStatus(t('receipt.copied'));
+        ga('report_exported', { format: 'history_share_link' });
+        return;
+      }
+      const model = api.buildReceiptModel(item.report, t, item.ts);
+      const blob =
+        act === 'export-png'
+          ? await api.receiptToPngBlob(model, t)
+          : new Blob([api.receiptToJSON(model)], { type: 'application/json' });
+      const filename = `aicheck365-receipt.${act === 'export-png' ? 'png' : 'json'}`;
+      downloadBlob(filename, blob);
+      setStatus(t('history.exported').replace('{name}', filename));
+      ga('report_exported', { format: act === 'export-png' ? 'history_png' : 'history_receipt' });
+    } catch {
+      setStatus(t(act === 'share-link' ? 'receipt.copy_failed' : 'history.export_failed'), {
+        isError: true,
+      });
+    }
+  }
+
+  function exportHistory(format) {
+    const entries = loadHistoryRaw()
+      .filter((item) => item?.report)
+      .map((item) => ({
+        file: { name: item.name, size: item.size, type: item.report.mime_type || '' },
+        report: item.report,
+      }));
+    if (!entries.length) return;
+    const csv = format === 'csv';
+    const text = csv
+      ? buildBatchCsv(entries, deriveEvidenceState)
+      : buildBatchJson(entries, entries, 'all', deriveEvidenceState);
+    const filename = `aicheck365-history-${new Date().toISOString().slice(0, 10)}.${format}`;
+    downloadBlob(
+      filename,
+      new Blob([text], { type: `${csv ? 'text/csv' : 'application/json'};charset=utf-8` }),
+    );
+    if (HAS_HISTORY_EXPORT_LABELS) setStatus(t('history.exported').replace('{name}', filename));
+    ga('report_exported', { format: `history_${format}` });
+  }
+
   function refreshHistory() {
+    if (loadHistoryRaw().length) loadReceiptApi().catch(() => {});
     renderHistory({
       historyListEl,
       emptyStateEl,
@@ -182,6 +263,14 @@ export function initDetector() {
       renderSingleReport,
       localizeReport: buildLocalizedReport,
       clearBtnEl: historyClearEl,
+      exportBtnEls: [historyCsvEl, historyJsonEl],
+      rowActions: HAS_HISTORY_EXPORT_LABELS
+        ? HISTORY_ROW_ACTIONS.map((action) => ({
+            ...action,
+            note: action.noteKey ? t(action.noteKey) : '',
+          }))
+        : [],
+      onRowAction: runHistoryRowAction,
       announce: (msg, opts) => setStatus(msg, opts),
     });
   }
@@ -214,7 +303,17 @@ export function initDetector() {
       historyToggleEl?.focus();
     }
   });
+  historyCsvEl?.addEventListener('click', () => exportHistory('csv'));
+  historyJsonEl?.addEventListener('click', () => exportHistory('json'));
+  // Another tab added, deleted or cleared entries, or paused the history.
+  window.addEventListener('storage', (event) => {
+    if (!isHistoryStorageKey(event.key)) return;
+    syncHistoryToggle();
+    refreshHistory();
+  });
   setStatus(t('status.ready'));
+  syncSharedReceipt();
+  window.addEventListener('aicheck:receipt', syncSharedReceipt);
   if (fileInput?.files?.length) {
     selectedFiles = Array.from(fileInput.files).filter(isSupportedMedia);
     if (selectedFiles.length) renderSelectedFiles(selectedFiles);
@@ -252,6 +351,63 @@ export function initDetector() {
       renderActiveView({ flash: false });
     }
   });
+
+  // Shows the summary that belongs to the current browser history entry, or removes
+  // the one on screen if the entry has none. Base.astro keeps the token of that
+  // entry in window.__AICHECK_RECEIPT__. A summary never enters the local history.
+  async function syncSharedReceipt() {
+    if (typeof renderSharedReceipt !== 'function') return;
+    if (isAnalyzing) {
+      sharedSyncPending = true;
+      return;
+    }
+    const token = window.__AICHECK_RECEIPT__;
+    let model = null;
+    if (token) {
+      try {
+        const api = await loadReceiptApi();
+        model = api.decodeShareReceipt?.(`#receipt=${token}`);
+      } catch {}
+      // The user went on to another entry, or started a check, in the meantime.
+      if (token !== window.__AICHECK_RECEIPT__) return;
+      if (isAnalyzing) {
+        sharedSyncPending = true;
+        return;
+      }
+    }
+    if (model) {
+      reportPreviews.clear();
+      activeViewState = { mode: 'shared', model };
+      renderActiveView();
+      reportEl.scrollIntoView({ block: 'start' });
+    } else if (activeViewState.mode === 'shared') {
+      closeSharedReceipt();
+      emptyStateEl.classList.remove('hidden');
+    }
+  }
+
+  function closeSharedReceipt() {
+    if (activeViewState.mode !== 'shared') return;
+    activeViewState = { mode: 'empty' };
+    reportEl.classList.add('hidden');
+    reportEl.innerHTML = '';
+  }
+
+  // The user's own result replaces a shared summary, also after a reload.
+  function forgetSharedReceipt() {
+    sharedSyncPending = false;
+    window.__AICHECK_RECEIPT__ = null;
+    if (window.history.state?.aicheckReceipt) {
+      window.history.replaceState({ ...window.history.state, aicheckReceipt: null }, '');
+    }
+  }
+
+  // Back or forward was used while a check was running.
+  function runPendingSharedSync() {
+    if (!sharedSyncPending) return;
+    sharedSyncPending = false;
+    syncSharedReceipt();
+  }
 
   // ─── File selection & additive queue ─────────────────────────────
   function fileQueueKey(file) {
@@ -298,6 +454,10 @@ export function initDetector() {
           return { messageKey: 'status.url_unsupported', isError: true };
         case 'too_large':
           return { messageKey: 'status.url_too_large', isError: true };
+        case 'timeout':
+          return { messageKey: 'status.url_timeout', isError: true };
+        case 'aborted':
+          return { messageKey: 'status.url_cancelled', isError: false };
         default:
           break;
       }
@@ -305,25 +465,52 @@ export function initDetector() {
     return { messageKey: 'status.url_http_error', isError: true };
   }
 
+  function abortActiveUrlFetch(reason = 'superseded') {
+    const controller = activeUrlAbortController;
+    if (!controller) return false;
+    activeUrlAbortController = null;
+    isFetchingUrl = false;
+    controller.abort(reason);
+    syncAnalyzeButton();
+    if (reason === 'user') {
+      const spec = statusForUrlError(new MediaUrlError('aborted', 'Fetch aborted.'));
+      setStatus(t(spec.messageKey), spec);
+      ga('url_fetch_cancelled');
+    }
+    return true;
+  }
+
   async function loadMediaFromUrl(rawUrl, { inputSource = 'url' } = {}) {
     if (isAnalyzing || isFetchingUrl) return;
+    const controller = new AbortController();
+    activeUrlAbortController = controller;
     isFetchingUrl = true;
     syncAnalyzeButton();
     setStatus(t('status.url_fetching'), { messageKey: 'status.url_fetching' });
     let fetchedFile;
     try {
-      const { file } = await fetchRemoteMedia(rawUrl);
+      const { file } = await fetchRemoteMedia(rawUrl, { signal: controller.signal });
+      if (controller.signal.aborted || activeUrlAbortController !== controller) return;
       fetchedFile = file;
       if (urlInputEl) urlInputEl.value = '';
     } catch (error) {
-      if (error?.code === 'aborted') return;
+      if (error?.code === 'aborted' || controller.signal.aborted) {
+        if (controller.signal.reason !== 'superseded' && controller.signal.reason !== 'user') {
+          const spec = statusForUrlError(error);
+          setStatus(t(spec.messageKey), spec);
+        }
+        return;
+      }
       const spec = statusForUrlError(error);
       setStatus(t(spec.messageKey), spec);
       ga('url_fetch_failed', { error_code: error?.code || 'unknown' });
       return;
     } finally {
-      isFetchingUrl = false;
-      syncAnalyzeButton();
+      if (activeUrlAbortController === controller) {
+        activeUrlAbortController = null;
+        isFetchingUrl = false;
+        syncAnalyzeButton();
+      }
     }
 
     if (fetchedFile) {
@@ -431,6 +618,7 @@ export function initDetector() {
       );
       return;
     }
+    if (isFetchingUrl) abortActiveUrlFetch('superseded');
 
     const unsupported = [];
     const valid = [];
@@ -519,7 +707,6 @@ export function initDetector() {
   });
 
   document.addEventListener('paste', (event) => {
-    if (isFetchingUrl) return;
     if (isEditableElement(event.target) || isEditableElement(document.activeElement)) return;
     const files = extractClipboardFiles(event.clipboardData);
     if (files.length) {
@@ -531,7 +718,7 @@ export function initDetector() {
       });
       return;
     }
-    if (isAnalyzing) return;
+    if (isAnalyzing || isFetchingUrl) return;
     const pastedUrl = extractClipboardUrl(event.clipboardData);
     if (pastedUrl) {
       event.preventDefault();
@@ -619,6 +806,8 @@ export function initDetector() {
 
     try {
       isAnalyzing = true;
+      closeSharedReceipt();
+      forgetSharedReceipt();
       syncAnalyzeButton();
       emptyStateEl.classList.add('hidden');
       reportEl.classList.add('hidden');
@@ -653,6 +842,7 @@ export function initDetector() {
             rawBaseReport: outcome.rawBaseReport,
             rawFrameReports: outcome.rawFrameReports,
             frameAnalysisFailed: outcome.frameAnalysisFailed,
+            checkedAt: Date.now(),
           });
         } catch (error) {
           if (isAbortError(error) || signal.aborted) throw error;
@@ -759,6 +949,7 @@ export function initDetector() {
       isAnalyzing = false;
       document.getElementById('report-skeleton')?.classList.add('hidden');
       syncAnalyzeButton();
+      runPendingSharedSync();
     }
   }
 
@@ -839,11 +1030,16 @@ export function initDetector() {
       if (activeAbortController === controller) activeAbortController = null;
       isAnalyzing = false;
       syncAnalyzeButton();
+      runPendingSharedSync();
     }
   }
 
   analyzeBtn.addEventListener('click', runAnalysis);
   cancelBtn?.addEventListener('click', () => {
+    if (isFetchingUrl && activeUrlAbortController) {
+      abortActiveUrlFetch('user');
+      return;
+    }
     if (!isAnalyzing || !activeAbortController) return;
     activeAbortController.abort();
   });
@@ -1313,10 +1509,16 @@ export function initDetector() {
 
     const expertOn = expertModeEl?.checked ?? false;
 
+    if (activeViewState.mode === 'shared') {
+      renderSharedReceipt(reportEl, activeViewState.model);
+      return;
+    }
+
     if (activeViewState.mode === 'single' || activeViewState.mode === 'history') {
       renderResult(reportEl, activeViewState.report, {
         expert: expertOn,
         preview: activeViewState.preview || null,
+        checkedAt: activeViewState.checkedAt,
       });
       return;
     }
@@ -1437,7 +1639,7 @@ export function initDetector() {
         return;
       }
       const preview = previewMap.get(`${i}::${fileQueueKey(r.file)}`) || null;
-      renderResult(bodyEl, r.report, { expert: expertOn, preview });
+      renderResult(bodyEl, r.report, { expert: expertOn, preview, checkedAt: r.checkedAt });
     });
 
     const applyBatchFilter = (filter, { announce = false } = {}) => {
@@ -1530,6 +1732,7 @@ export function initDetector() {
       activeViewState = { mode: 'empty' };
       return;
     }
+    forgetSharedReceipt();
 
     const previewMap = reportPreviews.sync(
       results.map((r, idx) => ({
@@ -1556,6 +1759,7 @@ export function initDetector() {
         preview: singlePreview,
         rawReport: single.rawReport || null,
         frameAnalysisFailed: Boolean(single.frameAnalysisFailed),
+        checkedAt: single.checkedAt,
       });
       return;
     }
@@ -1577,8 +1781,10 @@ export function initDetector() {
       preview = null,
       rawReport = null,
       frameAnalysisFailed = false,
+      checkedAt = Date.now(),
     } = {},
   ) {
+    forgetSharedReceipt();
     if (!preview) reportPreviews.clear();
     activeViewState = {
       mode: mode === 'history' ? 'history' : 'single',
@@ -1586,6 +1792,7 @@ export function initDetector() {
       rawReport: rawReport || null,
       frameAnalysisFailed: Boolean(frameAnalysisFailed),
       preview,
+      checkedAt,
     };
     renderActiveView({ flash });
   }
@@ -1681,11 +1888,12 @@ export function initDetector() {
   }
 
   function syncAnalyzeButton() {
-    analyzeBtn.disabled = !selectedFiles.length || isAnalyzing || isFetchingUrl;
+    const busy = isAnalyzing || isFetchingUrl;
+    analyzeBtn.disabled = !selectedFiles.length || busy;
     analyzeBtn.textContent = isAnalyzing ? t('btn.running') : t('btn.idle');
     if (cancelBtn) {
-      cancelBtn.classList.toggle('hidden', !isAnalyzing);
-      cancelBtn.disabled = !isAnalyzing;
+      cancelBtn.classList.toggle('hidden', !busy);
+      cancelBtn.disabled = !busy;
       cancelBtn.textContent = t('btn.cancel');
     }
     syncQueueControls();
@@ -1774,6 +1982,7 @@ export function initDetector() {
   const openSampleBtn = document.querySelector('#open-sample');
   // Load a specific sample file (by its public fileRef) into the detector and analyze it.
   async function loadSampleIntoDetector(fileRef, id) {
+    if (isFetchingUrl) abortActiveUrlFetch('superseded');
     if (!fileRef) {
       setStatus(t('sample.soon') || '样本即将上线');
       return;
@@ -1807,6 +2016,7 @@ export function initDetector() {
   }
 
   openSampleBtn?.addEventListener('click', async () => {
+    if (isFetchingUrl) abortActiveUrlFetch('superseded');
     ga('sample_opened', { input_source: 'cta' });
     ensureWasm().catch(() => {});
     let samplesData = [];

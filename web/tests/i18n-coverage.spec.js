@@ -10,6 +10,18 @@ import { test, expect } from '@playwright/test';
 const LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 
 const CRITICAL_KEYS = [
+  // Share link and history export
+  'receipt.btn.share_link',
+  'receipt.share_name_note',
+  'receipt.share_banner',
+  'receipt.share_verify_cta',
+  'history.export_csv',
+  'history.export_json',
+  'history.row.png',
+  'history.row.json',
+  'history.row.share',
+  'history.exported',
+  'history.export_failed',
   // Hero
   'hero.h1',
   'hero.lead',

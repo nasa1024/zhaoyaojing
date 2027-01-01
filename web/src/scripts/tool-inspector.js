@@ -20,6 +20,7 @@ import {
   renderMediaThumbHtml,
 } from './preview-manager.js';
 import { parseC2paProvenance, renderProvenanceHtml } from '../../public/scripts/c2pa-provenance.js';
+import { publicScriptUrl } from '../config/public-scripts.js';
 
 function readLabels() {
   try {
@@ -845,6 +846,7 @@ function initToolInspector() {
   const urlForm = mount.querySelector('#tool-url-form');
   const urlInput = mount.querySelector('#tool-url-input');
   const urlBtn = mount.querySelector('#tool-url-btn');
+  const urlCancelBtn = mount.querySelector('#tool-url-cancel-btn');
   const statusEl = mount.querySelector('#tool-status');
   const outEl = mount.querySelector('#tool-output');
   const filterEl = mount.querySelector('#tool-filter');
@@ -874,10 +876,11 @@ function initToolInspector() {
   let lastFile = null;
   let isRunning = false;
   let isFetchingUrl = false;
+  let activeUrlAbortController = null;
   let announcerMod = null;
   let filterDebounceTimer = null;
 
-  const statusAnnouncerUrl = '/scripts/status-announcer.js';
+  const statusAnnouncerUrl = publicScriptUrl('status-announcer.js');
   const announcerPromise = import(/* @vite-ignore */ statusAnnouncerUrl)
     .then((mod) => {
       announcerMod = mod;
@@ -904,6 +907,11 @@ function initToolInspector() {
     if (urlBtn) {
       urlBtn.disabled = busy;
       urlBtn.textContent = isFetchingUrl ? L.urlLoading || 'Loading…' : L.urlButton || 'Load URL';
+    }
+    if (urlCancelBtn) {
+      urlCancelBtn.classList.toggle('hidden', !isFetchingUrl);
+      urlCancelBtn.disabled = !isFetchingUrl;
+      urlCancelBtn.textContent = L.urlCancel || 'Cancel';
     }
   }
 
@@ -1151,6 +1159,18 @@ function initToolInspector() {
               'This remote media exceeds the browser fetch size limit. Save it locally and select the file instead.',
             opts: { isError: true },
           };
+        case 'timeout':
+          return {
+            message:
+              L.urlTimeout ||
+              'Fetching this URL timed out. Check the link or download the file locally and retry.',
+            opts: { isError: true },
+          };
+        case 'aborted':
+          return {
+            message: L.urlCancelled || 'URL fetch cancelled.',
+            opts: { isError: false },
+          };
         default:
           break;
       }
@@ -1161,18 +1181,46 @@ function initToolInspector() {
     };
   }
 
+  function abortActiveUrlFetch(reason = 'superseded') {
+    const controller = activeUrlAbortController;
+    if (!controller) return false;
+    activeUrlAbortController = null;
+    isFetchingUrl = false;
+    controller.abort(reason);
+    syncUrlControls();
+    if (reason === 'user') {
+      const { message, opts } = statusForToolUrlError(
+        new MediaUrlError('aborted', 'Fetch aborted.'),
+      );
+      setStatus(message, opts);
+    }
+    return true;
+  }
+
   async function loadFromUrl(rawUrl) {
     if (isRunning || isFetchingUrl) return;
+    const controller = new AbortController();
+    activeUrlAbortController = controller;
     isFetchingUrl = true;
     syncUrlControls();
     setStatus(L.urlFetching || 'Fetching remote media directly in your browser…');
     let fetchedFile;
     try {
-      const { file } = await fetchRemoteMedia(rawUrl, acceptRules);
+      const { file } = await fetchRemoteMedia(rawUrl, {
+        ...acceptRules,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || activeUrlAbortController !== controller) return;
       fetchedFile = file;
       if (urlInput) urlInput.value = '';
     } catch (err) {
-      if (err?.code === 'aborted') return;
+      if (err?.code === 'aborted' || controller.signal.aborted) {
+        if (controller.signal.reason !== 'superseded' && controller.signal.reason !== 'user') {
+          const { message, opts } = statusForToolUrlError(err);
+          setStatus(message, opts);
+        }
+        return;
+      }
       const { message, opts } = statusForToolUrlError(err);
       setStatus(message, opts);
       ga('analysis_error', {
@@ -1181,8 +1229,11 @@ function initToolInspector() {
       });
       return;
     } finally {
-      isFetchingUrl = false;
-      syncUrlControls();
+      if (activeUrlAbortController === controller) {
+        activeUrlAbortController = null;
+        isFetchingUrl = false;
+        syncUrlControls();
+      }
     }
 
     if (fetchedFile) {
@@ -1198,6 +1249,11 @@ function initToolInspector() {
   urlForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     loadFromUrl(urlInput?.value || '');
+  });
+
+  urlCancelBtn?.addEventListener('click', () => {
+    if (!isFetchingUrl || !activeUrlAbortController) return;
+    abortActiveUrlFetch('user');
   });
 
   function extractPastedFiles(clipboardData) {
@@ -1218,7 +1274,7 @@ function initToolInspector() {
   function handleIncomingFiles(rawFiles) {
     const files = Array.from(rawFiles || []).filter(Boolean);
     if (!files.length) return;
-    if (isRunning || isFetchingUrl) {
+    if (isRunning) {
       if (fileInput) fileInput.value = '';
       setStatus(
         L.busyDrop ||
@@ -1227,6 +1283,7 @@ function initToolInspector() {
       );
       return;
     }
+    if (isFetchingUrl) abortActiveUrlFetch('superseded');
 
     const supported = [];
     const unsupported = [];
@@ -1310,7 +1367,7 @@ function initToolInspector() {
   ['dragenter', 'dragover'].forEach((n) =>
     dropZone?.addEventListener(n, (e) => {
       e.preventDefault();
-      if (!isRunning && !isFetchingUrl) dropZone.classList.add('drag-over');
+      if (!isRunning) dropZone.classList.add('drag-over');
     }),
   );
   ['dragleave', 'drop'].forEach((n) =>
@@ -1431,6 +1488,7 @@ function initToolInspector() {
   sampleBtns.forEach((btn) => {
     const loadSample = async () => {
       if (sampleRunning || isRunning) return;
+      if (isFetchingUrl) abortActiveUrlFetch('superseded');
       const sampleUrl = btn.getAttribute('data-sample-url');
       const sampleName =
         btn.getAttribute('data-sample-name') || sampleUrl?.split('/').pop() || 'sample.jpg';

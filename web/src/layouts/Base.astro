@@ -11,6 +11,8 @@ import {
   SUPPORTED_LANGS,
   getSiteChrome,
 } from '../data/site-chrome-i18n.js';
+import { VERBATIM_META_TITLES } from '../data/verbatim-meta-titles.js';
+import { getAdsenseClient } from '../config/monetization.js';
 import { getA11yLabels } from '../i18n/a11y.js';
 import SiteHeader, { type LangOption, type NavItem } from '../components/SiteHeader.astro';
 
@@ -164,6 +166,7 @@ const resolvedFooterLangs: LangOption[] =
     href: code === DEFAULT_LANG ? '/' : `/${code}/`,
   }));
 const resolvedFooterNote = footerNoteProp ?? chrome.footerNote;
+const adsenseClient = getAdsenseClient();
 const headerLangOptions = FOOTER_LANGS.map(([code, label]) => {
   const hasLocalizedVariant = !singleLang && pageAlternateLangs.includes(code);
   const href = hasLocalizedVariant
@@ -186,6 +189,7 @@ const BRAND_DESCRIPTOR = {
 };
 
 function normalizeMetaTitle(value: string, lang: string) {
+  if (VERBATIM_META_TITLES.has(value)) return value;
   let normalized = value;
   if (value.length > 70) {
     normalized = value
@@ -462,9 +466,44 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
 
     <!-- JSON-LD -->
     <script type="application/ld+json" set:html={JSON.stringify(allJsonLd)} />
-    <!-- Google AdSense placeholder -->
-    <!-- <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX" crossorigin="anonymous"></script> -->
-
+    <script is:inline>
+      // Take a shared summary (#receipt=...) out of the address bar before any
+      // analytics or ad script can read the URL. detect.js decodes it. The copy
+      // in history.state keeps it available after a reload and for back/forward.
+      (function () {
+        const prefix = '#receipt=';
+        function sync() {
+          const shown = window.__AICHECK_RECEIPT__ || null;
+          const state = history.state || {};
+          const isLink = location.hash.startsWith(prefix);
+          let token;
+          if (isLink) {
+            // One character over the decoder limit, so oversized tokens stay invalid.
+            token = location.hash.slice(prefix.length, prefix.length + 2049);
+            window.__AICHECK_RECEIPT__ = token;
+            history.replaceState(
+              { aicheckReceipt: token },
+              '',
+              location.pathname + location.search,
+            );
+          } else if ('aicheckReceipt' in state) {
+            token = typeof state.aicheckReceipt === 'string' ? state.aicheckReceipt : null;
+          } else {
+            // A new entry: the first page view, or a link to a section of this page,
+            // which leaves the summary on screen. Every entry is marked, so that
+            // going back to it later is not mistaken for a new one.
+            token = shown;
+            history.replaceState({ ...state, aicheckReceipt: token }, '');
+          }
+          window.__AICHECK_RECEIPT__ = token;
+          if (isLink || token !== shown) window.dispatchEvent(new Event('aicheck:receipt'));
+        }
+        sync();
+        // Following a link inside the page fires both events, going back at least one.
+        window.addEventListener('popstate', sync);
+        window.addEventListener('hashchange', sync);
+      })();
+    </script>
     <!-- Google Analytics 4 + Consent Mode v2. Defaults must be set before gtag.js loads. -->
     <script is:inline>
       window.dataLayer = window.dataLayer || [];
@@ -512,6 +551,15 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
       window.gtag('config', 'G-8RF8YQ5YB1', { anonymize_ip: true });
     </script>
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-8RF8YQ5YB1"></script>
+    {/* After the consent defaults above, so EEA visitors start as denied. */}
+    {adsenseClient && (
+      <script
+        is:inline
+        async
+        src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adsenseClient}`}
+        crossorigin="anonymous"
+      />
+    )}
 
     <script is:inline>
       // Set the theme before first paint so light-mode visitors never see a dark flash.
@@ -608,6 +656,17 @@ const allJsonLd = [...siteJsonLd, ...normalizedJsonLd];
             AI Media Provenance Report 2026 Q3
           </a>
         </nav>
+        {/* AGPL-3.0 section 13: every page offers the source of the running site. */}
+        <div class="footer-links footer-source">
+          <a
+            href="https://github.com/nasa1024/zhaoyaojing"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-source-code
+          >
+            {chrome.sourceCode}
+          </a>
+        </div>
         <p class="footer-note" data-i18n={loadLangInit ? 'footer.note' : undefined}>
           {resolvedFooterNote}
         </p>

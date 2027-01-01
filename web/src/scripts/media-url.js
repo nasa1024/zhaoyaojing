@@ -5,6 +5,7 @@
 export const DEFAULT_MAX_IMAGE_BYTES = 50 * 1024 * 1024; // 50 MB
 export const DEFAULT_MAX_AUDIO_BYTES = 100 * 1024 * 1024; // 100 MB
 export const DEFAULT_MAX_VIDEO_BYTES = 200 * 1024 * 1024; // 200 MB
+export const DEFAULT_FETCH_TIMEOUT_MS = 25 * 1000; // 25 seconds
 
 export const SUPPORTED_IMAGE_MIMES = new Set([
   'image/jpeg',
@@ -259,7 +260,44 @@ function resolveFileName(urlHref, disposition, resolvedMime) {
   return `${prefix}.${ext}`;
 }
 
-async function readResponseWithLimit(response, maxBytes, signal) {
+function createAbortError(timedOut, url, timeoutMs) {
+  if (timedOut) {
+    return new MediaUrlError('timeout', 'Remote media request timed out.', {
+      ...(url ? { url } : {}),
+      ...(Number.isFinite(timeoutMs) ? { timeoutMs } : {}),
+    });
+  }
+  return new MediaUrlError('aborted', 'Fetch aborted.', url ? { url } : {});
+}
+
+function raceWithSignal(promise, signal, makeAbortError) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(makeAbortError());
+  let onAbort = null;
+  const abortPromise = new Promise((_, reject) => {
+    onAbort = () => reject(makeAbortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  return Promise.race([promise, abortPromise]).finally(() => {
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+  });
+}
+
+async function readResponseWithLimit(
+  response,
+  maxBytes,
+  signal,
+  { isTimedOut = () => false, url = '', timeoutMs } = {},
+) {
+  const makeAbortError = () => createAbortError(isTimedOut(), url, timeoutMs);
+
+  if (signal?.aborted) {
+    try {
+      await response.body?.cancel?.();
+    } catch {}
+    throw makeAbortError();
+  }
+
   const contentLengthHeader = response.headers?.get?.('content-length');
   if (contentLengthHeader) {
     const declaredBytes = Number.parseInt(contentLengthHeader, 10);
@@ -278,13 +316,22 @@ async function readResponseWithLimit(response, maxBytes, signal) {
     const reader = response.body.getReader();
     const chunks = [];
     let total = 0;
+    let onAbort = null;
+    const abortPromise = signal
+      ? new Promise((_, reject) => {
+          onAbort = () => reject(makeAbortError());
+          signal.addEventListener('abort', onAbort, { once: true });
+        })
+      : null;
     try {
       while (true) {
         if (signal?.aborted) {
           await reader.cancel().catch(() => {});
-          throw new MediaUrlError('aborted', 'Fetch aborted.');
+          throw makeAbortError();
         }
-        const { done, value } = await reader.read();
+        const { done, value } = await (abortPromise
+          ? Promise.race([reader.read(), abortPromise])
+          : reader.read());
         if (done) break;
         if (value) {
           total += value.byteLength;
@@ -300,22 +347,40 @@ async function readResponseWithLimit(response, maxBytes, signal) {
       }
       return new Blob(chunks);
     } catch (error) {
-      if (error instanceof MediaUrlError) throw error;
+      if (error instanceof MediaUrlError) {
+        if (error.code === 'timeout' || error.code === 'aborted') {
+          await reader.cancel().catch(() => {});
+        }
+        throw error;
+      }
       if (error?.name === 'AbortError' || signal?.aborted) {
-        throw new MediaUrlError('aborted', 'Fetch aborted.');
+        await reader.cancel().catch(() => {});
+        throw makeAbortError();
       }
       throw error;
+    } finally {
+      if (signal && onAbort) {
+        signal.removeEventListener('abort', onAbort);
+      }
     }
   }
 
-  const blob = await response.blob();
-  if (blob.size > maxBytes) {
-    throw new MediaUrlError('too_large', 'Remote media exceeds size limit.', {
-      maxBytes,
-      actualBytes: blob.size,
-    });
+  try {
+    const blob = await raceWithSignal(response.blob(), signal, makeAbortError);
+    if (blob.size > maxBytes) {
+      throw new MediaUrlError('too_large', 'Remote media exceeds size limit.', {
+        maxBytes,
+        actualBytes: blob.size,
+      });
+    }
+    return blob;
+  } catch (error) {
+    if (error instanceof MediaUrlError) throw error;
+    if (error?.name === 'AbortError' || signal?.aborted) {
+      throw makeAbortError();
+    }
+    throw error;
   }
-  return blob;
 }
 
 export async function fetchRemoteMedia(rawUrl, options = {}) {
@@ -331,94 +396,148 @@ export async function fetchRemoteMedia(rawUrl, options = {}) {
     maxAudioBytes = DEFAULT_MAX_AUDIO_BYTES,
     maxVideoBytes = DEFAULT_MAX_VIDEO_BYTES,
     signal,
+    timeoutMs = DEFAULT_FETCH_TIMEOUT_MS,
     fetchImpl = globalThis.fetch,
   } = options;
 
-  let response;
+  if (signal?.aborted) {
+    throw new MediaUrlError('aborted', 'Fetch aborted.', { url });
+  }
+
+  const internalController = new AbortController();
+  let timedOut = false;
+  let timerId = null;
+  let onExternalAbort = null;
+
+  if (signal) {
+    onExternalAbort = () => internalController.abort();
+    signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  const hasTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0;
+  if (hasTimeout) {
+    timerId = setTimeout(() => {
+      timedOut = true;
+      internalController.abort();
+    }, timeoutMs);
+  }
+
+  const makeAbortError = () => createAbortError(timedOut, url, timeoutMs);
+
   try {
-    response = await fetchImpl(url, {
-      mode: 'cors',
-      credentials: 'omit',
-      redirect: 'follow',
-      signal,
-    });
-  } catch (error) {
-    if (error?.name === 'AbortError' || signal?.aborted) {
-      throw new MediaUrlError('aborted', 'Fetch aborted.', { url });
-    }
-    throw new MediaUrlError('cors_blocked', 'Remote host blocked direct browser access.', {
-      url,
-      cause: error,
-    });
-  }
-
-  if (!response || response.type === 'opaque') {
-    throw new MediaUrlError('cors_blocked', 'Remote host blocked direct browser access.', { url });
-  }
-
-  if (!response.ok) {
+    let response;
     try {
-      await response.body?.cancel?.();
-    } catch {}
-    throw new MediaUrlError('http_error', `Remote server returned HTTP ${response.status}.`, {
-      url,
-      status: response.status,
-    });
-  }
+      const fetchPromise = Promise.resolve()
+        .then(() =>
+          fetchImpl(url, {
+            mode: 'cors',
+            credentials: 'omit',
+            redirect: 'follow',
+            signal: internalController.signal,
+          }),
+        )
+        .then((res) => {
+          if (internalController.signal.aborted) {
+            res?.body?.cancel?.().catch?.(() => {});
+          }
+          return res;
+        });
+      response = await raceWithSignal(fetchPromise, internalController.signal, makeAbortError);
+    } catch (error) {
+      if (error instanceof MediaUrlError) throw error;
+      if (timedOut) {
+        throw new MediaUrlError('timeout', 'Remote media request timed out.', { url, timeoutMs });
+      }
+      if (error?.name === 'AbortError' || signal?.aborted || internalController.signal.aborted) {
+        throw new MediaUrlError('aborted', 'Fetch aborted.', { url });
+      }
+      throw new MediaUrlError('cors_blocked', 'Remote host blocked direct browser access.', {
+        url,
+        cause: error,
+      });
+    }
 
-  const finalUrl = response.url && /^https:\/\//i.test(response.url) ? response.url : url;
-  const headerMime = normalizeMime(response.headers?.get?.('content-type') || '');
-  const disposition = response.headers?.get?.('content-disposition') || '';
-  const dispName = filenameFromDisposition(disposition);
-  const extFromDisp = extensionFromName(dispName);
-  const extFromUrl = extensionFromName(finalUrl);
-  const guessedExt = extFromDisp || extFromUrl;
+    if (!response || response.type === 'opaque') {
+      throw new MediaUrlError('cors_blocked', 'Remote host blocked direct browser access.', {
+        url,
+      });
+    }
 
-  let resolvedMime = '';
-  if (
-    headerMime &&
-    headerMime !== 'application/octet-stream' &&
-    headerMime !== 'binary/octet-stream'
-  ) {
-    if (allowedMimes.has(headerMime)) {
-      resolvedMime = headerMime;
-    } else {
+    if (!response.ok) {
       try {
         await response.body?.cancel?.();
       } catch {}
-      throw new MediaUrlError('unsupported_type', `Unsupported media type: ${headerMime}`, {
+      throw new MediaUrlError('http_error', `Remote server returned HTTP ${response.status}.`, {
         url,
-        mime: headerMime,
+        status: response.status,
       });
     }
-  } else if (guessedExt && allowedExtensions.has(guessedExt) && EXT_TO_MIME[guessedExt]) {
-    const inferred = EXT_TO_MIME[guessedExt];
-    if (allowedMimes.has(inferred)) {
-      resolvedMime = inferred;
+
+    const finalUrl = response.url && /^https:\/\//i.test(response.url) ? response.url : url;
+    const headerMime = normalizeMime(response.headers?.get?.('content-type') || '');
+    const disposition = response.headers?.get?.('content-disposition') || '';
+    const dispName = filenameFromDisposition(disposition);
+    const extFromDisp = extensionFromName(dispName);
+    const extFromUrl = extensionFromName(finalUrl);
+    const guessedExt = extFromDisp || extFromUrl;
+
+    let resolvedMime = '';
+    if (
+      headerMime &&
+      headerMime !== 'application/octet-stream' &&
+      headerMime !== 'binary/octet-stream'
+    ) {
+      if (allowedMimes.has(headerMime)) {
+        resolvedMime = headerMime;
+      } else {
+        try {
+          await response.body?.cancel?.();
+        } catch {}
+        throw new MediaUrlError('unsupported_type', `Unsupported media type: ${headerMime}`, {
+          url,
+          mime: headerMime,
+        });
+      }
+    } else if (guessedExt && allowedExtensions.has(guessedExt) && EXT_TO_MIME[guessedExt]) {
+      const inferred = EXT_TO_MIME[guessedExt];
+      if (allowedMimes.has(inferred)) {
+        resolvedMime = inferred;
+      }
+    }
+
+    if (!resolvedMime) {
+      try {
+        await response.body?.cancel?.();
+      } catch {}
+      throw new MediaUrlError(
+        'unsupported_type',
+        `Unsupported media type: ${headerMime || 'unknown'}`,
+        { url, mime: headerMime || 'unknown' },
+      );
+    }
+
+    const isAudio = resolvedMime.startsWith('audio/');
+    const isVideo = resolvedMime.startsWith('video/');
+    const maxBytes = isVideo ? maxVideoBytes : isAudio ? maxAudioBytes : maxImageBytes;
+    const rawBlob = await readResponseWithLimit(response, maxBytes, internalController.signal, {
+      isTimedOut: () => timedOut,
+      url,
+      timeoutMs,
+    });
+
+    const fileName = resolveFileName(finalUrl, disposition, resolvedMime);
+    const file = new File([rawBlob], fileName, {
+      type: resolvedMime,
+      lastModified: Date.now(),
+    });
+
+    return { file, url: finalUrl, mime: resolvedMime };
+  } finally {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+    }
+    if (signal && onExternalAbort) {
+      signal.removeEventListener('abort', onExternalAbort);
     }
   }
-
-  if (!resolvedMime) {
-    try {
-      await response.body?.cancel?.();
-    } catch {}
-    throw new MediaUrlError(
-      'unsupported_type',
-      `Unsupported media type: ${headerMime || 'unknown'}`,
-      { url, mime: headerMime || 'unknown' },
-    );
-  }
-
-  const isAudio = resolvedMime.startsWith('audio/');
-  const isVideo = resolvedMime.startsWith('video/');
-  const maxBytes = isVideo ? maxVideoBytes : isAudio ? maxAudioBytes : maxImageBytes;
-  const rawBlob = await readResponseWithLimit(response, maxBytes, signal);
-
-  const fileName = resolveFileName(finalUrl, disposition, resolvedMime);
-  const file = new File([rawBlob], fileName, {
-    type: resolvedMime,
-    lastModified: Date.now(),
-  });
-
-  return { file, url: finalUrl, mime: resolvedMime };
 }

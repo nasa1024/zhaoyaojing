@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SUPPORTED_LANGS } from '../src/data/site-chrome-i18n.js';
+import { VERBATIM_META_TITLES } from '../src/data/verbatim-meta-titles.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -134,6 +135,7 @@ const BRAND_DESCRIPTOR = {
 };
 
 function normalizeMetaTitle(value, lang) {
+  if (VERBATIM_META_TITLES.has(value)) return value;
   let normalized = value;
   if (value.length > 70) {
     normalized = value

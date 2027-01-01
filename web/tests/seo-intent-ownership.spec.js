@@ -2,14 +2,6 @@ import { test, expect } from '@playwright/test';
 
 const guideCases = [
   {
-    path: '/en/platforms/comfyui/',
-    intent: 'informational-guide',
-    title: 'ComfyUI Workflow from Image',
-    h1: 'ComfyUI EXIF Explained',
-    marker: 'ComfyUI / Stable Diffusion XL PNG',
-    toolHref: '/en/tools/png-parameter-extractor/',
-  },
-  {
     path: '/en/platforms/stable-diffusion/',
     intent: 'informational-guide',
     title: 'Stable Diffusion PNG Info',
@@ -46,17 +38,47 @@ test('English opportunity pages are static guides with a single explicit tool ow
   }
 });
 
-test('ComfyUI guide answers the storage question instead of acting like the upload tool', async ({
-  page,
-}) => {
-  await page.goto('/en/platforms/comfyui/');
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+]) {
+  test(`ComfyUI metadata viewer shows the upload tool on the first ${viewport.width}px screen`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/en/platforms/comfyui/');
 
-  await expect(page.locator('.lead-text')).toContainText('not camera EXIF');
-  await expect(page.getByRole('heading', { name: 'Guide page or extraction tool?' })).toBeVisible();
-  await expect(page.getByText('prompt and workflow PNG chunks', { exact: false })).toBeVisible();
-  await expect(page.locator('a[href="/en/tools/png-parameter-extractor/"]').first()).toContainText(
-    'Extract',
+    await expect(page).toHaveTitle(
+      'ComfyUI Metadata Viewer: See Workflow & Prompt from PNG (Free)',
+    );
+    await expect(page.locator('h1')).toHaveText(
+      'ComfyUI Metadata Viewer: See Workflow & Prompt from PNG',
+    );
+    await expect(page.locator('.lead-text')).toContainText('not camera EXIF');
+    await expect(page.locator('#tool-file-input')).toHaveCount(1);
+    await expect(page.locator('#tool-drop-zone')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#tool-inspector .ad-slot')).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
+  });
+}
+
+test('ComfyUI metadata viewer reads the bundled sample locally', async ({ page }) => {
+  await page.goto('/en/platforms/comfyui/');
+  await expect(page.locator('.priority-seo-page')).toHaveAttribute(
+    'data-tool-owner',
+    'comfyui-metadata-viewer',
   );
+
+  await page.getByRole('button', { name: 'Try a real ComfyUI SDXL sample' }).click();
+  const output = page.locator('#tool-output');
+  await expect(output).toContainText('workflow', { timeout: 80000 });
+  await expect(output).toContainText('prompt');
+  for (const id of ['#tool-filter', '#tool-copy', '#tool-export']) {
+    await expect(page.locator(id)).toBeEnabled();
+  }
+  await expect(page.locator('a[href="/en/tools/png-parameter-extractor/"]').first()).toBeVisible();
 });
 
 test('Stable Diffusion guide separates A1111 parameters from ComfyUI workflow JSON', async ({
@@ -108,7 +130,11 @@ test('PNG Parameter Extractor owns the transactional upload intent', async ({ pa
 
 test('intent pages are present in the initial server-rendered HTML', async ({ request }) => {
   const expected = [
-    ['/en/platforms/comfyui/', 'data-seo-intent="informational-guide"', 'ComfyUI EXIF Explained'],
+    [
+      '/en/platforms/comfyui/',
+      'data-seo-intent="transactional-tool"',
+      'ComfyUI Metadata Viewer: See Workflow',
+    ],
     [
       '/en/platforms/stable-diffusion/',
       'data-seo-intent="informational-guide"',
@@ -142,7 +168,7 @@ test('English AI video detector owns the transactional video intent with the rea
   await page.goto('/en/ai-video-detector/');
 
   await expect(page).toHaveTitle(
-    'Free AI Video Detector: Check MP4 & MOV Files Online | AICheck365',
+    'Free AI Video Detector Online: Check if a Video Is AI (No Upload) | AICheck365',
   );
   await expect(page.locator('h1')).toHaveCount(1);
   await expect(page.locator('h1')).toContainText('Free AI Video Detector');
@@ -156,7 +182,25 @@ test('English AI video detector owns the transactional video intent with the rea
     'https://www.aicheck365.com/en/ai-video-detector/',
   );
 
-  for (const pathname of ['/en/', '/en/blog/how-to-detect-ai-videos/']) {
+  // Sampled frames are 320x180, too small for the engine's corner-label check.
+  // The copy must promise the invisible DWT-DCT test and nothing more.
+  const article = page.locator('.content-article');
+  await expect(article).toContainText('DWT-DCT');
+  await expect(article).toContainText('there is no AI percentage');
+  await expect(article).not.toContainText(/visible corner/i);
+  await expect(page.getByText('direct https link to an MP4, MOV or WebM file')).toBeVisible();
+
+  for (const pathname of [
+    '/en/',
+    '/en/blog/how-to-detect-ai-videos/',
+    '/en/blog/how-to-verify-deepfake-video/',
+    '/en/blog/synthid-detector/',
+    '/en/blog/metadata-vs-ai-classifier-detection/',
+    '/en/platforms/veo/',
+    '/en/platforms/sora/',
+    '/en/platforms/kling/',
+    '/en/platforms/runway/',
+  ]) {
     const html = await (await request.get(pathname)).text();
     expect(html, pathname).toContain('href="/en/ai-video-detector/"');
   }

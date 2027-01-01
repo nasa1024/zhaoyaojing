@@ -2214,6 +2214,8 @@ const URL_AND_PREVIEW_LABELS = {
     'status.url_http_error': '无法获取该链接（服务器返回错误状态）。',
     'status.url_unsupported': '该链接返回的不是受支持的图片或视频格式（请使用直链而非网页地址）。',
     'status.url_too_large': '远程媒体超出浏览器本地读取大小限制，请下载后本地选择。',
+    'status.url_timeout': '远程链接请求超时（超过 25 秒），请重试或下载后本地选择。',
+    'status.url_cancelled': '已取消链接加载。',
     'preview.label': '媒体预览',
   },
   'zh-TW': {
@@ -2231,6 +2233,8 @@ const URL_AND_PREVIEW_LABELS = {
     'status.url_http_error': '無法取得該連結（伺服器回傳錯誤狀態）。',
     'status.url_unsupported': '該連結回傳的不是支援的圖片或影片格式（請使用直連而非網頁位址）。',
     'status.url_too_large': '遠端媒體超出瀏覽器本機讀取大小限制，請下載後本機選取。',
+    'status.url_timeout': '遠端連結請求逾時（超過 25 秒），請重試或下載後本機選取。',
+    'status.url_cancelled': '已取消連結載入。',
     'preview.label': '媒體預覽',
   },
   en: {
@@ -2250,6 +2254,9 @@ const URL_AND_PREVIEW_LABELS = {
       'This URL did not return a supported image or video file (use a direct media URL, not a web page).',
     'status.url_too_large':
       'This remote media exceeds the browser fetch size limit. Save it locally and select the file instead.',
+    'status.url_timeout':
+      'Fetching this URL timed out after 25 seconds. Retry the link or download the file locally.',
+    'status.url_cancelled': 'URL fetch cancelled.',
     'preview.label': 'Media preview',
   },
   ja: {
@@ -2269,6 +2276,9 @@ const URL_AND_PREVIEW_LABELS = {
       'この URL は対応する画像/動画ファイルではありません（ウェブページではなく直リンクを指定してください）。',
     'status.url_too_large':
       'リモートファイルがブラウザ取得の上限サイズを超えています。保存してからローカルファイルを選択してください。',
+    'status.url_timeout':
+      'URL の取得が 25 秒でタイムアウトしました。再試行するか、ファイルを保存してローカルから選択してください。',
+    'status.url_cancelled': 'URL の取得をキャンセルしました。',
     'preview.label': 'メディアプレビュー',
   },
   ko: {
@@ -2288,6 +2298,9 @@ const URL_AND_PREVIEW_LABELS = {
       '지원되는 이미지 또는 비디오 파일이 아닙니다(웹페이지가 아닌 직접 미디어 URL을 사용하세요).',
     'status.url_too_large':
       '원격 미디어가 브라우저 가져오기 크기 제한을 초과합니다. 로컬에 저장한 후 파일을 선택하세요.',
+    'status.url_timeout':
+      'URL 가져오기가 25초 후 시간 초과되었습니다. 다시 시도하거나 파일을 로컬에 저장해 선택하세요.',
+    'status.url_cancelled': 'URL 가져오기가 취소되었습니다.',
     'preview.label': '미디어 미리보기',
   },
   de: {
@@ -2308,6 +2321,9 @@ const URL_AND_PREVIEW_LABELS = {
       'Diese URL liefert kein unterstütztes Bild- oder Videoformat (bitte eine direkte Datei-URL verwenden).',
     'status.url_too_large':
       'Die Datei überschreitet das Größenlimit für den Browser-Abruf. Bitte lokal speichern und auswählen.',
+    'status.url_timeout':
+      'Zeitüberschreitung beim Abrufen der URL nach 25 Sekunden. Bitte erneut versuchen oder die Datei lokal speichern.',
+    'status.url_cancelled': 'URL-Abruf abgebrochen.',
     'preview.label': 'Medienvorschau',
   },
   fr: {
@@ -2327,6 +2343,9 @@ const URL_AND_PREVIEW_LABELS = {
       'Cette URL ne renvoie pas un fichier image ou vidéo pris en charge (utilisez un lien direct).',
     'status.url_too_large':
       'Ce média distant dépasse la taille maximale autorisée. Enregistrez-le localement puis sélectionnez-le.',
+    'status.url_timeout':
+      'Le chargement de cette URL a expiré après 25 secondes. Réessayez ou enregistrez le fichier localement.',
+    'status.url_cancelled': 'Chargement de l’URL annulé.',
     'preview.label': 'Aperçu du média',
   },
   es: {
@@ -2347,6 +2366,9 @@ const URL_AND_PREVIEW_LABELS = {
       'Esta URL no devuelve una imagen o video compatible (usa un enlace directo al archivo).',
     'status.url_too_large':
       'El archivo remoto supera el límite de tamaño del navegador. Guárdalo localmente y selecciónalo.',
+    'status.url_timeout':
+      'La descarga de esta URL superó el tiempo límite de 25 segundos. Reintenta o guarda el archivo localmente.',
+    'status.url_cancelled': 'Descarga de URL cancelada.',
     'preview.label': 'Vista previa',
   },
   'pt-BR': {
@@ -2366,6 +2388,9 @@ const URL_AND_PREVIEW_LABELS = {
       'Esta URL não retornou uma imagem ou vídeo suportado (use um link direto para o arquivo).',
     'status.url_too_large':
       'A mídia remota excede o limite de tamanho do navegador. Salve localmente e selecione o arquivo.',
+    'status.url_timeout':
+      'O carregamento desta URL excedeu o tempo limite de 25 segundos. Tente novamente ou salve o arquivo localmente.',
+    'status.url_cancelled': 'Carregamento da URL cancelado.',
     'preview.label': 'Pré-visualização',
   },
 };
@@ -3460,6 +3485,146 @@ const UPLOAD_VALIDATION_LABELS = {
   },
 };
 for (const [lang, labels] of Object.entries(UPLOAD_VALIDATION_LABELS)) {
+  if (translations[lang]) Object.assign(translations[lang], labels);
+}
+
+const SHARE_AND_HISTORY_EXPORT_LABELS = {
+  'zh-CN': {
+    'receipt.btn.share_link': '复制分享链接',
+    'receipt.share_name_note': '分享链接包含文件名，拿到链接的人都能看到。',
+    'receipt.share_banner':
+      '这是从链接中读取的分享摘要。没有上传任何媒体文件，本页也没有检测过该文件。这类链接任何人都能修改，请用原始文件自行检测确认。',
+    'receipt.share_verify_cta': '检测文件',
+    'history.export_csv': '导出 CSV',
+    'history.export_json': '导出 JSON',
+    'history.row.png': '下载 {name} 的 PNG 回执',
+    'history.row.json': '下载 {name} 的 JSON 回执',
+    'history.row.share': '复制 {name} 的分享链接',
+    'history.exported': '已导出 {name}。',
+    'history.export_failed': '导出失败，请重试。',
+  },
+  'zh-TW': {
+    'receipt.btn.share_link': '複製分享連結',
+    'receipt.share_name_note': '分享連結包含檔案名稱，拿到連結的人都看得到。',
+    'receipt.share_banner':
+      '這是從連結讀取的分享摘要。沒有上傳任何媒體檔案，本頁也沒有檢測過該檔案。這類連結任何人都能修改，請用原始檔案自行檢測確認。',
+    'receipt.share_verify_cta': '檢測檔案',
+    'history.export_csv': '匯出 CSV',
+    'history.export_json': '匯出 JSON',
+    'history.row.png': '下載 {name} 的 PNG 回執',
+    'history.row.json': '下載 {name} 的 JSON 回執',
+    'history.row.share': '複製 {name} 的分享連結',
+    'history.exported': '已匯出 {name}。',
+    'history.export_failed': '匯出失敗，請重試。',
+  },
+  en: {
+    'receipt.btn.share_link': 'Copy share link',
+    'receipt.share_name_note':
+      'The share link includes the file name. Anyone with the link can see it.',
+    'receipt.share_banner':
+      'This is a shared summary read from the link. No media file was uploaded, and this page has not checked the file. Anyone can edit such a link, so check the original file yourself.',
+    'receipt.share_verify_cta': 'Check a file',
+    'history.export_csv': 'Export CSV',
+    'history.export_json': 'Export JSON',
+    'history.row.png': 'Download PNG receipt for {name}',
+    'history.row.json': 'Download JSON receipt for {name}',
+    'history.row.share': 'Copy share link for {name}',
+    'history.exported': 'Exported {name}.',
+    'history.export_failed': 'Export failed. Please try again.',
+  },
+  ja: {
+    'receipt.btn.share_link': '共有リンクをコピー',
+    'receipt.share_name_note':
+      '共有リンクにはファイル名が含まれ、リンクを知っている人は誰でも見られます。',
+    'receipt.share_banner':
+      'リンクから読み込んだ共有用の要約です。メディアファイルはアップロードされておらず、このページではファイルを判定していません。リンクの内容は誰でも書き換えられるため、元のファイルでご自身で確認してください。',
+    'receipt.share_verify_cta': 'ファイルを判定する',
+    'history.export_csv': 'CSVで書き出す',
+    'history.export_json': 'JSONで書き出す',
+    'history.row.png': '{name} のPNGレシートをダウンロード',
+    'history.row.json': '{name} のJSONレシートをダウンロード',
+    'history.row.share': '{name} の共有リンクをコピー',
+    'history.exported': '{name} を書き出しました。',
+    'history.export_failed': '書き出しに失敗しました。もう一度お試しください。',
+  },
+  ko: {
+    'receipt.btn.share_link': '공유 링크 복사',
+    'receipt.share_name_note':
+      '공유 링크에는 파일 이름이 포함되며, 링크를 가진 사람은 누구나 볼 수 있습니다.',
+    'receipt.share_banner':
+      '링크에서 읽은 공유 요약입니다. 미디어 파일은 업로드되지 않았고, 이 페이지에서 파일을 검사하지 않았습니다. 이런 링크는 누구나 수정할 수 있으니 원본 파일로 직접 확인하세요.',
+    'receipt.share_verify_cta': '파일 검사하기',
+    'history.export_csv': 'CSV 내보내기',
+    'history.export_json': 'JSON 내보내기',
+    'history.row.png': '{name} PNG 영수증 다운로드',
+    'history.row.json': '{name} JSON 영수증 다운로드',
+    'history.row.share': '{name} 공유 링크 복사',
+    'history.exported': '{name} 내보내기 완료.',
+    'history.export_failed': '내보내지 못했습니다. 다시 시도하세요.',
+  },
+  de: {
+    'receipt.btn.share_link': 'Link zum Teilen kopieren',
+    'receipt.share_name_note':
+      'Der Link zum Teilen enthält den Dateinamen. Alle, die den Link haben, können ihn sehen.',
+    'receipt.share_banner':
+      'Diese geteilte Zusammenfassung stammt aus dem Link. Es wurde keine Mediendatei hochgeladen, und diese Seite hat die Datei nicht geprüft. Solche Links kann jeder ändern, prüfen Sie deshalb die Originaldatei selbst.',
+    'receipt.share_verify_cta': 'Datei prüfen',
+    'history.export_csv': 'CSV exportieren',
+    'history.export_json': 'JSON exportieren',
+    'history.row.png': 'PNG-Beleg für {name} herunterladen',
+    'history.row.json': 'JSON-Beleg für {name} herunterladen',
+    'history.row.share': 'Link zum Teilen für {name} kopieren',
+    'history.exported': '{name} exportiert.',
+    'history.export_failed': 'Export fehlgeschlagen. Bitte erneut versuchen.',
+  },
+  fr: {
+    'receipt.btn.share_link': 'Copier le lien de partage',
+    'receipt.share_name_note':
+      'Le lien de partage contient le nom du fichier. Toute personne qui a le lien peut le voir.',
+    'receipt.share_banner':
+      'Ce résumé partagé provient du lien. Aucun fichier multimédia n’a été envoyé et cette page n’a pas vérifié le fichier. N’importe qui peut modifier un tel lien : vérifiez vous-même le fichier original.',
+    'receipt.share_verify_cta': 'Vérifier un fichier',
+    'history.export_csv': 'Exporter en CSV',
+    'history.export_json': 'Exporter en JSON',
+    'history.row.png': 'Télécharger le reçu PNG de {name}',
+    'history.row.json': 'Télécharger le reçu JSON de {name}',
+    'history.row.share': 'Copier le lien de partage de {name}',
+    'history.exported': '{name} exporté.',
+    'history.export_failed': 'Échec de l’export. Veuillez réessayer.',
+  },
+  es: {
+    'receipt.btn.share_link': 'Copiar enlace para compartir',
+    'receipt.share_name_note':
+      'El enlace para compartir incluye el nombre del archivo. Cualquiera que tenga el enlace puede verlo.',
+    'receipt.share_banner':
+      'Este resumen compartido se ha leído del enlace. No se subió ningún archivo y esta página no ha comprobado el archivo. Cualquiera puede modificar un enlace así, por lo que conviene comprobar el archivo original.',
+    'receipt.share_verify_cta': 'Comprobar un archivo',
+    'history.export_csv': 'Exportar CSV',
+    'history.export_json': 'Exportar JSON',
+    'history.row.png': 'Descargar el recibo PNG de {name}',
+    'history.row.json': 'Descargar el recibo JSON de {name}',
+    'history.row.share': 'Copiar el enlace para compartir de {name}',
+    'history.exported': '{name} exportado.',
+    'history.export_failed': 'No se pudo exportar. Inténtalo de nuevo.',
+  },
+  'pt-BR': {
+    'receipt.btn.share_link': 'Copiar link de compartilhamento',
+    'receipt.share_name_note':
+      'O link de compartilhamento inclui o nome do arquivo. Qualquer pessoa com o link pode vê-lo.',
+    'receipt.share_banner':
+      'Este resumo compartilhado foi lido do link. Nenhum arquivo de mídia foi enviado e esta página não verificou o arquivo. Qualquer pessoa pode alterar um link assim, então verifique você mesmo o arquivo original.',
+    'receipt.share_verify_cta': 'Verificar um arquivo',
+    'history.export_csv': 'Exportar CSV',
+    'history.export_json': 'Exportar JSON',
+    'history.row.png': 'Baixar o recibo PNG de {name}',
+    'history.row.json': 'Baixar o recibo JSON de {name}',
+    'history.row.share': 'Copiar o link de compartilhamento de {name}',
+    'history.exported': '{name} exportado.',
+    'history.export_failed': 'Falha ao exportar. Tente novamente.',
+  },
+};
+
+for (const [lang, labels] of Object.entries(SHARE_AND_HISTORY_EXPORT_LABELS)) {
   if (translations[lang]) Object.assign(translations[lang], labels);
 }
 
