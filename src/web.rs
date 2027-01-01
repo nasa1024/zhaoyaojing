@@ -396,6 +396,7 @@ fn analyze_image_rgba_report(rgba: &[u8], width: u32, height: u32) -> BrowserRep
         width,
         height,
         VisibleWatermarkTarget::Image,
+        None,
     ));
     let findings = Findings::new(signals);
 
@@ -442,6 +443,7 @@ pub fn analyze_video_frame_rgba(
         width,
         height,
         VisibleWatermarkTarget::VideoFrame,
+        Some(timestamp_seconds),
     ));
     let findings = Findings::new(signals);
 
@@ -1394,6 +1396,7 @@ fn detect_visible_watermark_rgba(
     width: u32,
     height: u32,
     target: VisibleWatermarkTarget,
+    timestamp_seconds: Option<f64>,
 ) -> Vec<BrowserSignal> {
     let required_bytes = match (width as usize)
         .checked_mul(height as usize)
@@ -1423,7 +1426,7 @@ fn detect_visible_watermark_rgba(
     let gray = rgba_to_gray(pixels, w as usize, h as usize);
     watermark_core::detect_visible_gray(&gray, w, h)
         .into_iter()
-        .map(|hit| browser_signal_from_visible_watermark(hit, target))
+        .map(|hit| browser_signal_from_visible_watermark(hit, target, timestamp_seconds))
         .collect()
 }
 
@@ -1454,6 +1457,7 @@ fn browser_signal_from_invisible_watermark(
 fn browser_signal_from_visible_watermark(
     hit: VisibleWatermarkHit,
     target: VisibleWatermarkTarget,
+    timestamp_seconds: Option<f64>,
 ) -> BrowserSignal {
     let description = match target {
         VisibleWatermarkTarget::Image => {
@@ -1463,25 +1467,29 @@ fn browser_signal_from_visible_watermark(
             format!("视频帧角落发现疑似可见 AI 水印：{}。", hit.corner.name())
         }
     };
+    let mut details = vec![
+        detail("corner", hit.corner.name()),
+        detail(
+            "region_mean_luminance",
+            format!("{:.1}", hit.region_mean_luminance),
+        ),
+        detail(
+            "bright_pixel_ratio",
+            format!("{:.3}", hit.bright_pixel_ratio),
+        ),
+        detail("text_row_fraction", format!("{:.3}", hit.text_row_fraction)),
+        detail("indicator_count", hit.indicator_count.to_string()),
+        detail("indicators", hit.indicators.join("; ")),
+    ];
+    if let Some(ts) = timestamp_seconds {
+        details.push(detail("frame_timestamp", format!("{:.1}s", ts)));
+    }
     make_signal(
         "WATERMARK",
         watermark_confidence_str(hit.confidence),
         description,
         None,
-        vec![
-            detail("corner", hit.corner.name()),
-            detail(
-                "region_mean_luminance",
-                format!("{:.1}", hit.region_mean_luminance),
-            ),
-            detail(
-                "bright_pixel_ratio",
-                format!("{:.3}", hit.bright_pixel_ratio),
-            ),
-            detail("text_row_fraction", format!("{:.3}", hit.text_row_fraction)),
-            detail("indicator_count", hit.indicator_count.to_string()),
-            detail("indicators", hit.indicators.join("; ")),
-        ],
+        details,
         Evidence::heuristic(),
     )
 }
@@ -2432,5 +2440,36 @@ mod tests {
         assert!(signal_types
             .iter()
             .any(|s| s.contains("video frame") && s.contains("watermark")));
+    }
+
+    #[wasm_bindgen_test]
+    fn visible_watermark_signal_records_frame_timestamp() {
+        let hit = VisibleWatermarkHit {
+            corner: watermark_core::Corner::BottomRight,
+            confidence: watermark_core::WatermarkConfidence::Medium,
+            region_mean_luminance: 185.4,
+            bright_pixel_ratio: 0.412,
+            text_row_fraction: 0.55,
+            indicator_count: 3,
+            indicators: vec!["bright-corner".to_string()],
+            is_known_ai_badge: false,
+        };
+
+        let with_ts = browser_signal_from_visible_watermark(
+            hit.clone(),
+            VisibleWatermarkTarget::VideoFrame,
+            Some(2.5),
+        );
+        assert!(with_ts
+            .details
+            .iter()
+            .any(|d| d.key == "frame_timestamp" && d.value == "2.5s"));
+
+        let without_ts =
+            browser_signal_from_visible_watermark(hit, VisibleWatermarkTarget::Image, None);
+        assert!(!without_ts
+            .details
+            .iter()
+            .any(|d| d.key == "frame_timestamp"));
     }
 }

@@ -260,6 +260,323 @@ test.describe('Keyboard and focus accessibility across Base and ToolBase layouts
   });
 });
 
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6p0AAAAASUVORK5CYII=',
+  'base64',
+);
+
+function buildMockWasmModule({ analyzeDelayMs = 0 } = {}) {
+  return `
+    export default async function init() {}
+    export function initPanicHook() {}
+    export async function analyzeMedia(bytes, name) {
+      if (${analyzeDelayMs} > 0) {
+        await new Promise((resolve) => setTimeout(resolve, ${analyzeDelayMs}));
+      }
+      return {
+        ai_generated: false,
+        overall_confidence: 'low',
+        file_name: name || 'sample.png',
+        mime_type: 'image/png',
+        media_type: 'image',
+        mode: 'browser-image-alpha',
+        signals: [],
+        limitations: [],
+      };
+    }
+    export async function analyzeImage(bytes, name) {
+      return analyzeMedia(bytes, name);
+    }
+    export async function inspectExifXmp() {
+      return {
+        tool: 'exif-xmp-reader',
+        supported: true,
+        mime_type: 'image/png',
+        media_type: 'image',
+        summary: ['PNG metadata inspected'],
+        fields: [{ key: 'Software', value: 'Test', source: 'PNG tEXt' }],
+        signals: [],
+        warnings: [],
+        blobs: [],
+      };
+    }
+  `;
+}
+
+test.describe('Transient cancel control focus handoff (WCAG 2.2 SC 2.4.3)', () => {
+  for (const [label, viewport, key] of [
+    ['desktop', { width: 1280, height: 800 }, 'Enter'],
+    ['mobile', { width: 390, height: 844 }, 'Space'],
+  ]) {
+    test(`detector URL fetch cancel via ${key} moves focus to #url-input on ${label}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      const stalledUrl = `https://slow.example.test/detector-cancel-${label}.png`;
+      let releaseRoute;
+      const routeStarted = new Promise((resolve) => {
+        page.route(stalledUrl, async (route) => {
+          resolve();
+          await new Promise((done) => {
+            releaseRoute = done;
+          });
+          await route.abort('aborted').catch(() => {});
+        });
+      });
+
+      await page.goto('/en/');
+      await page.fill('#url-input', stalledUrl);
+      await page.click('#url-load-btn');
+      await routeStarted;
+
+      const cancelBtn = page.locator('#cancel-btn');
+      await expect(cancelBtn).toBeVisible();
+      await expect(cancelBtn).toBeEnabled();
+
+      await cancelBtn.focus();
+      await expect(cancelBtn).toBeFocused();
+      await page.keyboard.press(key);
+
+      await expect(cancelBtn).toBeHidden();
+      await expect(page.locator('#status')).toContainText('URL fetch cancelled');
+      await expect(page.locator('#url-input')).toBeEnabled();
+      await expect(page.locator('#url-input')).toBeFocused();
+
+      releaseRoute?.();
+    });
+  }
+
+  test('detector analysis cancel via Enter moves focus to #analyze-btn when enabled', async ({
+    page,
+  }) => {
+    await page.route('**/pkg/aicheck.js', async (route) => {
+      await route.fulfill({
+        contentType: 'application/javascript',
+        body: buildMockWasmModule({ analyzeDelayMs: 5000 }),
+      });
+    });
+
+    await page.goto('/en/');
+    await page.setInputFiles('#file-input', [
+      { name: 'queued-photo.png', mimeType: 'image/png', buffer: TINY_PNG },
+    ]);
+
+    await page.click('#analyze-btn');
+    const cancelBtn = page.locator('#cancel-btn');
+    await expect(cancelBtn).toBeVisible();
+    await expect(cancelBtn).toBeEnabled();
+
+    await cancelBtn.focus();
+    await expect(cancelBtn).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expect(cancelBtn).toBeHidden();
+    await expect(page.locator('#analyze-btn')).toBeEnabled();
+    await expect(page.locator('#analyze-btn')).toBeFocused();
+  });
+
+  test('detector passive completion while focused on #cancel-btn moves focus to #analyze-btn', async ({
+    page,
+  }) => {
+    await page.route('**/pkg/aicheck.js', async (route) => {
+      await route.fulfill({
+        contentType: 'application/javascript',
+        body: buildMockWasmModule({ analyzeDelayMs: 350 }),
+      });
+    });
+
+    await page.goto('/en/');
+    await page.setInputFiles('#file-input', [
+      { name: 'passive-photo.png', mimeType: 'image/png', buffer: TINY_PNG },
+    ]);
+
+    await page.click('#analyze-btn');
+    const cancelBtn = page.locator('#cancel-btn');
+    await expect(cancelBtn).toBeVisible();
+    await cancelBtn.focus();
+    await expect(cancelBtn).toBeFocused();
+
+    // Wait for analysis to finish naturally without activating cancel
+    await expect(cancelBtn).toBeHidden();
+    await expect(page.locator('#report')).toBeVisible();
+    await expect(page.locator('#analyze-btn')).toBeEnabled();
+    await expect(page.locator('#analyze-btn')).toBeFocused();
+  });
+
+  test('detector leaves focus untouched when focus is on #history-toggle during URL cancel', async ({
+    page,
+  }) => {
+    const stalledUrl = 'https://slow.example.test/unfocused-cancel.png';
+    let releaseRoute;
+    const routeStarted = new Promise((resolve) => {
+      page.route(stalledUrl, async (route) => {
+        resolve();
+        await new Promise((done) => {
+          releaseRoute = done;
+        });
+        await route.abort('failed').catch(() => {});
+      });
+    });
+
+    await page.goto('/en/');
+    await page.fill('#url-input', stalledUrl);
+    await page.click('#url-load-btn');
+    await routeStarted;
+
+    await expect(page.locator('#cancel-btn')).toBeVisible();
+    const historyToggle = page.locator('#history-toggle');
+    await historyToggle.focus();
+    await expect(historyToggle).toBeFocused();
+
+    // Let the fetch fail/complete while focus rests on #history-toggle
+    releaseRoute?.();
+    await expect(page.locator('#cancel-btn')).toBeHidden();
+    await expect(historyToggle).toBeFocused();
+  });
+
+  for (const [route, viewport, key] of [
+    ['/en/tools/exif-xmp-reader/', { width: 1280, height: 800 }, 'Enter'],
+    ['/en/tools/exif-xmp-reader/', { width: 390, height: 844 }, 'Space'],
+    ['/en/tools/ai-image-metadata-viewer/', { width: 1280, height: 800 }, 'Space'],
+  ]) {
+    test(`tool inspector cancel via ${key} moves focus to #tool-url-input on ${route} (${viewport.width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      const stalledUrl = `https://slow.example.test/tool-cancel-${viewport.width}.png`;
+      let releaseRoute;
+      const routeStarted = new Promise((resolve) => {
+        page.route(stalledUrl, async (routeHandler) => {
+          resolve();
+          await new Promise((done) => {
+            releaseRoute = done;
+          });
+          await routeHandler.abort('aborted').catch(() => {});
+        });
+      });
+
+      await page.goto(route);
+      await page.fill('#tool-url-input', stalledUrl);
+      await page.click('#tool-url-btn');
+      await routeStarted;
+
+      const cancelBtn = page.locator('#tool-url-cancel-btn');
+      await expect(cancelBtn).toBeVisible();
+      await expect(cancelBtn).toBeEnabled();
+
+      await cancelBtn.focus();
+      await expect(cancelBtn).toBeFocused();
+      await page.keyboard.press(key);
+
+      await expect(cancelBtn).toBeHidden();
+      await expect(page.locator('#tool-status')).toContainText('URL fetch cancelled');
+      await expect(page.locator('#tool-url-input')).toBeEnabled();
+      await expect(page.locator('#tool-url-input')).toBeFocused();
+
+      releaseRoute?.();
+    });
+  }
+
+  test('tool inspector passive URL completion while focused on #tool-url-cancel-btn moves focus to #tool-url-input', async ({
+    page,
+  }) => {
+    await page.route('**/pkg/aicheck.js', async (route) => {
+      await route.fulfill({
+        contentType: 'application/javascript',
+        body: buildMockWasmModule(),
+      });
+    });
+
+    const remoteUrl = 'https://slow.example.test/tool-passive-complete.png';
+    let releaseRoute;
+    const routeStarted = new Promise((resolve) => {
+      page.route(remoteUrl, async (route) => {
+        resolve();
+        await new Promise((done) => {
+          releaseRoute = done;
+        });
+        await route.fulfill({
+          status: 200,
+          headers: {
+            'content-type': 'image/png',
+            'access-control-allow-origin': '*',
+          },
+          body: TINY_PNG,
+        });
+      });
+    });
+
+    await page.goto('/en/tools/exif-xmp-reader/');
+    await page.fill('#tool-url-input', remoteUrl);
+    await page.click('#tool-url-btn');
+    await routeStarted;
+
+    const cancelBtn = page.locator('#tool-url-cancel-btn');
+    await expect(cancelBtn).toBeVisible();
+    await cancelBtn.focus();
+    await expect(cancelBtn).toBeFocused();
+
+    // Release remote fetch so it completes naturally while focus is on cancel
+    releaseRoute?.();
+    await expect(cancelBtn).toBeHidden();
+    await expect(page.locator('#tool-output')).toBeVisible();
+    await expect(page.locator('#tool-url-input')).toBeEnabled();
+    await expect(page.locator('#tool-url-input')).toBeFocused();
+  });
+
+  test('tool inspector leaves focus on #tool-filter untouched when URL fetch completes elsewhere', async ({
+    page,
+  }) => {
+    await page.route('**/pkg/aicheck.js', async (route) => {
+      await route.fulfill({
+        contentType: 'application/javascript',
+        body: buildMockWasmModule(),
+      });
+    });
+
+    const firstUrl = 'https://media.example.test/tool-first.png';
+    const secondUrl = 'https://slow.example.test/tool-second.png';
+    await page.route(firstUrl, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: {
+          'content-type': 'image/png',
+          'access-control-allow-origin': '*',
+        },
+        body: TINY_PNG,
+      });
+    });
+
+    let releaseSecond;
+    const secondStarted = new Promise((resolve) => {
+      page.route(secondUrl, async (route) => {
+        resolve();
+        await new Promise((done) => {
+          releaseSecond = done;
+        });
+        await route.abort('failed').catch(() => {});
+      });
+    });
+
+    await page.goto('/en/tools/exif-xmp-reader/');
+    await page.fill('#tool-url-input', firstUrl);
+    await page.click('#tool-url-btn');
+    await expect(page.locator('#tool-filter')).toBeVisible();
+
+    await page.fill('#tool-url-input', secondUrl);
+    await page.click('#tool-url-btn');
+    await secondStarted;
+
+    const filterInput = page.locator('#tool-filter');
+    await filterInput.focus();
+    await expect(filterInput).toBeFocused();
+
+    releaseSecond?.();
+    await expect(page.locator('#tool-url-cancel-btn')).toBeHidden();
+    await expect(filterInput).toBeFocused();
+  });
+});
+
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -334,7 +651,7 @@ test.describe('WCAG 2.2 SC 2.5.3 Label in Name across site and tool locales', ()
 
     await page.evaluate(async () => {
       const mod = await import('/scripts/i18n.js');
-      mod.setLang('ja');
+      await mod.setLang('ja');
     });
 
     const uploadTitle = (await page.locator('#upload-zone-title').textContent())?.trim() || '';

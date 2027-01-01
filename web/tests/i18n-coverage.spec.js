@@ -5,6 +5,7 @@
  * hero copy, nav.methodology) exists with a non-empty value in all 9 language
  * objects defined in /scripts/i18n.js.
  */
+import { gzipSync } from 'node:zlib';
 import { test, expect } from '@playwright/test';
 
 const LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
@@ -242,62 +243,44 @@ const CRITICAL_KEYS = [
   'batch.failed',
   'batch.status_error',
   'batch.error_heading',
+  // Video frame timeline & click-to-seek
+  'video.timeline.title',
+  'video.timeline.summary',
+  'video.timeline.summary_clean',
+  'video.timeline.status.clean',
+  'video.timeline.status.flagged',
+  'video.timeline.status.skipped',
+  'video.timeline.seek_aria',
+  'video.timeline.history_note',
+  'video.timeline.skipped_notice',
+  'video.timeline.run_frames',
+  'video.timeline.running_frames',
 ];
 
-test('all 9 language objects contain every critical Phase-1 i18n key with a non-empty value', async ({
-  page,
+test('all 9 locale JSON files contain every critical Phase-1 i18n key and maintain full key parity', async ({
+  request,
 }) => {
-  await page.goto('/');
+  const missing = [];
+  const dicts = {};
 
-  // Load i18n.js content and evaluate translations directly
-  const scriptContent = await page.evaluate(async () => {
-    const resp = await fetch('/scripts/i18n.js');
-    return resp.text();
-  });
+  for (const lang of LANGS) {
+    const resp = await request.get(`/scripts/i18n/${lang}.json`);
+    expect(resp.status(), `Failed to fetch /scripts/i18n/${lang}.json`).toBe(200);
+    const obj = await resp.json();
+    dicts[lang] = obj;
 
-  // Parse the translations object by executing the module in an isolated context
-  const missing = await page.evaluate(
-    ({ script, langs, keys }) => {
-      // Create a blob URL from the script and dynamically import it
-      // Since we cannot use dynamic import in page.evaluate directly,
-      // extract the translations map using regex on the raw source.
-      // We rely on the fact that each language key appears as 'lang': { ... }
-      const missing = [];
-      try {
-        // Use Function constructor to capture translations from the module
-        // Strip the import/export statements and grab the translations object
-        const stripped = script
-          .replace(/(^|[;}\n])\s*import(?:\s+|\s*(?=\{))[^;]*?\bfrom\s*['"][^'"]+['"]\s*;?/g, '$1')
-          .replace(/^export\s+function\s+\w+[^}]*\{[\s\S]*?\n\}/gm, '')
-          .replace(/(^|[;}\n])\s*export\s+(?=function\b|async\s+function\b|\{)/g, '$1')
-          .replace(/^export\s+/gm, '');
-
-        const fn = new Function(`
-          ${stripped}
-          return translations;
-        `);
-        const translations = fn();
-
-        for (const lang of langs) {
-          const obj = translations[lang];
-          if (!obj) {
-            missing.push({ lang, key: '__LANGUAGE_MISSING__' });
-            continue;
-          }
-          for (const key of keys) {
-            const val = obj[key];
-            if (val === undefined || val === null || String(val).trim() === '') {
-              missing.push({ lang, key });
-            }
-          }
-        }
-      } catch (e) {
-        missing.push({ lang: 'ERROR', key: String(e) });
+    for (const key of CRITICAL_KEYS) {
+      const val = obj[key];
+      if (val === undefined || val === null || String(val).trim() === '') {
+        missing.push({ lang, key });
       }
-      return missing;
-    },
-    { script: scriptContent, langs: LANGS, keys: CRITICAL_KEYS },
-  );
+    }
+  }
+
+  const enKeys = Object.keys(dicts.en).sort();
+  for (const lang of LANGS) {
+    expect(Object.keys(dicts[lang]).sort(), `Key parity mismatch for ${lang}`).toEqual(enKeys);
+  }
 
   if (missing.length > 0) {
     const report = missing.map(({ lang, key }) => `  ${lang}: '${key}'`).join('\n');
@@ -305,4 +288,98 @@ test('all 9 language objects contain every critical Phase-1 i18n key with a non-
   }
 
   expect(missing).toHaveLength(0);
+});
+
+test('i18n loader and per-locale JSON files stay within the initial transfer size budget', async ({
+  request,
+}) => {
+  const loaderResp = await request.get('/scripts/i18n.js');
+  expect(loaderResp.status()).toBe(200);
+  const loaderBuf = await loaderResp.body();
+  const loaderGzipBytes = gzipSync(loaderBuf, { level: 9 }).length;
+
+  // Guard against bundling all 9 locales back into /scripts/i18n.js.
+  expect(loaderBuf.length).toBeLessThan(10_000);
+  expect(loaderGzipBytes).toBeLessThan(4_000);
+
+  for (const lang of LANGS) {
+    const localeResp = await request.get(`/scripts/i18n/${lang}.json`);
+    expect(localeResp.status()).toBe(200);
+    const localeBuf = await localeResp.body();
+    const localeGzipBytes = gzipSync(localeBuf, { level: 9 }).length;
+    const initialGzipTotal = loaderGzipBytes + localeGzipBytes;
+
+    expect(
+      initialGzipTotal,
+      `Initial gzipped i18n transfer for ${lang} (${initialGzipTotal} bytes) exceeds 10,000-byte budget`,
+    ).toBeLessThan(10_000);
+  }
+});
+
+test('initial page loads fetch only the loader and active locale dictionary', async ({ page }) => {
+  const cases = [
+    { path: '/', expectedLocale: 'zh-CN' },
+    { path: '/en/', expectedLocale: 'en' },
+    { path: '/ja/', expectedLocale: 'ja' },
+  ];
+
+  for (const { path: routePath, expectedLocale } of cases) {
+    const i18nRequests = [];
+    const onRequest = (req) => {
+      const pathname = new URL(req.url()).pathname;
+      if (pathname === '/scripts/i18n.js' || pathname.startsWith('/scripts/i18n/')) {
+        i18nRequests.push(pathname);
+      }
+    };
+    page.on('request', onRequest);
+    try {
+      await page.goto(routePath, { waitUntil: 'networkidle' });
+    } finally {
+      page.off('request', onRequest);
+    }
+
+    expect(i18nRequests, routePath).toContain('/scripts/i18n.js');
+    const localeRequests = i18nRequests.filter((p) => p.startsWith('/scripts/i18n/'));
+    expect(localeRequests, routePath).toEqual([`/scripts/i18n/${expectedLocale}.json`]);
+
+    // Verify dynamic year interpolation in footer.note without literal {year}
+    const footerText = await page.locator('.footer-note').textContent();
+    expect(footerText).toContain(String(new Date().getFullYear()));
+    expect(footerText).not.toContain('{year}');
+  }
+});
+
+test('setLang loads target locale on demand, updates DOM, and dispatches langchange', async ({
+  page,
+}) => {
+  const localeRequests = [];
+  page.on('request', (req) => {
+    const pathname = new URL(req.url()).pathname;
+    if (pathname.startsWith('/scripts/i18n/')) {
+      localeRequests.push(pathname);
+    }
+  });
+
+  await page.goto('/', { waitUntil: 'networkidle' });
+  expect(localeRequests).toEqual(['/scripts/i18n/zh-CN.json']);
+
+  const eventLang = await page.evaluate(async () => {
+    const { name } = performance
+      .getEntriesByType('resource')
+      .find((entry) => new URL(entry.name).pathname === '/scripts/i18n.js');
+    const i18n = await import(name);
+    let dispatched = null;
+    document.addEventListener('langchange', (event) => {
+      dispatched = event.detail?.lang ?? null;
+    });
+    await i18n.setLang('ja');
+    return dispatched;
+  });
+
+  expect(eventLang).toBe('ja');
+  expect(localeRequests).toEqual(['/scripts/i18n/zh-CN.json', '/scripts/i18n/ja.json']);
+  await expect(page.locator('[data-i18n="upload.button"]')).toHaveText('検出開始');
+  const footerText = await page.locator('.footer-note').textContent();
+  expect(footerText).toContain(String(new Date().getFullYear()));
+  expect(footerText).not.toContain('{year}');
 });

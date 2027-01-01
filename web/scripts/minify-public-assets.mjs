@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { transform } from 'esbuild';
@@ -14,6 +14,7 @@ const FULL_MINIFY_JS_FILES = [
   'scripts/consent.js',
   'scripts/header-controls.js',
   'scripts/hero-tilt.js',
+  'scripts/i18n.js',
   'scripts/lang-init.js',
   'scripts/market-analytics.js',
   'scripts/overlay-focus.js',
@@ -23,9 +24,7 @@ const FULL_MINIFY_JS_FILES = [
   'scripts/state.js',
   'scripts/status-announcer.js',
 ];
-// Preserve top-level `translations` identifier for tests/i18n-coverage.spec.js while
-// stripping all comments, whitespace, and redundant syntax.
-const PRESERVE_IDENTIFIERS_JS_FILES = ['scripts/i18n.js'];
+const COMPACT_JSON_DIRS = ['scripts/i18n'];
 
 export async function minifyDistAssets(distDir) {
   let savedBytes = 0;
@@ -51,19 +50,18 @@ export async function minifyDistAssets(distDir) {
     processed += 1;
   }
 
-  for (const relPath of PRESERVE_IDENTIFIERS_JS_FILES) {
-    const filePath = path.join(distDir, relPath);
-    if (!existsSync(filePath)) continue;
-    const source = await readFile(filePath, 'utf8');
-    const result = await transform(source, {
-      loader: 'js',
-      minifyWhitespace: true,
-      minifySyntax: true,
-      minifyIdentifiers: false,
-    });
-    await writeFile(filePath, result.code, 'utf8');
-    savedBytes += source.length - result.code.length;
-    processed += 1;
+  for (const relDir of COMPACT_JSON_DIRS) {
+    const dirPath = path.join(distDir, relDir);
+    if (!existsSync(dirPath)) continue;
+    const files = (await readdir(dirPath)).filter((name) => name.endsWith('.json')).sort();
+    for (const file of files) {
+      const filePath = path.join(dirPath, file);
+      const source = await readFile(filePath, 'utf8');
+      const compact = JSON.stringify(JSON.parse(source));
+      await writeFile(filePath, compact, 'utf8');
+      savedBytes += source.length - compact.length;
+      processed += 1;
+    }
   }
 
   return { processed, savedBytes };

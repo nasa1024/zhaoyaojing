@@ -15,14 +15,14 @@ test('pages never use scripts cached from an earlier deploy', async ({ page, con
     (url) => url.hostname !== '127.0.0.1',
     (route) => route.abort(),
   );
-  await page.route(/\/scripts\/[\w-]+\.js/, async (route) => {
+  await page.route(/\/scripts\/(?:[\w-]+\.js|i18n\/[\w-]+\.json)/, async (route) => {
     const url = new URL(route.request().url());
     loaded.push(url.pathname);
     if (url.search === `?v=${version}`) return route.continue();
     stale.push(url.href);
     return route.fulfill({
-      contentType: 'text/javascript',
-      body: 'throw new Error("stale script")',
+      contentType: url.pathname.endsWith('.json') ? 'application/json' : 'text/javascript',
+      body: url.pathname.endsWith('.json') ? '{}' : 'throw new Error("stale script")',
     });
   });
 

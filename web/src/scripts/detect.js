@@ -35,6 +35,7 @@ import {
   bindPageHideCleanup,
   renderMediaThumbHtml,
 } from './preview-manager.js';
+import { runWithFocusHandoff } from './focus-handoff.js';
 import { publicScriptUrl } from '../config/public-scripts.js';
 
 const i18nModuleUrl = publicScriptUrl('i18n.js');
@@ -491,7 +492,9 @@ export function initDetector() {
     activeUrlAbortController = null;
     isFetchingUrl = false;
     controller.abort(reason);
-    syncAnalyzeButton();
+    syncAnalyzeButton({
+      focusFallbacks: [urlInputEl, urlLoadBtn, analyzeBtn, fileInput],
+    });
     if (reason === 'user') {
       const spec = statusForUrlError(new MediaUrlError('aborted', 'Fetch aborted.'));
       setStatus(t(spec.messageKey), spec);
@@ -529,12 +532,21 @@ export function initDetector() {
       if (activeUrlAbortController === controller) {
         activeUrlAbortController = null;
         isFetchingUrl = false;
-        syncAnalyzeButton();
+        if (!fetchedFile) {
+          syncAnalyzeButton({
+            focusFallbacks: [urlInputEl, urlLoadBtn, analyzeBtn, fileInput],
+          });
+        }
       }
     }
 
     if (fetchedFile) {
       appendFilesToQueue([fetchedFile], { inputSource, autoRunSingle: true });
+      if (!isAnalyzing && cancelBtn && !cancelBtn.classList.contains('hidden')) {
+        syncAnalyzeButton({
+          focusFallbacks: [urlInputEl, urlLoadBtn, analyzeBtn, fileInput],
+        });
+      }
     }
   }
 
@@ -682,8 +694,12 @@ export function initDetector() {
 
     fileInput.value = '';
     const hasSkips = unsupported.length > 0 || duplicates.length > 0;
+    const willAutoRun =
+      !hasSkips && autoRunSingle && wasEmpty && added.length === 1 && !isAnalyzing;
     renderSelectedFiles(selectedFiles, { updateStatus: !hasSkips });
-    syncAnalyzeButton();
+    if (!willAutoRun) {
+      syncAnalyzeButton();
+    }
 
     if (hasSkips) {
       const details = buildSkipDetails(unsupported, duplicates);
@@ -1194,6 +1210,70 @@ export function initDetector() {
     }
   }
 
+  async function runManualVideoFrameAnalysis(targetResults, targetIndex = 0) {
+    if (isAnalyzing) return;
+    const entry = targetResults?.[targetIndex];
+    if (!entry?.file) return;
+    const controller = new AbortController();
+    activeAbortController = controller;
+    const { signal } = controller;
+
+    try {
+      isAnalyzing = true;
+      syncAnalyzeButton();
+      setStatus(t('video.timeline.running_frames') || t('status.analyzing'));
+      wasmApi = await runWasmCall(() => ensureWasm(), signal);
+      throwIfAborted(signal);
+
+      const rawBase = entry.rawBaseReport || entry.rawReport || entry.report;
+      const rawFrameReports = await analyzeVideoFrames(entry.file, signal);
+      throwIfAborted(signal);
+      entry.rawFrameReports = rawFrameReports;
+      entry.rawReport = mergeFrameReports(rawBase, rawFrameReports);
+      entry.frameAnalysisFailed = false;
+      entry.report = await raceWithAbort(
+        buildLocalizedReport(entry.rawReport, { frameAnalysisFailed: false }),
+        signal,
+      );
+      throwIfAborted(signal);
+
+      const preservedFilter = activeViewState.mode === 'batch' ? activeViewState.filter : 'all';
+      renderReports(targetResults, { filter: preservedFilter, flash: true });
+      saveHistory([entry]);
+      refreshHistory();
+      setStatus(t('status.done'));
+    } catch (error) {
+      if (isAbortError(error) || signal.aborted) {
+        setStatus(t('status.cancelled'), { messageKey: 'status.cancelled' });
+        ga('analysis_cancelled', {
+          file_count: 1,
+          completed_count: 0,
+        });
+        return;
+      }
+      console.warn('Manual video frame analysis failed', error);
+      const rawBase = entry.rawBaseReport || entry.rawReport || entry.report;
+      entry.rawFrameReports = [];
+      entry.rawReport = rawBase;
+      entry.frameAnalysisFailed = true;
+      entry.report = await buildLocalizedReport(rawBase, { frameAnalysisFailed: true });
+      const preservedFilter = activeViewState.mode === 'batch' ? activeViewState.filter : 'all';
+      renderReports(targetResults, { filter: preservedFilter, flash: false });
+      setStatus(t('video.frame_failed_detail'), {
+        isError: true,
+        messageKey: 'video.frame_failed_detail',
+        retryKey: 'video.retry_frames',
+        retryLabel: t('video.retry_frames'),
+        onRetry: () => retryVideoFrames(targetResults),
+      });
+    } finally {
+      if (activeAbortController === controller) activeAbortController = null;
+      isAnalyzing = false;
+      syncAnalyzeButton();
+      runPendingSharedSync();
+    }
+  }
+
   analyzeBtn.addEventListener('click', runAnalysis);
   cancelBtn?.addEventListener('click', () => {
     if (isFetchingUrl && activeUrlAbortController) {
@@ -1219,7 +1299,7 @@ export function initDetector() {
       try {
         const rawWatermarkReport = await analyzeImageWatermark(file, signal);
         throwIfAborted(signal);
-        const rawReport = mergeFrameReports(rawBaseReport, [rawWatermarkReport]);
+        const rawReport = mergeImageWatermarkReport(rawBaseReport, rawWatermarkReport);
         const report = await raceWithAbort(
           buildLocalizedReport(rawReport, {
             frameAnalysisFailed: false,
@@ -1256,14 +1336,20 @@ export function initDetector() {
     }
 
     if (!shouldAnalyzeVideoFrames(file, rawBaseReport)) {
+      const skippedDueToContainerSignals =
+        isVideoEligibleForFrameAnalysis(file, rawBaseReport) &&
+        (rawBaseReport.signals || []).length > 0;
+      const rawFinalReport = skippedDueToContainerSignals
+        ? { ...rawBaseReport, frame_sampling_skipped: true }
+        : rawBaseReport;
       const report = await raceWithAbort(
-        buildLocalizedReport(rawBaseReport, { frameAnalysisFailed: false }),
+        buildLocalizedReport(rawFinalReport, { frameAnalysisFailed: false }),
         signal,
       );
       throwIfAborted(signal);
       return {
         report,
-        rawReport: rawBaseReport,
+        rawReport: rawFinalReport,
         rawBaseReport,
         rawFrameReports: [],
         frameAnalysisFailed: false,
@@ -1453,13 +1539,16 @@ export function initDetector() {
     return rawReport;
   }
 
-  function shouldAnalyzeVideoFrames(file, report) {
+  function isVideoEligibleForFrameAnalysis(file, report) {
     return (
       report?.media_type !== 'audio' &&
       isSupportedVideo(file) &&
-      wasmApi?.analyzeVideoFrameRgba &&
-      !(report.signals || []).length
+      Boolean(wasmApi?.analyzeVideoFrameRgba)
     );
+  }
+
+  function shouldAnalyzeVideoFrames(file, report) {
+    return isVideoEligibleForFrameAnalysis(file, report) && !(report.signals || []).length;
   }
 
   async function analyzeVideoFrames(file, signal) {
@@ -1469,19 +1558,32 @@ export function initDetector() {
     const rawReports = [];
     for (const frame of frames) {
       throwIfAborted(signal);
-      if (!frame?.rgba || !frame.width || !frame.height) continue;
+      const rawTs = Number(frame?.timestamp ?? frame?.timestamp_seconds);
+      const timestampSeconds = Number.isFinite(rawTs)
+        ? Math.max(0, Math.round(rawTs * 10) / 10)
+        : 0;
+      if (frame?.skipped || !frame?.rgba || !frame.width || !frame.height) {
+        if (Number.isFinite(rawTs)) {
+          rawReports.push({ timestamp_seconds: timestampSeconds, skipped: true, report: null });
+        }
+        continue;
+      }
       const rawFrameReport = await runWasmCall(
         () =>
           wasmApi.analyzeVideoFrameRgba(
             frame.rgba,
             Number(frame.width),
             Number(frame.height),
-            Number(frame.timestamp ?? frame.timestamp_seconds ?? 0),
+            timestampSeconds,
           ),
         signal,
       );
       throwIfAborted(signal);
-      rawReports.push(rawFrameReport);
+      rawReports.push({
+        timestamp_seconds: timestampSeconds,
+        skipped: false,
+        report: rawFrameReport,
+      });
     }
     return rawReports;
   }
@@ -1492,9 +1594,11 @@ export function initDetector() {
   const NATIVE_VIDEO_SEEK_TIMEOUT_MS = 3000;
 
   function computeSampleTimestamps(duration) {
-    return Number.isFinite(duration) && duration > 0
-      ? [duration * 0.25, duration * 0.5, duration * 0.75]
-      : [1, 2, 3];
+    if (!Number.isFinite(duration) || duration <= 0) {
+      return [1, 2, 3, 4, 5];
+    }
+    const count = duration < 10 ? 5 : duration < 30 ? 6 : duration < 90 ? 7 : 8;
+    return Array.from({ length: count }, (_, idx) => (duration * (idx + 1)) / (count + 1));
   }
 
   function clampSeekTarget(targetSeconds, duration, seekableEnd = Number.NaN) {
@@ -1627,11 +1731,14 @@ export function initDetector() {
               height: VIDEO_FRAME_HEIGHT,
               timestamp,
             });
+          } else {
+            frames.push({ timestamp, skipped: true });
           }
         } catch (error) {
           if (isAbortError(error) || signal?.aborted) throw createAbortError();
           if (video.error) throw error;
-          // Skip an unseekable timestamp and continue to remaining samples.
+          // Record unseekable timestamp as skipped and continue to remaining samples.
+          frames.push({ timestamp, skipped: true });
         }
       }
 
@@ -1700,7 +1807,10 @@ export function initDetector() {
           ];
           const code = await raceWithAbort(ffmpeg.exec(args), signal);
           throwIfAborted(signal);
-          if (code !== 0) continue;
+          if (code !== 0) {
+            frames.push({ timestamp, skipped: true });
+            continue;
+          }
           const data = await raceWithAbort(ffmpeg.readFile(outputName), signal);
           throwIfAborted(signal);
           if (data?.length === VIDEO_FRAME_WIDTH * VIDEO_FRAME_HEIGHT * 4) {
@@ -1710,6 +1820,8 @@ export function initDetector() {
               height: VIDEO_FRAME_HEIGHT,
               timestamp,
             });
+          } else {
+            frames.push({ timestamp, skipped: true });
           }
           try {
             await ffmpeg.deleteFile(outputName);
@@ -1724,7 +1836,7 @@ export function initDetector() {
       }
 
       throwIfAborted(signal);
-      if (!frames.length) {
+      if (!frames.some((frame) => !frame?.skipped && frame?.rgba)) {
         throw new Error(t('video.no_frames') || 'No decodable video frames were extracted');
       }
       return frames;
@@ -1752,7 +1864,7 @@ export function initDetector() {
     try {
       const nativeResult = await extractVideoFramesNative(file, signal);
       detectedDuration = nativeResult.duration;
-      if (nativeResult.frames.length > 0) {
+      if (nativeResult.frames.some((frame) => !frame?.skipped && frame?.rgba)) {
         return nativeResult.frames;
       }
     } catch (error) {
@@ -1768,19 +1880,88 @@ export function initDetector() {
     return await extractVideoFramesWithFfmpeg(file, signal, detectedDuration);
   }
 
-  function mergeFrameReports(baseReport, frameReports) {
-    const frameSignals = frameReports.flatMap((report) => report.signals || []);
-    if (!frameSignals.length) return baseReport;
-
-    const signals = [...(baseReport.signals || []), ...frameSignals];
-    const limitations = [
+  function mergeImageWatermarkReport(baseReport, watermarkReport) {
+    const watermarkSignals = watermarkReport?.signals || [];
+    const limitations = dedupe([
       ...(baseReport.limitations || []),
-      ...frameReports.flatMap((report) => report.limitations || []),
-    ];
+      ...(watermarkReport?.limitations || []),
+    ]);
+    if (!watermarkSignals.length) {
+      return {
+        ...baseReport,
+        limitations,
+      };
+    }
+
+    const signals = [...(baseReport.signals || []), ...watermarkSignals];
     return {
       ...baseReport,
       signals,
-      limitations: dedupe(limitations),
+      limitations,
+      ai_generated: true,
+      overall_confidence: strongestConfidence(signals),
+      // Pixel watermarks are heuristics, so they never raise this to "declared".
+      evidence_level:
+        baseReport.evidence_level === 'none' ? 'heuristic' : baseReport.evidence_level,
+    };
+  }
+
+  function mergeFrameReports(baseReport, frameReports) {
+    const normalizedSamples = (frameReports || []).map((entry) => {
+      if (entry && ('skipped' in entry || 'report' in entry)) {
+        const ts = Number(entry.timestamp_seconds ?? entry.timestamp ?? 0);
+        const report = entry.report || null;
+        return {
+          timestamp_seconds: Number.isFinite(ts) ? Math.max(0, Math.round(ts * 10) / 10) : 0,
+          skipped: Boolean(entry.skipped || !report),
+          signals: report?.signals || [],
+          limitations: report?.limitations || [],
+        };
+      }
+      const signals = entry?.signals || [];
+      return {
+        timestamp_seconds: 0,
+        skipped: false,
+        signals,
+        limitations: entry?.limitations || [],
+      };
+    });
+
+    const frameTimeline = normalizedSamples
+      .map((sample) => {
+        const status = sample.skipped ? 'skipped' : sample.signals.length > 0 ? 'flagged' : 'clean';
+        return {
+          timestamp_seconds: sample.timestamp_seconds,
+          status,
+          signal_count: sample.signals.length,
+          strongest_confidence:
+            sample.signals.length > 0 ? strongestConfidence(sample.signals) : 'none',
+        };
+      })
+      .sort((a, b) => a.timestamp_seconds - b.timestamp_seconds);
+
+    const frameSignals = normalizedSamples.flatMap((sample) => sample.signals);
+    const limitations = dedupe([
+      ...(baseReport.limitations || []),
+      ...normalizedSamples.flatMap((sample) => sample.limitations),
+    ]);
+    const cleanBaseReport = { ...baseReport };
+    delete cleanBaseReport.frame_sampling_skipped;
+
+    if (!frameSignals.length) {
+      return {
+        ...cleanBaseReport,
+        frame_timeline: frameTimeline,
+        limitations,
+      };
+    }
+
+    const signals = [...(baseReport.signals || []), ...frameSignals];
+    return {
+      ...cleanBaseReport,
+      signals,
+      frame_timeline: frameTimeline,
+      limitations,
       ai_generated: true,
       overall_confidence: strongestConfidence(signals),
       // Frame watermarks are heuristics, so they never raise this to "declared".
@@ -1866,10 +2047,17 @@ export function initDetector() {
     }
 
     if (activeViewState.mode === 'single' || activeViewState.mode === 'history') {
+      const canRunManualFrames =
+        activeViewState.mode === 'single' &&
+        Boolean(activeViewState.entry?.file) &&
+        Boolean(activeViewState.report?.frame_sampling_skipped);
       renderResult(reportEl, activeViewState.report, {
         expert: expertOn,
         preview: activeViewState.preview || null,
         checkedAt: activeViewState.checkedAt,
+        onRunFrameSampling: canRunManualFrames
+          ? () => runManualVideoFrameAnalysis([activeViewState.entry], 0)
+          : null,
       });
       return;
     }
@@ -2024,7 +2212,15 @@ export function initDetector() {
         return;
       }
       const preview = previewMap.get(`${i}::${fileQueueKey(r.file)}`) || null;
-      renderResult(bodyEl, r.report, { expert: expertOn, preview, checkedAt: r.checkedAt });
+      const canRunManualFrames = Boolean(r.file) && Boolean(r.report?.frame_sampling_skipped);
+      renderResult(bodyEl, r.report, {
+        expert: expertOn,
+        preview,
+        checkedAt: r.checkedAt,
+        onRunFrameSampling: canRunManualFrames
+          ? () => runManualVideoFrameAnalysis(results, i)
+          : null,
+      });
     });
 
     const applyBatchFilter = (filter, { announce = false } = {}) => {
@@ -2149,6 +2345,7 @@ export function initDetector() {
         frameAnalysisFailed: Boolean(single.frameAnalysisFailed),
         imageWatermarkFailed: Boolean(single.imageWatermarkFailed),
         checkedAt: single.checkedAt,
+        entry: single,
       });
       return;
     }
@@ -2172,6 +2369,7 @@ export function initDetector() {
       frameAnalysisFailed = false,
       imageWatermarkFailed = false,
       checkedAt = Date.now(),
+      entry = null,
     } = {},
   ) {
     forgetSharedReceipt();
@@ -2184,6 +2382,7 @@ export function initDetector() {
       imageWatermarkFailed: Boolean(imageWatermarkFailed),
       preview,
       checkedAt,
+      entry: mode === 'history' ? null : entry,
     };
     renderActiveView({ flash });
   }
@@ -2291,18 +2490,25 @@ export function initDetector() {
     });
   }
 
-  function syncAnalyzeButton() {
+  function syncAnalyzeButton({ focusFallbacks } = {}) {
     const busy = isAnalyzing || isFetchingUrl;
-    analyzeBtn.disabled = !selectedFiles.length || busy;
-    analyzeBtn.textContent = isAnalyzing ? t('btn.running') : t('btn.idle');
-    if (cancelBtn) {
-      cancelBtn.classList.toggle('hidden', !busy);
-      cancelBtn.disabled = !busy;
-      cancelBtn.textContent = t('btn.cancel');
-    }
-    syncQueueControls();
-    syncUrlControls();
-    syncRetryControls();
+    const fallbacks = focusFallbacks || [analyzeBtn, urlInputEl, urlLoadBtn, fileInput];
+    runWithFocusHandoff({
+      control: cancelBtn,
+      fallbacks,
+      update: () => {
+        analyzeBtn.disabled = !selectedFiles.length || busy;
+        analyzeBtn.textContent = isAnalyzing ? t('btn.running') : t('btn.idle');
+        if (cancelBtn) {
+          cancelBtn.classList.toggle('hidden', !busy);
+          cancelBtn.disabled = !busy;
+          cancelBtn.textContent = t('btn.cancel');
+        }
+        syncQueueControls();
+        syncUrlControls();
+        syncRetryControls();
+      },
+    });
   }
 
   function isSupportedMedia(file) {

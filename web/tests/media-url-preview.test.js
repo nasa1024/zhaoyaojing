@@ -449,19 +449,21 @@ test('fetchRemoteMedia rejects with aborted when external AbortSignal aborts', a
 });
 
 test('all supported locales provide non-empty cancel and URL timeout/cancelled labels', async () => {
-  const i18nSource = await fs.readFile(path.join(__dirname, '../public/scripts/i18n.js'), 'utf8');
   const expectedI18nLocales = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 
   // Verify btn.cancel, status.url_timeout, and status.url_cancelled exist for all 9 locales
-  const cancelMatches = i18nSource.match(/'btn\.cancel':\s*'[^']+'/g) || [];
-  assert.ok(
-    cancelMatches.length >= expectedI18nLocales.length,
-    `Expected at least ${expectedI18nLocales.length} btn.cancel entries, found ${cancelMatches.length}`,
-  );
-  const timeoutMatches = i18nSource.match(/'status\.url_timeout':\s*\n?\s*'[^']+'/g) || [];
-  assert.equal(timeoutMatches.length, expectedI18nLocales.length);
-  const cancelledMatches = i18nSource.match(/'status\.url_cancelled':\s*\n?\s*'[^']+'/g) || [];
-  assert.equal(cancelledMatches.length, expectedI18nLocales.length);
+  for (const lang of expectedI18nLocales) {
+    const localePath = path.join(__dirname, `../public/scripts/i18n/${lang}.json`);
+    const dict = JSON.parse(await fs.readFile(localePath, 'utf8'));
+    for (const key of ['btn.cancel', 'status.url_timeout', 'status.url_cancelled']) {
+      assert.equal(
+        typeof dict[key],
+        'string',
+        `Missing ${key} in public/scripts/i18n/${lang}.json`,
+      );
+      assert.ok(dict[key].trim().length > 0, `Empty ${key} in public/scripts/i18n/${lang}.json`);
+    }
+  }
 
   // Verify all localized-tools/*.json files provide non-empty urlCancel, urlTimeout, urlCancelled
   const localizedDir = path.join(__dirname, '../src/data/localized-tools');
