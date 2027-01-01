@@ -241,6 +241,18 @@ const CRITICAL_KEYS = [
   'batch.failed',
   'batch.status_error',
   'batch.error_heading',
+  // Video frame timeline & click-to-seek
+  'video.timeline.title',
+  'video.timeline.summary',
+  'video.timeline.summary_clean',
+  'video.timeline.status.clean',
+  'video.timeline.status.flagged',
+  'video.timeline.status.skipped',
+  'video.timeline.seek_aria',
+  'video.timeline.history_note',
+  'video.timeline.skipped_notice',
+  'video.timeline.run_frames',
+  'video.timeline.running_frames',
 ];
 
 test('all 9 language objects contain every critical Phase-1 i18n key with a non-empty value', async ({

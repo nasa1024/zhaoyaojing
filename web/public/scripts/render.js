@@ -160,12 +160,130 @@ function renderReportPreview(preview, fileName) {
   </div>`;
 }
 
+function formatFrameTimestamp(seconds) {
+  const safe = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  if (safe >= 60) {
+    const mins = Math.floor(safe / 60);
+    const secs = (safe % 60).toFixed(1).padStart(4, '0');
+    return `${mins}:${secs}`;
+  }
+  return `${safe.toFixed(1)}s`;
+}
+
+function parseFrameTimestampSeconds(value) {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    return value;
+  }
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  const secMatch = trimmed.match(/^(\d+(?:\.\d+)?)s$/i);
+  if (secMatch) {
+    const parsed = Number(secMatch[1]);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  }
+  const minSecMatch = trimmed.match(/^(\d+):(\d+(?:\.\d+)?)$/);
+  if (minSecMatch) {
+    const parsed = Number(minSecMatch[1]) * 60 + Number(minSecMatch[2]);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  }
+  return null;
+}
+
+function fillTimelineTemplate(template, vars) {
+  let out = String(template || '');
+  for (const [key, value] of Object.entries(vars)) {
+    out = out.replaceAll(`{${key}}`, String(value ?? ''));
+  }
+  return out;
+}
+
+function renderFrameTimeline(report, { hasLiveVideo = false, canRunFrameSampling = false } = {}) {
+  const timeline = Array.isArray(report?.frame_timeline) ? report.frame_timeline : [];
+  const skippedByDefault = Boolean(report?.frame_sampling_skipped) && timeline.length === 0;
+  if (!timeline.length && !skippedByDefault) return '';
+
+  const title = tt('video.timeline.title', '视频帧时间线');
+
+  if (skippedByDefault) {
+    const notice = tt(
+      'video.timeline.skipped_notice',
+      '容器元数据已命中信号，默认跳过视频帧抽样。',
+    );
+    const runBtn = canRunFrameSampling
+      ? `<button type="button" class="frame-timeline-run-btn" data-action="run-frame-sampling">${esc(tt('video.timeline.run_frames', '执行视频帧抽样'))}</button>`
+      : '';
+    return `<section class="frame-timeline frame-timeline--skipped" aria-label="${esc(title)}">
+      <div class="frame-timeline-head">
+        <span class="frame-timeline-title">${esc(title)}</span>
+        ${runBtn}
+      </div>
+      <p class="frame-timeline-skipped-msg">${esc(notice)}</p>
+    </section>`;
+  }
+
+  const flaggedCount = timeline.filter((entry) => entry?.status === 'flagged').length;
+  const summary =
+    flaggedCount > 0
+      ? fillTimelineTemplate(tt('video.timeline.summary', '已抽样 {total} 帧 · {flagged} 帧命中'), {
+          total: timeline.length,
+          flagged: flaggedCount,
+        })
+      : fillTimelineTemplate(tt('video.timeline.summary_clean', '已抽样 {total} 帧 · 未命中水印'), {
+          total: timeline.length,
+        });
+
+  const pillsHtml = timeline
+    .map((entry) => {
+      const ts = Number(entry?.timestamp_seconds);
+      const safeTs = Number.isFinite(ts) ? Math.max(0, Math.round(ts * 10) / 10) : 0;
+      const status =
+        entry?.status === 'flagged' || entry?.status === 'skipped' ? entry.status : 'clean';
+      const conf = String(entry?.strongest_confidence || 'none').toLowerCase();
+      const signalCount = Number(entry?.signal_count) || 0;
+      const timeLabel = formatFrameTimestamp(safeTs);
+      const statusFallback = status === 'flagged' ? '命中' : status === 'skipped' ? '跳过' : '正常';
+      const statusLabel = tt(`video.timeline.status.${status}`, statusFallback);
+      const ariaLabel = fillTimelineTemplate(
+        tt('video.timeline.seek_aria', '跳转到 {time}（{status}）'),
+        { time: timeLabel, status: statusLabel },
+      );
+      const disabledAttr = hasLiveVideo ? '' : ' disabled aria-disabled="true"';
+      const countBadge =
+        status === 'flagged' && signalCount > 0
+          ? `<span class="frame-timeline-pill-count">${signalCount}</span>`
+          : '';
+      const confAttr = status === 'flagged' ? ` data-confidence="${esc(conf)}"` : '';
+      return `<button type="button" class="frame-timeline-pill frame-timeline-pill--${status}" data-seek-seconds="${safeTs}" data-frame-status="${status}"${confAttr} aria-pressed="false" aria-label="${esc(ariaLabel)}"${disabledAttr}>
+        <span class="frame-timeline-pill-dot" aria-hidden="true"></span>
+        <span class="frame-timeline-pill-time mono">${esc(timeLabel)}</span>
+        <span class="frame-timeline-pill-status">${esc(statusLabel)}</span>
+        ${countBadge}
+      </button>`;
+    })
+    .join('');
+
+  const historyNote = hasLiveVideo
+    ? ''
+    : `<p class="frame-timeline-note">${esc(tt('video.timeline.history_note', '历史记录不含视频本体，重新拖入原视频即可点击跳转预览。'))}</p>`;
+
+  return `<section class="frame-timeline" aria-label="${esc(title)}">
+    <div class="frame-timeline-head">
+      <span class="frame-timeline-title">${esc(title)}</span>
+      <span class="frame-timeline-summary">${esc(summary)}</span>
+    </div>
+    <div class="frame-timeline-strip" role="group" aria-label="${esc(title)}">
+      ${pillsHtml}
+    </div>
+    ${historyNote}
+  </section>`;
+}
+
 // `checkedAt` is when the file was analyzed. Receipts carry that date even if the
 // report is reopened from the history later.
 export function renderResult(
   container,
   report,
-  { expert = false, preview = null, checkedAt = Date.now() } = {},
+  { expert = false, preview = null, checkedAt = Date.now(), onRunFrameSampling = null } = {},
 ) {
   const d = deriveEvidenceState(report);
   if (expert) ga('expert_mode_enabled', {});
@@ -183,6 +301,12 @@ export function renderResult(
   const headlineText = hasSignals
     ? tt('report.ai_yes', '检测到 AI 来源信号')
     : tt('report.ai_no', '未检测到 AI 来源信号');
+  const hasLiveVideo = Boolean(
+    preview &&
+    preview.kind === 'video' &&
+    typeof preview.url === 'string' &&
+    preview.url.startsWith('blob:'),
+  );
   const previewHtml = renderReportPreview(preview, report.file_name);
   const summaryBody = `<div class="evidence-summary">
     <span class="sig ${levelClass}">${esc(stateLabel)}</span>
@@ -194,6 +318,13 @@ export function renderResult(
       ? `<div class="report-hero">${previewHtml}<div class="report-hero-summary">${summaryBody}</div></div>`
       : summaryBody,
   );
+
+  // 1b. Timestamped video frame timeline strip (directly below video preview / hero)
+  const timelineHtml = renderFrameTimeline(report, {
+    hasLiveVideo,
+    canRunFrameSampling: typeof onRunFrameSampling === 'function',
+  });
+  if (timelineHtml) sections.push(timelineHtml);
 
   // 2. Evidence note for states C and D, and for results with their own copy
   const note = special?.note || STATE_DISCLAIMER[d.state];
@@ -263,7 +394,7 @@ export function renderResult(
   sections.push(
     `<h3>${esc(tt('result.found', '发现的信号'))}</h3>` +
       (found.length
-        ? `<div class="signal-list">${found.map(renderEvidenceCard).join('')}</div>`
+        ? `<div class="signal-list">${found.map((s) => renderEvidenceCard(s, { hasLiveVideo })).join('')}</div>`
         : `<p class="muted">${esc(tt('result.none', '无'))}</p>`),
   );
 
@@ -329,6 +460,47 @@ export function renderResult(
     if (href.includes('/platforms/')) ga('platform_page_clicked', { href });
     else if (href.includes('/blog/')) ga('related_guide_clicked', { href });
   });
+
+  // Delegated click-to-seek and manual frame sampling handlers scoped to this report container
+  if (container._aicheckResultClickHandler) {
+    container.removeEventListener('click', container._aicheckResultClickHandler);
+  }
+  const onResultClick = (e) => {
+    const runBtn = e.target?.closest?.('button[data-action="run-frame-sampling"]');
+    if (runBtn && container.contains(runBtn)) {
+      if (runBtn.disabled || typeof onRunFrameSampling !== 'function') return;
+      runBtn.disabled = true;
+      runBtn.textContent = tt('video.timeline.running_frames', '正在抽样视频帧…');
+      onRunFrameSampling();
+      return;
+    }
+
+    const seekBtn = e.target?.closest?.('button[data-seek-seconds]');
+    if (!seekBtn || !container.contains(seekBtn) || seekBtn.disabled) return;
+    const targetSeconds = Number(seekBtn.dataset.seekSeconds);
+    if (!Number.isFinite(targetSeconds)) return;
+    const video = container.querySelector('video.report-preview-media');
+    if (!video) return;
+
+    const duration = video.duration;
+    const maxSeek =
+      Number.isFinite(duration) && duration > 0 ? Math.max(0, duration - 0.001) : null;
+    const clamped =
+      maxSeek !== null ? Math.min(Math.max(0, targetSeconds), maxSeek) : Math.max(0, targetSeconds);
+    try {
+      video.currentTime = clamped;
+    } catch {}
+
+    container.querySelectorAll('.frame-timeline-pill[data-seek-seconds]').forEach((pill) => {
+      const pillTs = Number(pill.dataset.seekSeconds);
+      const active =
+        pill === seekBtn || (Number.isFinite(pillTs) && Math.abs(pillTs - targetSeconds) < 0.05);
+      pill.classList.toggle('is-active', active);
+      pill.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  };
+  container._aicheckResultClickHandler = onResultClick;
+  container.addEventListener('click', onResultClick);
 
   import('./receipt.js')
     .then((m) =>
@@ -473,14 +645,27 @@ function renderC2paProvenance(report) {
 const CONF_CLASS = { high: 'sig-neutral', medium: 'sig-weak', low: 'sig-unknown' };
 
 // Fix 3: per-card badge always sig-neutral; confidence chip uses CONF_CLASS
-function renderEvidenceCard(s) {
+function renderEvidenceCard(s, { hasLiveVideo = false } = {}) {
   const confKey = (s.confidence || 'low').toLowerCase();
   const confClass = CONF_CLASS[confKey] || SIG_CLASS.unknown;
   const details = (s.details || [])
-    .map(
-      (x) =>
-        `<li><span class="mono">${esc(x.key)}</span>: <span class="mono">${esc(x.value)}</span></li>`,
-    )
+    .map((x) => {
+      if (x.key === 'frame_timestamp') {
+        const ts = parseFrameTimestampSeconds(x.value);
+        if (ts !== null) {
+          const ariaLabel = fillTimelineTemplate(
+            tt('video.timeline.seek_aria', '跳转到 {time}（{status}）'),
+            {
+              time: x.value,
+              status: tt('video.timeline.status.flagged', '命中'),
+            },
+          );
+          const disabledAttr = hasLiveVideo ? '' : ' disabled aria-disabled="true"';
+          return `<li><span class="mono">${esc(x.key)}</span>: <button type="button" class="frame-seek-btn mono" data-seek-seconds="${ts}" aria-label="${esc(ariaLabel)}"${disabledAttr}>${esc(x.value)}</button></li>`;
+        }
+      }
+      return `<li><span class="mono">${esc(x.key)}</span>: <span class="mono">${esc(x.value)}</span></li>`;
+    })
     .join('');
   // Expandable Evidence Card: the head (source/confidence/tool) is the summary
   // and is always visible; the body (description + raw fields) collapses. Open
