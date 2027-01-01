@@ -1893,6 +1893,31 @@ body[data-theme="light"] .theme-btn {
   color: var(--fp-white);
 }
 
+.batch-filter-pill[data-batch-filter="error"] {
+  border-color: rgb(var(--fail-rgb) / 0.4);
+  color: var(--fail-strong);
+}
+
+.batch-filter-pill[data-batch-filter="error"]:hover {
+  background: rgb(var(--fail-rgb) / 0.12);
+  border-color: rgb(var(--fail-rgb) / 0.65);
+  color: var(--fail-strong);
+}
+
+.batch-filter-pill[data-batch-filter="error"].is-active,
+.batch-filter-pill[data-batch-filter="error"][aria-pressed="true"] {
+  background: var(--fail);
+  border-color: var(--fail);
+  color: var(--fp-white);
+}
+
+[data-theme="light"] .batch-filter-pill[data-batch-filter="error"].is-active,
+[data-theme="light"] .batch-filter-pill[data-batch-filter="error"][aria-pressed="true"] {
+  background: var(--fail-strong);
+  border-color: var(--fail-strong);
+  color: var(--fp-white);
+}
+
 .batch-filter-count {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -2032,6 +2057,39 @@ body[data-theme="light"] .theme-btn {
   font-size: 14px;
   line-height: 1.5;
   word-break: break-word;
+}
+
+.batch-item-error-actions,
+.single-error-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.batch-item-error-actions {
+  margin-top: 12px;
+}
+
+.batch-item-error-actions .share-btn,
+.single-error-actions .share-btn {
+  margin-top: 0;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.batch-retry-failed-btn,
+.batch-retry-item-btn,
+.single-retry-btn {
+  border-color: rgb(var(--fail-rgb) / 0.5);
+  color: var(--fail-strong);
+}
+
+.batch-retry-failed-btn:hover:not(:disabled),
+.batch-retry-item-btn:hover:not(:disabled),
+.single-retry-btn:hover:not(:disabled) {
+  background: rgb(var(--fail-rgb) / 0.12);
+  border-color: rgb(var(--fail-rgb) / 0.7);
 }
 
 .single-error-card {
@@ -3360,12 +3418,15 @@ html { scroll-behavior: smooth; }
 a:focus-visible,
 button:focus-visible,
 select:focus-visible,
-summary:focus-visible,
 .sample-card:focus-visible,
 .upload:focus-visible,
 .tool-drop-zone:focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: 2px;
+}
+summary:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
 }
 .btn-primary:active,
 .btn-secondary:active,
