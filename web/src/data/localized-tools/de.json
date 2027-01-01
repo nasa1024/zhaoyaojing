@@ -339,8 +339,8 @@
           "PNG-Parameter extrahieren"
         ],
         [
-          "/platforms/gemini/",
-          "Gemini-Guide"
+          "/blog/ai-image-metadata-guide/",
+          "Guide zu KI-Bildmetadaten"
         ]
       ]
     },
@@ -400,8 +400,8 @@
           "ComfyUI-Guide"
         ],
         [
-          "/platforms/stable-diffusion/",
-          "Stable-Diffusion-Guide"
+          "/blog/ai-image-metadata-guide/",
+          "Guide zu KI-Bildmetadaten"
         ]
       ]
     },
@@ -457,8 +457,8 @@
           "Video-C2PA validieren"
         ],
         [
-          "/platforms/sora/",
-          "Sora-Guide"
+          "/platforms/runway/",
+          "Runway-Guide"
         ],
         [
           "/blog/how-to-detect-ai-videos/",

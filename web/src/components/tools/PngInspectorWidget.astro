@@ -1,0 +1,92 @@
+---
+import { TOOL_LOCALES, TOOL_TECH } from '../../data/localized-tools.js';
+
+// PNG upload, URL, sample and output controls driven by tool-inspector.js.
+// The IDs are fixed, so render this once per page and keep ad slots out of it.
+interface Props {
+  heading: string;
+  uploadZoneLabel: string;
+  formatsLabel: string;
+  sampleLabel?: string;
+  lang?: string;
+}
+
+const { heading, uploadZoneLabel, formatsLabel, sampleLabel, lang = 'en' } = Astro.props;
+const locale = TOOL_LOCALES[lang] ?? TOOL_LOCALES.en;
+const tech = TOOL_TECH['png-parameter-extractor'];
+---
+
+<section id="tool-inspector" data-tool="png-parameter-extractor" class="card tool-card">
+  <h2>{heading}</h2>
+  <div class="tool-upload">
+    <label class="tool-drop-zone" id="tool-drop-zone" for="tool-file-input">
+      <input id="tool-file-input" type="file" accept={tech.accept} />
+      <span class="upload-icon" aria-hidden="true">
+        ↥
+      </span>
+      <span>{uploadZoneLabel}</span>
+      <small class="muted">{formatsLabel}</small>
+    </label>
+    <form id="tool-url-form" class="url-fetch-form tool-url-form" novalidate>
+      <label class="url-fetch-label" for="tool-url-input">
+        {locale.ui.urlLabel}
+      </label>
+      <div class="url-fetch-row">
+        <input
+          id="tool-url-input"
+          class="url-fetch-input"
+          type="url"
+          inputmode="url"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder={locale.ui.urlPlaceholder}
+          aria-label={locale.ui.urlAria}
+        />
+        <button id="tool-url-btn" class="url-load-btn" type="submit">
+          {locale.ui.urlButton}
+        </button>
+        <button id="tool-url-cancel-btn" class="url-cancel-btn hidden" type="button" disabled>
+          {locale.ui.urlCancel}
+        </button>
+      </div>
+    </form>
+    {tech.samples?.length > 0 && (
+      <div class="related-links tool-samples">
+        {tech.samples.map((sample) => (
+          <button
+            type="button"
+            class="ghost"
+            data-sample-url={sample.url}
+            data-sample-name={sample.name}
+          >
+            {sampleLabel ?? locale.samples?.[sample.key] ?? sample.name}
+          </button>
+        ))}
+      </div>
+    )}
+    <p id="tool-status" class="status muted" role="status" aria-live="polite"></p>
+    <div class="tool-toolbar">
+      <input
+        id="tool-filter"
+        type="text"
+        placeholder={locale.ui.filterPlaceholder}
+        aria-label={locale.ui.filterPlaceholder}
+        disabled
+      />
+      <button id="tool-copy" class="ghost" type="button" disabled>
+        {locale.ui.copy}
+      </button>
+      <button id="tool-export" class="ghost" type="button" disabled>
+        {locale.ui.exportJson}
+      </button>
+    </div>
+    <div id="tool-output" class="tool-output hidden"></div>
+  </div>
+  <noscript>
+    <p class="notice warning">{locale.section.noScript}</p>
+  </noscript>
+</section>
+<script type="application/json" id="tool-i18n" set:html={JSON.stringify(locale.ui)} />
+<script>
+  import '../../scripts/tool-inspector.js';
+</script>

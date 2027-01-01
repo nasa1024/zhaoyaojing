@@ -339,8 +339,8 @@
           "PNG 파라미터 추출"
         ],
         [
-          "/platforms/gemini/",
-          "Gemini 가이드"
+          "/blog/ai-image-metadata-guide/",
+          "AI 이미지 메타데이터 가이드"
         ]
       ]
     },
@@ -457,8 +457,8 @@
           "영상 C2PA 검증"
         ],
         [
-          "/platforms/sora/",
-          "Sora 가이드"
+          "/blog/how-to-verify-deepfake-video/",
+          "딥페이크 영상 확인 방법"
         ],
         [
           "/blog/how-to-detect-ai-videos/",

@@ -1,7 +1,13 @@
 ---
-import experiments from '../../public/data/experiments.json';
+import experimentRecords from '../../public/data/experiments.json';
+import { EXPERIMENT_COPY } from '../data/sample-copy-i18n.js';
 import { homeStrings, resolveLang } from '../i18n/home.js';
-const h = homeStrings(resolveLang(Astro.url.pathname)).experiments;
+const lang = resolveLang(Astro.url.pathname);
+const h = homeStrings(lang).experiments;
+const experiments = experimentRecords.map((e: any) => ({
+  ...e,
+  ...EXPERIMENT_COPY[lang]?.[e.id],
+}));
 ---
 
 <section class="latest-experiments card content-section" id="latest-experiments">

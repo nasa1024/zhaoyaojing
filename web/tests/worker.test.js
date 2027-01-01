@@ -6,7 +6,9 @@ import {
   resolveAffiliateDestination,
   sanitizeSubId,
 } from '../affiliate-links.js';
-import worker, { affiliateRedirect, canonicalRedirect } from '../worker.js';
+import worker, { adsTxtResponse, affiliateRedirect, canonicalRedirect } from '../worker.js';
+import { getAdsenseClient, getAdsenseSlot } from '../src/config/monetization.js';
+import { PLATFORM_AFFILIATES, platformAffiliate } from '../src/data/platform-affiliates.js';
 
 test('redirects the apex host to HTTPS www while preserving path and query', () => {
   const response = canonicalRedirect(
@@ -431,6 +433,7 @@ test('marks /samples/ assets noindex and adds Cache-Control on public CSS/JS', a
     '/style.css',
     '/polish.css',
     '/scripts/i18n.js',
+    '/scripts/i18n.js?v=0123abcdef',
     '/pkg/aicheck.js',
     '/pkg/aicheck_bg.wasm',
   ]) {
@@ -469,4 +472,111 @@ test('turns the asset binding trailing-slash 307 into a 301 and leaves other red
     redirectTo('/en/'),
   );
   assert.equal(other.status, 307);
+});
+
+const adsTxt = (env, method = 'GET') =>
+  adsTxtResponse(new Request('https://www.aicheck365.com/ads.txt', { method }), env);
+
+test('/ads.txt stays 404 until a real publisher ID is configured', async () => {
+  for (const id of [
+    undefined,
+    '',
+    'ca-pub-XXXXXXXXXXXXXXXX',
+    'pub-123',
+    'pub-12345678901234567',
+    'pub-0000000000000000',
+    'ca-pub-0000000000000000',
+  ]) {
+    const response = adsTxt({ ADSENSE_PUBLISHER_ID: id, ADS_TXT_EXTRA_LINES: 'a.com, 1, DIRECT' });
+    assert.equal(response.status, 404, String(id));
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.doesNotMatch(await response.text(), /google\.com/);
+  }
+});
+
+test('/ads.txt serves the normalized publisher ID and only well-formed extra records', async () => {
+  let assetCalls = 0;
+  const env = {
+    ADSENSE_PUBLISHER_ID: 'ca-pub-1234567890123456',
+    ADS_TXT_EXTRA_LINES: 'example.com, 42, RESELLER, abc123\n<script>\n\nexample.org, 7, OTHER',
+    ASSETS: { fetch: async () => (assetCalls++, new Response('asset')) },
+  };
+  const url = 'https://www.aicheck365.com/ads.txt';
+  const response = await worker.fetch(new Request(url), env);
+  assert.equal(response.status, 200);
+  assert.equal(assetCalls, 0);
+  assert.equal(
+    await response.text(),
+    'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\nexample.com, 42, RESELLER, abc123\n',
+  );
+  assert.equal(response.headers.get('Content-Type'), 'text/plain; charset=utf-8');
+  assert.equal(response.headers.get('Cache-Control'), 'public, max-age=3600');
+  assert.equal(response.headers.get('X-Robots-Tag'), 'noindex');
+  assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.ok(response.headers.get('Strict-Transport-Security'));
+
+  const head = adsTxt({ ADSENSE_PUBLISHER_ID: 'pub-1234567890123456' }, 'HEAD');
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+
+  const post = adsTxt(env, 'POST');
+  assert.equal(post.status, 405);
+  assert.equal(post.headers.get('Allow'), 'GET, HEAD');
+  assert.equal(adsTxtResponse(new Request('https://www.aicheck365.com/en/'), env), null);
+});
+
+test('/ads.txt drops placeholder sellers from the extra records', async () => {
+  const response = adsTxt({
+    ADSENSE_PUBLISHER_ID: 'pub-1234567890123456',
+    ADS_TXT_EXTRA_LINES: [
+      'google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0',
+      'GOOGLE.com, ca-pub-1234567890123456, DIRECT, f08c47fec0942fa0',
+      'google.com, pub-0000000000000000, RESELLER, f08c47fec0942fa0',
+      'example.com, XXXXXX, RESELLER',
+      'google.com, pub-6543210987654321, RESELLER, f08c47fec0942fa0',
+      'example.com, 42, RESELLER, abc123',
+    ].join('\n'),
+  });
+  assert.equal(
+    await response.text(),
+    [
+      'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0',
+      'google.com, pub-6543210987654321, RESELLER, f08c47fec0942fa0',
+      'example.com, 42, RESELLER, abc123',
+      '',
+    ].join('\n'),
+  );
+});
+
+test('AdSense IDs are ignored unless they are well formed', () => {
+  assert.equal(getAdsenseClient({}), '');
+  assert.equal(getAdsenseClient({ PUBLIC_ADSENSE_CLIENT: 'ca-pub-XXXXXXXXXXXXXXXX' }), '');
+  assert.equal(
+    getAdsenseClient({ PUBLIC_ADSENSE_CLIENT: 'ca-pub-1234567890123456' }),
+    'ca-pub-1234567890123456',
+  );
+  const env = { PUBLIC_ADSENSE_SLOT_ARTICLE_RAIL: '1234567890' };
+  assert.equal(getAdsenseSlot('article-rail', env), '1234567890');
+  assert.equal(getAdsenseSlot('article-inline', env), '');
+  assert.equal(getAdsenseSlot('unknown', env), '');
+  assert.equal(getAdsenseClient({ PUBLIC_ADSENSE_CLIENT: 'ca-pub-0000000000000000' }), '');
+  assert.equal(
+    getAdsenseSlot('article-rail', { PUBLIC_ADSENSE_SLOT_ARTICLE_RAIL: '00000000' }),
+    '',
+  );
+});
+
+test('platform affiliate cards ship off and need both the flag and local copy', () => {
+  for (const [slug, entry] of Object.entries(PLATFORM_AFFILIATES)) {
+    assert.equal(entry.enabled, false, slug);
+    assert.ok(Object.hasOwn(AFFILIATE_PARTNERS, entry.partnerSlug), slug);
+    assert.equal(platformAffiliate(slug, 'en'), null);
+  }
+  const on = { firefly: { ...PLATFORM_AFFILIATES.firefly, enabled: true } };
+  assert.equal(
+    platformAffiliate('firefly', 'zh-TW', on).href,
+    '/go/adobe-firefly?locale=zh-TW&placement=platform-guide',
+  );
+  assert.equal(platformAffiliate('firefly', 'fr', on), null);
+  assert.equal(platformAffiliate('sora', 'en', on), null);
 });

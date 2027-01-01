@@ -20,6 +20,7 @@ import {
   renderMediaThumbHtml,
 } from './preview-manager.js';
 import { parseC2paProvenance, renderProvenanceHtml } from '../../public/scripts/c2pa-provenance.js';
+import { publicScriptUrl } from '../config/public-scripts.js';
 
 function readLabels() {
   try {
@@ -879,7 +880,7 @@ function initToolInspector() {
   let announcerMod = null;
   let filterDebounceTimer = null;
 
-  const statusAnnouncerUrl = '/scripts/status-announcer.js';
+  const statusAnnouncerUrl = publicScriptUrl('status-announcer.js');
   const announcerPromise = import(/* @vite-ignore */ statusAnnouncerUrl)
     .then((mod) => {
       announcerMod = mod;

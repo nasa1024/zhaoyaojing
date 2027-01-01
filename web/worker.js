@@ -21,6 +21,12 @@ const HSTS = 'max-age=31536000';
 const STATIC_ASSET_CACHE = 'public, max-age=86400, stale-while-revalidate=604800';
 const PUBLIC_CACHEABLE_ASSET =
   /^\/(?:tokens\.css|style\.css|polish\.css|scripts\/[^/]+\.js|pkg\/[^/]+\.(?:js|wasm))$/;
+const ADSENSE_PUBLISHER = /^(?:ca-)?(pub-(?!0+$)\d{16})$/;
+// "<ad system domain>, <account>, DIRECT|RESELLER[, <certification id>]"
+const ADS_TXT_RECORD =
+  /^[a-z0-9-]+(?:\.[a-z0-9-]+)+\s*,\s*[\w.-]+\s*,\s*(?:DIRECT|RESELLER)(?:\s*,\s*[\w-]+)?$/i;
+// Account values copied from an example, e.g. "pub-XXXXXXXXXXXXXXXX".
+const ADS_TXT_PLACEHOLDER = /x{4,}|^(?:pub-)?0+$/i;
 const NOINDEX_NOFOLLOW = 'noindex, nofollow';
 const NO_STORE_PRIVATE = 'no-store, private';
 
@@ -54,6 +60,52 @@ export function canonicalRedirect(request) {
     status: 301,
     headers: { Location: url.toString(), 'Strict-Transport-Security': HSTS },
   });
+}
+
+function isAdsTxtRecord(line) {
+  if (!ADS_TXT_RECORD.test(line)) return false;
+  const [domain, account] = line.split(',').map((part) => part.trim());
+  if (ADS_TXT_PLACEHOLDER.test(account)) return false;
+  // Google identifies sellers only by "pub-" plus 16 digits.
+  return !/(?:^|\.)google\.com$/i.test(domain) || /^pub-\d{16}$/.test(account);
+}
+
+// Serves /ads.txt from Worker config. Without a real publisher ID it stays a
+// 404, so no ad buyer ever reads a placeholder seller.
+export function adsTxtResponse(request, env) {
+  const url = new URL(request.url);
+  if (url.pathname !== '/ads.txt') return null;
+
+  const method = (request.method || 'GET').toUpperCase();
+  const headers = new Headers({
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  if (url.hostname === CANONICAL_HOST) headers.set('Strict-Transport-Security', HSTS);
+
+  if (method !== 'GET' && method !== 'HEAD') {
+    headers.set('Allow', 'GET, HEAD');
+    return new Response('Method Not Allowed', { status: 405, headers });
+  }
+
+  const publisher = String(env?.ADSENSE_PUBLISHER_ID ?? '')
+    .trim()
+    .match(ADSENSE_PUBLISHER)?.[1];
+  if (!publisher) {
+    return new Response(method === 'HEAD' ? null : 'Not Found', { status: 404, headers });
+  }
+
+  const extraRecords = String(env?.ADS_TXT_EXTRA_LINES ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(isAdsTxtRecord);
+  const body = [`google.com, ${publisher}, DIRECT, f08c47fec0942fa0`, ...extraRecords, ''].join(
+    '\n',
+  );
+  headers.set('Cache-Control', 'public, max-age=3600');
+  headers.set('X-Robots-Tag', 'noindex');
+  return new Response(method === 'HEAD' ? null : body, { status: 200, headers });
 }
 
 export function affiliateRedirect(request, env) {
@@ -111,6 +163,9 @@ export default {
   async fetch(request, env) {
     const redirect = canonicalRedirect(request);
     if (redirect) return redirect;
+
+    const adsTxt = adsTxtResponse(request, env);
+    if (adsTxt) return adsTxt;
 
     const affiliate = affiliateRedirect(request, env);
     if (affiliate) return affiliate;

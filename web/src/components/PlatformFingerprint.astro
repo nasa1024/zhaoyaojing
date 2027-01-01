@@ -1,15 +1,23 @@
 ---
+import { isNoindexPlatform, isRedirectedPlatform } from '../data/platform-indexing.js';
+import { NAV_LABELS } from '../data/site-chrome-i18n.js';
 import { homeStrings, resolveLang } from '../i18n/home.js';
 
 interface Props {
   prefix: string;
 }
 const { prefix } = Astro.props;
-const h = homeStrings(resolveLang(Astro.url.pathname));
+const lang = resolveLang(Astro.url.pathname);
+const h = homeStrings(lang);
 
+// Link only to guides that search engines may index in this language. The hub
+// link keeps a way to the rest in languages with very few of them.
 const platforms = [
   { name: 'OpenAI / DALL-E', slug: 'dall-e' },
   { name: 'Gemini', slug: 'gemini' },
+  { name: 'Google Imagen', slug: 'imagen' },
+  // Veo has an English guide only.
+  ...(lang === 'en' ? [{ name: 'Google Veo', slug: 'veo' }] : []),
   { name: 'Midjourney', slug: 'midjourney' },
   { name: 'Adobe Firefly', slug: 'firefly' },
   { name: 'Stable Diffusion', slug: 'stable-diffusion' },
@@ -18,7 +26,7 @@ const platforms = [
   { name: 'Kling', slug: 'kling' },
   { name: 'Runway', slug: 'runway' },
   { name: 'Flux', slug: 'flux' },
-];
+].filter((p) => !isNoindexPlatform(lang, p.slug) && !isRedirectedPlatform(lang, p.slug));
 ---
 
 <section
@@ -34,5 +42,8 @@ const platforms = [
         {p.name}
       </a>
     ))}
+    <a class="platform-capsule" href={`${prefix}/platforms/`}>
+      {(NAV_LABELS[lang] ?? NAV_LABELS.en).platforms} →
+    </a>
   </nav>
 </section>

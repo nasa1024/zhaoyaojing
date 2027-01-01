@@ -23,46 +23,207 @@ const HEURISTIC_CONCLUSION =
 const EXPIRED_CONCLUSION =
   'The signature matches the file, but the signing certificate has expired. The provenance claim does not count as verified.';
 const DISCLAIMER = 'This is a provenance reading, not a legal authenticity verdict.';
+// A summary opened from a share link is only as reliable as whoever wrote the
+// link, so every export of it (PNG, JSON, text) has to say so by itself.
+const SHARED_SOURCE = 'Share link, not verified by AICheck365';
+const SHARED_NOTICE =
+  'This summary was read from an editable share link. The file was not checked when this copy was exported. Check the original file to confirm it.';
 
-export function buildReceiptModel(report) {
+// The only values a receipt is built from. A share link carries exactly these.
+// `checkedAt` is the time of the detection in ms, not the time of the export.
+function receiptFields(report, checkedAt) {
   const d = deriveEvidenceState(report);
   const prov = report.provenance || {};
   const m = prov.manifest || {};
-  const checked = new Date().toISOString().slice(0, 10);
-  let conclusion = CONCLUSION[d.state];
-  if (d.state === 'B' && d.heuristicOnly) conclusion = HEURISTIC_CONCLUSION;
-  if (d.certificateExpired) conclusion = EXPIRED_CONCLUSION;
+  return {
+    file: report.file_name || '',
+    checked: new Date(Number.isFinite(checkedAt) ? checkedAt : Date.now())
+      .toISOString()
+      .slice(0, 10),
+    state: d.state,
+    sig: prov.state || 'unsigned',
+    gen: m.claim_generator || '',
+    dst: m.digital_source_type || '',
+    origin: d.origin || '',
+    signals: (report.signals || []).length,
+    heuristic: d.state === 'B' && Boolean(d.heuristicOnly),
+    expired: Boolean(d.certificateExpired),
+  };
+}
+
+function modelFromFields(f, shared = false) {
+  let conclusion = CONCLUSION[f.state];
+  if (f.heuristic) conclusion = HEURISTIC_CONCLUSION;
+  if (f.expired) conclusion = EXPIRED_CONCLUSION;
+  if (shared) conclusion = `According to the link: ${conclusion}`;
+  const processing = shared ? 'Not checked here' : 'Local browser only';
   const lines = [
-    { label: 'File', value: report.file_name || '—' },
+    ...(shared ? [{ label: 'Source', value: SHARED_SOURCE }] : []),
+    { label: 'File', value: f.file || '—' },
     // Spec §7 field order: File / Checked / Processing / signal statuses.
     // Kept in `lines` so it also appears in the text, PNG, and print receipts,
     // not only JSON/citation.
-    { label: 'Checked', value: checked },
-    { label: 'Processing', value: 'Local browser only' },
-    { label: 'Evidence State', value: d.state },
-    {
-      label: 'Signature',
-      value: d.certificateExpired ? 'certificate expired' : prov.state || 'unsigned',
-    },
-    { label: 'Claim Generator', value: m.claim_generator || '—' },
-    { label: 'AI Source Type', value: m.digital_source_type || '—' },
-    { label: 'Declared Origin', value: d.origin || '—' },
-    { label: 'Signals', value: String((report.signals || []).length) },
+    { label: 'Checked', value: f.checked },
+    { label: 'Processing', value: processing },
+    { label: 'Evidence State', value: f.state },
+    { label: 'Signature', value: f.expired ? 'certificate expired' : f.sig },
+    { label: 'Claim Generator', value: f.gen || '—' },
+    { label: 'AI Source Type', value: f.dst || '—' },
+    { label: 'Declared Origin', value: f.origin || '—' },
+    { label: 'Signals', value: String(f.signals) },
   ];
   return {
-    file: report.file_name || '—',
-    checked,
-    processing: 'Local browser only',
-    state: d.state,
+    file: f.file || '—',
+    checked: f.checked,
+    processing,
+    ...(shared ? { source: 'share_link', verified: false } : {}),
+    state: f.state,
+    heuristicOnly: f.heuristic,
+    certificateExpired: f.expired,
     lines,
     conclusion,
-    disclaimer: DISCLAIMER,
+    disclaimer: shared ? `${SHARED_NOTICE} ${DISCLAIMER}` : DISCLAIMER,
   };
+}
+
+export function buildReceiptModel(report, checkedAt) {
+  return modelFromFields(receiptFields(report, checkedAt));
+}
+
+const isSharedModel = (model) => model.source === 'share_link';
+
+function receiptTitle(model) {
+  return `AICheck365 — ${isSharedModel(model) ? 'SHARED SUMMARY (NOT VERIFIED)' : 'SIGNAL RECEIPT'}`;
+}
+
+// ─── Share link ───────────────────────────────────────────────────
+// The summary travels in the URL fragment, which browsers never send to a
+// server. Base.astro takes it out of the address bar before analytics loads.
+// Never add metadata values, prompts or signal details here.
+const SHARE_PREFIX = '#receipt=';
+const SHARE_MAX_TOKEN = 2048;
+const SHARE_MAX_SIGNALS = 999;
+const SHARE_TEXT_LIMITS = { file: 80, gen: 100, origin: 60 };
+const SHARE_SIGNATURES = ['trusted', 'valid', 'invalid', 'unsigned'];
+const SHARE_SOURCE_TYPE = /^[\x21-\x7e]{1,160}$/;
+// Ends a shortened text and replaces a source type that cannot be carried, so
+// that lost evidence is not mistaken for missing evidence.
+const SHARE_CUT = '…';
+
+function shareText(value, limit) {
+  // \p{C} drops control, zero-width, bidi-override and lone surrogate characters,
+  // \p{DI} the remaining characters that are not displayed, such as U+034F.
+  const chars = Array.from(
+    String(value)
+      .replace(/[\p{C}\p{Default_Ignorable_Code_Point}]/gu, '')
+      .trim(),
+  );
+  return chars.length > limit
+    ? `${chars.slice(0, limit - 1).join('')}${SHARE_CUT}`
+    : chars.join('');
+}
+
+// Rejects impossible dates such as 2027-02-30, which Date would roll over.
+function isCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
+// Whether every field has a form that encodeShareReceipt() can write.
+function hasShareForm(p) {
+  if (p?.v !== 1 || !SHARE_SIGNATURES.includes(p.sig)) return false;
+  // hasOwn alone would accept ["A"], because property keys become strings.
+  if (typeof p.state !== 'string' || !Object.hasOwn(CONCLUSION, p.state)) return false;
+  for (const [key, limit] of Object.entries(SHARE_TEXT_LIMITS)) {
+    if (typeof p[key] !== 'string' || Array.from(p[key]).length > limit) return false;
+  }
+  if (typeof p.dst !== 'string') return false;
+  if (p.dst && p.dst !== SHARE_CUT && !SHARE_SOURCE_TYPE.test(p.dst)) return false;
+  if (typeof p.heuristic !== 'boolean' || typeof p.expired !== 'boolean') return false;
+  if (!Number.isInteger(p.signals) || p.signals < 0 || p.signals > SHARE_MAX_SIGNALS) return false;
+  return isCalendarDate(p.checked);
+}
+
+// Whether the engine and deriveEvidenceState() can produce these values together.
+// State C may carry signals (confidence "none"), and state D from a bad signature
+// may have none.
+function isShareConsistent(p) {
+  const { state, sig } = p;
+  const signed = sig === 'trusted' || sig === 'valid';
+  // A file without C2PA data has no manifest to read these from.
+  if (sig === 'unsigned' && (p.gen || p.dst)) return false;
+  if (sig === 'invalid' && state !== 'D') return false;
+  if (p.expired && sig !== 'invalid') return false;
+
+  // Same rule as for a real file: does the manifest name an AI source?
+  const pointsToAi = deriveEvidenceState({
+    provenance: { state: sig, manifest: { claim_generator: p.gen, digital_source_type: p.dst } },
+  }).hasProvenanceAi;
+  const manifestCut =
+    p.dst === SHARE_CUT ||
+    (p.gen.endsWith(SHARE_CUT) && Array.from(p.gen).length === SHARE_TEXT_LIMITS.gen);
+  if (signed && pointsToAi && state !== 'A' && state !== 'D') return false;
+  if (state === 'A' && !(signed && (pointsToAi || manifestCut))) return false;
+
+  if (state === 'B' && p.signals < 1) return false;
+  // Without a bad signature, D needs a camera signal and an AI tool signal.
+  if (state === 'D' && sig !== 'invalid' && p.signals < 2) return false;
+  if (p.heuristic && state !== 'B') return false;
+  // A declared origin always comes from a signal that is more than a heuristic.
+  return !(p.origin && (state === 'C' || p.heuristic || p.signals < 1));
+}
+
+// Returns the fields as they will be displayed, or null. Consistency is checked on
+// the cleaned texts: "Open<zero-width space>AI" must count as the "OpenAI" it shows.
+function toShareable(payload) {
+  if (!hasShareForm(payload)) return null;
+  const fields = { ...payload };
+  for (const [key, limit] of Object.entries(SHARE_TEXT_LIMITS)) {
+    fields[key] = shareText(payload[key], limit);
+  }
+  return isShareConsistent(fields) ? fields : null;
+}
+
+// Returns '' if the summary cannot be shared, so nobody copies a link that
+// decodeShareReceipt() would reject.
+export function encodeShareReceipt(report, checkedAt) {
+  const f = receiptFields(report, checkedAt);
+  const payload = { v: 1, ...f };
+  if (f.dst && !SHARE_SOURCE_TYPE.test(f.dst)) payload.dst = SHARE_CUT;
+  for (const [key, limit] of Object.entries(SHARE_TEXT_LIMITS)) {
+    payload[key] = shareText(f[key], limit);
+  }
+  if (!toShareable(payload)) return '';
+  let binary = '';
+  for (const byte of new TextEncoder().encode(JSON.stringify(payload))) {
+    binary += String.fromCharCode(byte);
+  }
+  const token = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  if (token.length > SHARE_MAX_TOKEN) return '';
+  return `${window.location.origin}${window.location.pathname}${SHARE_PREFIX}${token}`;
+}
+
+// Anyone can write such a link, so only known fields in the expected form get
+// through and the conclusion is always our own text. Returns null otherwise.
+export function decodeShareReceipt(hash) {
+  try {
+    if (typeof hash !== 'string' || !hash.startsWith(SHARE_PREFIX)) return null;
+    const token = hash.slice(SHARE_PREFIX.length);
+    if (token.length > SHARE_MAX_TOKEN || !/^[\w-]+$/.test(token)) return null;
+    const binary = atob(token.replace(/-/g, '+').replace(/_/g, '/'));
+    const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+    const p = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    const fields = toShareable(p);
+    return fields && modelFromFields(fields, true);
+  } catch {
+    return null;
+  }
 }
 
 export function receiptToText(model) {
   const body = model.lines.map((l) => `${l.label}: ${l.value}`).join('\n');
-  return `AICheck365 — SIGNAL RECEIPT\n\n${body}\n\nConclusion:\n${model.conclusion}\n\nDisclaimer:\n${model.disclaimer}\n\naicheck365.com`;
+  return `${receiptTitle(model)}\n\n${body}\n\nConclusion:\n${model.conclusion}\n\nDisclaimer:\n${model.disclaimer}\n\naicheck365.com`;
 }
 
 export function receiptToJSON(model) {
@@ -151,9 +312,9 @@ export async function receiptToPngBlob(model) {
   ctx.fillStyle = '#151515';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.fillStyle = '#C8FF3D';
+  ctx.fillStyle = isSharedModel(model) ? '#FFB020' : '#C8FF3D';
   ctx.font = '700 22px monospace';
-  ctx.fillText('AICheck365 — SIGNAL RECEIPT', pad, headerY);
+  ctx.fillText(receiptTitle(model), pad, headerY);
 
   ctx.fillStyle = '#ECE7DC';
   ctx.font = '15px monospace';
@@ -187,12 +348,37 @@ export async function receiptToPngBlob(model) {
   return await new Promise((res) => canvas.toBlob(res, 'image/png'));
 }
 
-export function mountReceipt(container, report, translate) {
+export function mountReceipt(container, report, translate, checkedAt = Date.now()) {
   if (!container) return;
   // translate(key, fallback) is injected by render.js (the client i18n translator).
   // Falls back to the Chinese default copy when not provided.
   const tr = typeof translate === 'function' ? translate : (_k, fb) => fb;
-  const model = buildReceiptModel(report);
+  // An older cached i18n.js has no label for this button, so leave it out then.
+  const shareLabel =
+    typeof translate === 'function' ? translate('receipt.btn.share_link', '') : '复制分享链接';
+  mountActions(container, buildReceiptModel(report, checkedAt), tr, {
+    shareLabel,
+    shareNote: tr('receipt.share_name_note', ''),
+    shareUrl: () => encodeShareReceipt(report, checkedAt),
+  });
+}
+
+// Export buttons for a summary opened from a share link.
+export function mountSharedReceipt(container, model, translate) {
+  if (!container) return;
+  mountActions(container, model, typeof translate === 'function' ? translate : (_k, fb) => fb, {
+    only: ['json', 'png', 'print'],
+  });
+}
+
+let shareNoteCount = 0;
+
+function mountActions(
+  container,
+  model,
+  tr,
+  { shareLabel = '', shareNote = '', shareUrl = null, only = null } = {},
+) {
   const wrap = document.createElement('div');
   wrap.className = 'receipt-actions';
   const buttons = [
@@ -201,7 +387,8 @@ export function mountReceipt(container, report, translate) {
     ['json', 'receipt.btn.json', '下载 JSON'],
     ['png', 'receipt.btn.png', '下载 PNG'],
     ['print', 'receipt.btn.print', '打印 / PDF'],
-  ];
+  ].filter(([act]) => !only || only.includes(act));
+  if (shareLabel && shareUrl) buttons.push(['share-link', 'receipt.btn.share_link', shareLabel]);
   wrap.innerHTML =
     buttons
       .map(([act, key, fb]) => {
@@ -213,8 +400,19 @@ export function mountReceipt(container, report, translate) {
   wrap.querySelectorAll('button[data-act]').forEach((btn) => {
     btn.dataset.label = btn.textContent || '';
   });
+  const shareBtn = wrap.querySelector('[data-act="share-link"]');
+  if (shareBtn && shareNote) {
+    const note = document.createElement('p');
+    note.className = 'receipt-share-note';
+    // Batch results mount several receipts on one page.
+    note.id = `receipt-share-note-${(shareNoteCount += 1)}`;
+    note.textContent = shareNote;
+    shareBtn.setAttribute('aria-describedby', note.id);
+    shareBtn.after(note);
+  }
   const liveStatus = wrap.querySelector('.receipt-copy-status');
   const timers = new WeakMap();
+  const downloadName = isSharedModel(model) ? 'aicheck365-shared-summary' : 'aicheck365-receipt';
 
   function showCopyFeedback(btn, ok) {
     if (!btn) return;
@@ -252,14 +450,19 @@ export function mountReceipt(container, report, translate) {
       const ok = await copyToClipboard(receiptToCitation(model));
       showCopyFeedback(btn, ok);
       if (ok) ga('report_exported', { format: 'citation' });
+    } else if (act === 'share-link') {
+      const url = shareUrl();
+      const ok = Boolean(url) && (await copyToClipboard(url));
+      showCopyFeedback(btn, ok);
+      if (ok) ga('report_exported', { format: 'share_link' });
     } else if (act === 'json') {
       downloadBlob(
-        'aicheck365-receipt.json',
+        `${downloadName}.json`,
         new Blob([receiptToJSON(model)], { type: 'application/json' }),
       );
       ga('report_exported', { format: 'json' });
     } else if (act === 'png') {
-      downloadBlob('aicheck365-receipt.png', await receiptToPngBlob(model));
+      downloadBlob(`${downloadName}.png`, await receiptToPngBlob(model));
       ga('report_exported', { format: 'png' });
     } else if (act === 'print') {
       window.print();

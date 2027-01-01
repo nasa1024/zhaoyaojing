@@ -43,12 +43,12 @@ const jsonLd = [
   {
     '@context': 'https://schema.org',
     '@type': 'Article',
-    headline: 'C2PA 是什么？AI 图片/视频溯源标准完整解读',
+    headline: 'C2PA 是什么？AI 内容凭证标准详解',
     description:
-      '从 JUMBF 容器、manifest 结构、COSE 签名到 digitalSourceType 词表，拆解 C2PA 的技术实现，以及它在 JPEG APP11、PNG caBX、MP4 uuid box 中的存放方式。',
+      'C2PA 是什么？一文读懂 Content Credentials 数字签名、digitalSourceType 与支持平台，附免费浏览器本地 C2PA 在线验证工具，不上传文件直接检查图片与视频。',
     url: 'https://www.aicheck365.com/blog/what-is-c2pa/',
     datePublished: '2026-05-24',
-    dateModified: '2026-12-26',
+    dateModified: '2027-01-01',
     inLanguage: 'zh-CN',
     isAccessibleForFree: true,
     mainEntityOfPage: {
@@ -75,8 +75,8 @@ const jsonLd = [
 ---
 
 <Base
-  title="C2PA 是什么？AI 图片/视频溯源标准完整解读 | AICheck365"
-  description="从 JUMBF 容器、manifest 结构、COSE 签名到 digitalSourceType 词表，拆解 C2PA 的技术实现，以及它在 JPEG APP11、PNG caBX chunk、MP4 中的存放方式。"
+  title="C2PA 是什么？AI 内容凭证标准详解与免费在线验证工具 | AICheck365"
+  description="C2PA 是什么？一文读懂 Content Credentials 数字签名、digitalSourceType 与支持平台，附免费浏览器本地 C2PA 在线验证工具，不上传文件直接检查图片与视频。"
   canonical="https://www.aicheck365.com/blog/what-is-c2pa/"
   jsonLd={jsonLd}
 >
@@ -91,8 +91,8 @@ const jsonLd = [
     />
 
     <article class="card content-article">
-      <h1>C2PA 是什么？AI 图片/视频溯源标准完整解读</h1>
-      <p class="article-meta">2026年5月发布 · 2026年12月更新 · 内容溯源 · 行业标准</p>
+      <h1>C2PA 是什么？AI 内容凭证标准详解</h1>
+      <p class="article-meta">2026年5月发布 · 2027年1月更新 · 内容溯源 · 行业标准</p>
       <p class="article-meta">
         作者：<a href="/about/">AICheck365</a> · 基于检测器实现、真实样本与公开规范
       </p>
@@ -104,6 +104,17 @@ const jsonLd = [
         嵌进文件，改动任何一个字节，签名校验就会失败。这让它成为目前 AI
         内容溯源里唯一具备防篡改能力的方案。
       </p>
+
+      <div class="cta-box" data-c2pa-tools="top">
+        <p>手里有图片或视频？在浏览器本地验证签名，文件不上传，免费、免注册。</p>
+        <a href="/tools/c2pa-validator/" class="primary cta-btn">
+          免费在线验证 C2PA 签名 →
+        </a>
+        <div class="related-links">
+          <a href="/tools/c2pa-viewer/">查看原始 C2PA JSON →</a>
+          <a href="/">检测图片/视频全部 AI 线索 →</a>
+        </div>
+      </div>
 
       <h2>它是怎么来的</h2>
       <p>
@@ -349,10 +360,13 @@ const jsonLd = [
       </ul>
 
       <div class="cta-box">
-        <p>想知道你手里的文件带不带 C2PA 来源声明？拖进来扫一下，本地完成，不上传</p>
-        <a href="/" class="primary cta-btn">
-          开始检测 →
+        <p>想知道你手里的文件带不带 C2PA 来源声明？拖进来扫一下，本地完成，不上传。</p>
+        <a href="/tools/c2pa-validator/" class="primary cta-btn">
+          验证 C2PA 签名 →
         </a>
+        <div class="related-links">
+          <a href="/">检测图片/视频全部 AI 线索 →</a>
+        </div>
       </div>
 
       <h2>常见问题</h2>
@@ -369,6 +383,8 @@ const jsonLd = [
     <div class="related-platforms card">
       <h2>相关内容</h2>
       <div class="related-links">
+        <a href="/tools/c2pa-validator/">C2PA 在线验证工具 →</a>
+        <a href="/tools/c2pa-viewer/">C2PA 原始数据查看器 →</a>
         <a href="/blog/ai-image-metadata-guide/">媒体元数据完整指南 →</a>
         <a href="/blog/how-to-detect-ai-videos/">如何检测 AI 视频 →</a>
         <a href="/blog/how-to-detect-ai-images/">如何检测 AI 图片 →</a>

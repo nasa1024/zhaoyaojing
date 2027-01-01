@@ -11,7 +11,7 @@ import Detector from '../../components/Detector.astro';
 // Paired with /en/ai-video-detector/ through alternatePaths (different slugs).
 const SITE_URL = 'https://www.aicheck365.com';
 const canonical = `${SITE_URL}/es/detector-de-videos-ia/`;
-const updatedAt = '2026-12-26';
+const updatedAt = '2027-01-01';
 
 const title = 'Detector de videos IA gratis: comprueba MP4 y MOV online | AICheck365';
 const description =
@@ -32,25 +32,27 @@ const signals = [
   ],
   [
     'Marcas de agua en los fotogramas',
-    'Si el contenedor no dice nada, se revisan fotogramas de varios momentos en busca de marcas de agua visibles en las esquinas y patrones invisibles. Se decodifica en tu equipo con ffmpeg.wasm.',
+    // Same limit as /en/ai-video-detector/: visible corner marks are never
+    // checked, because sampled frames are smaller than that check accepts.
+    'Es un último recurso: solo se intenta cuando la primera revisión no encuentra ninguna señal, ni siquiera en XMP o en el nombre del archivo. Se extraen en tu equipo hasta tres fotogramas, normalmente al 25 %, 50 % y 75 % del video, y se busca una familia de marca de agua invisible: DWT-DCT, que usan algunos generadores de imágenes de código abierto. Una coincidencia es una pista débil. No lee SynthID ni logotipos visibles.',
   ],
 ];
 
 const platforms = [
   [
-    '/es/platforms/sora/',
+    '/en/platforms/sora/',
     'OpenAI Sora',
-    'C2PA y metadatos MP4 en las descargas originales; marca de agua visible en muchas exportaciones, que la revisión de fotogramas puede señalar.',
+    'C2PA y metadatos MP4 en las descargas originales. Muchas exportaciones llevan además una marca visible, que tendrás que buscar tú en la imagen.',
   ],
   [
-    '/es/platforms/kling/',
+    '/en/platforms/kling/',
     'Kling AI',
-    'Campos de herramienta en el contenedor y marcas en los fotogramas de los MP4 originales.',
+    'Marcador kling-ai en el flujo de video y campos de herramienta en el contenedor de los MP4 originales.',
   ],
   [
-    '/es/platforms/runway/',
+    '/en/platforms/runway/',
     'Runway',
-    'Metadatos del codificador y del contenedor; revisión de fotogramas cuando los campos se han eliminado.',
+    'Nombre de la herramienta en los metadatos del contenedor, si la exportación lo conserva.',
   ],
   [
     '/es/blog/how-to-detect-ai-videos/',
@@ -85,15 +87,15 @@ const faq = [
   ],
   [
     '¿Cómo saber si un video es IA?',
-    'Parte del MP4 o MOV original. Comprueba si tiene un manifiesto C2PA válido que declare generación por IA, después los campos del contenedor y los marcadores SEI que deja el generador, y por último las marcas de agua conocidas en los fotogramas. Mirar el video a simple vista ya no es fiable con los modelos actuales.',
+    'Parte del MP4 o MOV original. Comprueba si tiene un manifiesto C2PA válido que declare generación por IA y después los campos del contenedor y los marcadores SEI que deja el generador. Si no hay nada, busca la primera publicación. Mirar el video a simple vista ya no es fiable con los modelos actuales.',
   ],
   [
     '¿Detecta videos de Sora, Veo, Kling y Runway?',
-    'Reconoce las señales de procedencia que estas herramientas escriben hoy —manifiestos C2PA, metadatos del contenedor y marcas de agua conocidas— siempre que sigan en el archivo. No es un clasificador que adivine a partir de los píxeles.',
+    'Reconoce las señales de procedencia que estas herramientas escriben hoy —manifiestos C2PA, metadatos del contenedor y marcadores SEI— siempre que sigan en el archivo. No es un clasificador que adivine a partir de los píxeles.',
   ],
   [
     '¿Funciona con videos de TikTok, Instagram, YouTube o WhatsApp?',
-    'A veces sobrevive una marca de agua o una pista en el nombre del archivo, pero estas plataformas recodifican lo que se sube y suelen eliminar C2PA y los metadatos del contenedor. Para una respuesta fiable, busca el archivo original o la primera publicación.',
+    'Pocas veces. Estas plataformas recodifican lo que se sube y suelen eliminar C2PA y los metadatos del contenedor. Puede quedar un logotipo visible, pero esta herramienta no lee logotipos. Para una respuesta fiable, busca el archivo original o la primera publicación.',
   ],
   [
     '¿Detecta deepfakes o cambios de cara?',
@@ -101,7 +103,7 @@ const faq = [
   ],
   [
     '¿Puedo pegar un enlace en lugar de subir el archivo?',
-    'No. El detector lee el archivo en sí, no una página web. Descarga primero el video original y suéltalo en el detector.',
+    'Sí, si es un enlace https directo a un archivo MP4, MOV o WebM. Tu navegador descarga el archivo, así que solo funciona cuando el servidor permite el acceso desde otros sitios (CORS). Un enlace a una página de TikTok, YouTube o Instagram no es un archivo de video: descarga primero el video y suéltalo en el detector.',
   ],
   [
     '¿Se sube mi video a algún servidor?',
@@ -129,7 +131,7 @@ const jsonLd = [
       'Credenciales de contenido C2PA en video',
       'Metadatos del contenedor MP4/MOV',
       'Análisis de marcadores SEI',
-      'Revisión de marcas de agua en fotogramas',
+      'Revisión de marca de agua DWT-DCT en fotogramas de muestra',
       'Procesamiento local en el navegador',
     ],
   },
@@ -177,8 +179,8 @@ const jsonLd = [
       <h1>Detector de videos IA gratis: comprueba si un video es IA</h1>
       <p class="lead">
         Suelta un MP4 o MOV para ver si conserva pruebas de que lo generó una IA: credenciales C2PA,
-        metadatos de Sora, Veo, Kling o Runway y marcas de agua conocidas. El video no sale de tu
-        navegador.
+        metadatos de Sora, Veo, Kling o Runway y, si el archivo no dice nada, un tipo de marca de
+        agua invisible en un máximo de tres fotogramas. El video no sale de tu navegador.
       </p>
       <div class="hero-cta">
         <a href="#upload-zone" class="btn-primary">
@@ -203,10 +205,10 @@ const jsonLd = [
         <p>
           AICheck365 comprueba si el archivo todavía guarda un registro de cómo se creó. Un
           manifiesto C2PA válido con la marca trainedAlgorithmicMedia es una prueba sólida de que el
-          video se generó con IA. Los nombres de herramientas en los metadatos MP4, los marcadores
-          SEI y las marcas de agua son pistas de apoyo. Las grabaciones de pantalla y los videos
-          descargados de TikTok, Instagram o WhatsApp suelen perderlo todo: “sin señales” no
-          significa “no es IA”.
+          video se generó con IA. Los nombres de herramientas en los metadatos MP4 y los marcadores
+          SEI son pistas de apoyo, y un patrón de marca de agua en los fotogramas es una pista
+          débil. Las grabaciones de pantalla y los videos descargados de TikTok, Instagram o
+          WhatsApp suelen perderlo todo: “sin señales” no significa “no es IA”.
         </p>
       </section>
 
@@ -241,7 +243,13 @@ const jsonLd = [
           {platforms.map(([href, label, value]) => (
             <tr>
               <th>
-                <a href={href}>{label}</a>
+                {href.startsWith('/en/') ? (
+                  <a href={href} hreflang="en" data-no-localize>
+                    {label} (en inglés)
+                  </a>
+                ) : (
+                  <a href={href}>{label}</a>
+                )}
               </th>
               <td>{value}</td>
             </tr>
@@ -253,9 +261,9 @@ const jsonLd = [
       <p>
         Los clasificadores de píxeles devuelven una probabilidad difícil de explicar y fácil de
         engañar con una simple recodificación. AICheck365 solo informa de pruebas guardadas en el
-        archivo —un manifiesto firmado, un campo de metadatos, una marca de agua conocida— para que
-        veas por qué se llegó a un resultado y puedas verificarlo. A cambio, somos claros con los
-        límites: si una plataforma eliminó las pruebas, el detector lo dice en lugar de adivinar.
+        archivo —un manifiesto firmado, un campo de metadatos, un marcador SEI— para que veas por
+        qué se llegó a un resultado y puedas verificarlo. A cambio, somos claros con los límites: si
+        una plataforma eliminó las pruebas, el detector lo dice en lugar de adivinar.
       </p>
 
       <h2>Preguntas frecuentes</h2>
@@ -275,12 +283,9 @@ const jsonLd = [
         <a href="/es/blog/how-to-detect-ai-videos/">Cómo saber si un video es IA →</a>
         <a href="/es/blog/how-to-verify-deepfake-video/">Cómo verificar un posible deepfake →</a>
         <a href="/es/detector-de-imagenes-ia/">Detector de imágenes IA →</a>
-        <a href="/es/platforms/sora/">Videos de Sora →</a>
-        <a href="/es/platforms/kling/">Videos de Kling →</a>
+        <a href="/es/platforms/">Guías por plataforma →</a>
         <a href="/es/">Detector de imágenes y videos IA →</a>
       </div>
     </article>
   </main>
 </Base>
-
-<script type="module" src="/scripts/market-analytics.js"></script>

@@ -1,4 +1,5 @@
 ---
+import { isNoindexPlatform, isRedirectedPlatform } from '../data/platform-indexing.js';
 import { escapeHtml } from '../scripts/format.js';
 
 interface Props {
@@ -62,6 +63,7 @@ const s = (strong: string): InlinePart => ({ strong });
 const c = (code: string): InlinePart => ({ code });
 
 const REPO_URL = 'https://github.com/nasa1024/zhaoyaojing';
+const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
 const REPO_ISSUES_URL = 'https://github.com/nasa1024/zhaoyaojing/issues';
 const REPO_DISCUSSIONS_URL = 'https://github.com/nasa1024/zhaoyaojing/discussions';
 const UPSTREAM_URL = 'https://github.com/MatrixA/aicheck';
@@ -132,7 +134,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
               s('Sampled video frame watermarks & file-name heuristics'),
               ': lazy-loads ',
               c('ffmpeg.wasm'),
-              ' locally when container metadata does not match, checking sampled frames for known visible or invisible watermark patterns alongside weak file-name hints.',
+              ' locally when container metadata does not match, checking sampled frames for known invisible watermark patterns alongside weak file-name hints.',
             ],
           ],
           afterParagraphs: [
@@ -230,7 +232,9 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
               c('wasm-pack'),
               ', building upon the upstream open-source ',
               tLink('MatrixA/aicheck', UPSTREAM_URL, true),
-              ' project under its applicable open-source license. The site is statically built with ',
+              ' project. AICheck365’s own code is published under the ',
+              tLink('GNU AGPL-3.0', LICENSE_URL, true),
+              ' license, the same license as the upstream project. The site is statically built with ',
               tLink('Astro', ASTRO_URL, true),
               ' and delivered over Cloudflare’s edge network.',
             ],
@@ -738,7 +742,7 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
               s('影片抽樣影格浮水印與檔名線索'),
               '：當容器欄位未命中時，按需於本機懶載入 ',
               c('ffmpeg.wasm'),
-              ' 抽樣影格檢查已知可見或隱形浮水印，並結合檔名規則作輔助參考。',
+              ' 抽樣影格檢查已知隱形浮水印，並結合檔名規則作輔助參考。',
             ],
           ],
           afterParagraphs: [
@@ -836,7 +840,9 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
               c('wasm-pack'),
               ' 編譯為 WebAssembly 執行，建基於上游開源專案 ',
               tLink('MatrixA/aicheck', UPSTREAM_URL, true),
-              ' 並遵循其適用開源授權條款；網站以 ',
+              '。AICheck365 的程式碼與上游專案同樣依 ',
+              tLink('GNU AGPL-3.0', LICENSE_URL, true),
+              ' 授權公開；網站以 ',
               tLink('Astro', ASTRO_URL, true),
               ' 靜態建置並透過 Cloudflare 邊緣網路分發。',
             ],
@@ -1386,7 +1392,9 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
               c('wasm-pack'),
               ' で WebAssembly にコンパイルして動作し、上流オープンソースプロジェクト ',
               tLink('MatrixA/aicheck', UPSTREAM_URL, true),
-              ' を基盤として各オープンソースライセンスのもとで構築されています。Web サイトは ',
+              ' を基盤としています。AICheck365 のコードは上流と同じ ',
+              tLink('GNU AGPL-3.0', LICENSE_URL, true),
+              ' ライセンスで公開しています。Web サイトは ',
               tLink('Astro', ASTRO_URL, true),
               ' で静的生成され、Cloudflare のエッジネットワーク上で配信されています。',
             ],
@@ -1980,7 +1988,9 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
               c('wasm-pack'),
               '을 통해 WebAssembly로 컴파일되며, 상위 오픈 소스 프로젝트 ',
               tLink('MatrixA/aicheck', UPSTREAM_URL, true),
-              '를 바탕으로 해당 오픈 소스 라이선스 아래 구축되었습니다. 웹사이트는 ',
+              '를 바탕으로 구축되었습니다. AICheck365의 코드는 상위 프로젝트와 동일한 ',
+              tLink('GNU AGPL-3.0', LICENSE_URL, true),
+              ' 라이선스로 공개됩니다. 웹사이트는 ',
               tLink('Astro', ASTRO_URL, true),
               '로 정적 생성되어 Cloudflare 엣지 네트워크를 통해 제공됩니다.',
             ],
@@ -2569,9 +2579,11 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
             [
               'Open-Source-Hinweis: Die lokale Prüf-Engine ist in Rust geschrieben, wird über ',
               c('wasm-pack'),
-              ' nach WebAssembly kompiliert und baut unter den jeweils geltenden Open-Source-Lizenzen auf dem Upstream-Projekt ',
+              ' nach WebAssembly kompiliert und baut auf dem Upstream-Projekt ',
               tLink('MatrixA/aicheck', UPSTREAM_URL, true),
-              ' auf. Die Website wird statisch mit ',
+              ' auf. Der Code von AICheck365 steht wie das Upstream-Projekt unter der Lizenz ',
+              tLink('GNU AGPL-3.0', LICENSE_URL, true),
+              '. Die Website wird statisch mit ',
               tLink('Astro', ASTRO_URL, true),
               ' erstellt und über das Edge-Netzwerk von Cloudflare ausgeliefert.',
             ],
@@ -3187,7 +3199,9 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
               c('wasm-pack'),
               ' et s’appuie sur le projet open source amont ',
               tLink('MatrixA/aicheck', UPSTREAM_URL, true),
-              ' conformément à sa licence open source applicable. Le site est généré avec ',
+              '. Le code d’AICheck365 est publié sous la même licence que ce projet, la ',
+              tLink('GNU AGPL-3.0', LICENSE_URL, true),
+              '. Le site est généré avec ',
               tLink('Astro', ASTRO_URL, true),
               ' et distribué via le réseau edge de Cloudflare.',
             ],
@@ -3797,7 +3811,9 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
               c('wasm-pack'),
               ' y construido sobre el proyecto abierto ',
               tLink('MatrixA/aicheck', UPSTREAM_URL, true),
-              ' bajo su licencia correspondiente. El sitio se genera con ',
+              '. El código de AICheck365 se publica con la misma licencia que ese proyecto, la ',
+              tLink('GNU AGPL-3.0', LICENSE_URL, true),
+              '. El sitio se genera con ',
               tLink('Astro', ASTRO_URL, true),
               ' y se distribuye mediante Cloudflare.',
             ],
@@ -4397,7 +4413,9 @@ const CONTENT: Record<LocaleKey, LocaleLegalContent> = {
               c('wasm-pack'),
               ' e construído sobre o projeto aberto ',
               tLink('MatrixA/aicheck', UPSTREAM_URL, true),
-              ' sob sua respectiva licença de código aberto. O site é gerado com ',
+              '. O código do AICheck365 é publicado sob a mesma licença desse projeto, a ',
+              tLink('GNU AGPL-3.0', LICENSE_URL, true),
+              '. O site é gerado com ',
               tLink('Astro', ASTRO_URL, true),
               ' e entregue via rede edge da Cloudflare.',
             ],
@@ -4849,12 +4867,21 @@ const pageKey = (
 ) as keyof LocaleLegalContent;
 const data: LegalPageData = CONTENT[resolvedLang]?.[pageKey] ?? CONTENT.en[pageKey];
 
+// A platform guide that is noindex in this language stays plain text.
+function isUnlistedPlatformHref(href: string) {
+  const slug = href.match(/\/platforms\/([^/]+)\/$/)?.[1];
+  return Boolean(
+    slug && (isNoindexPlatform(resolvedLang, slug) || isRedirectedPlatform(resolvedLang, slug)),
+  );
+}
+
 function renderInline(parts: InlinePart[]) {
   return parts
     .map((part) => {
       if (typeof part === 'string') return escapeHtml(part);
       if ('strong' in part) return `<strong>${escapeHtml(part.strong)}</strong>`;
       if ('code' in part) return `<code>${escapeHtml(part.code)}</code>`;
+      if (isUnlistedPlatformHref(part.href)) return escapeHtml(part.label);
       const attrs = part.external ? ' target="_blank" rel="noopener noreferrer"' : '';
       return `<a href="${escapeHtml(part.href)}"${attrs}>${escapeHtml(part.label)}</a>`;
     })

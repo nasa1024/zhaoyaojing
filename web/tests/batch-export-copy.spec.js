@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs/promises';
+import { setPageLang } from './page-lang.js';
 
 test.use({ locale: 'en-US' });
 
@@ -314,10 +315,7 @@ test('switching language re-renders batch labels and preserves active filter and
   await expect(page.locator('.batch-item:not(.hidden)')).toHaveCount(2);
 
   // Trigger in-page language switch from zh-CN to en
-  await page.evaluate(async () => {
-    const i18n = await import('/scripts/i18n.js');
-    i18n.setLang('en');
-  });
+  await setPageLang(page, 'en');
 
   await expect(page.locator('#export-csv-btn')).toHaveText('Export CSV');
   await expect(page.locator('#export-json-btn')).toHaveText('Export JSON');
@@ -344,7 +342,7 @@ test('mixed drop, duplicate skips, and busy-state drop show explicit rejection n
         export default async function init() {}
         export function initPanicHook() {}
         export async function analyzeMedia(bytes, name) {
-          await new Promise((resolve) => setTimeout(resolve, 600));
+          await new Promise((resolve) => setTimeout(resolve, 1500));
           return { ...${JSON.stringify(MOCK_REPORTS['clean-photo.jpg'])}, file_name: name };
         }
       `,
@@ -400,6 +398,8 @@ test('mixed drop, duplicate skips, and busy-state drop show explicit rejection n
 
   // 4. Drop during active analysis shows busy notice instead of silently ignoring
   await page.locator('#analyze-btn').click();
+  // The first progress message replaces whatever the status showed before it.
+  await expect(status).toContainText('(1/2)');
   await page.evaluate(() => {
     const dt = new DataTransfer();
     dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'extra.png', { type: 'image/png' }));

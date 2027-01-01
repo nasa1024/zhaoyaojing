@@ -1,6 +1,8 @@
 ---
 import Base from '../../layouts/Base.astro';
 import { indexableLangsForPlatform } from '../../data/platform-indexing.js';
+import PlatformAffiliateCard from '../PlatformAffiliateCard.astro';
+import PngInspectorWidget from '../tools/PngInspectorWidget.astro';
 
 interface Props {
   slug: 'comfyui' | 'stable-diffusion' | 'firefly' | 'veo';
@@ -163,29 +165,44 @@ const profiles = {
     ],
   },
   comfyui: {
-    title: 'ComfyUI Workflow from Image: PNG Metadata Viewer (Free) | AICheck365',
+    title: 'ComfyUI Metadata Viewer: See Workflow & Prompt from PNG (Free)',
     description:
-      'Get the ComfyUI workflow from an image: view PNG metadata, prompt, full workflow JSON, seed, sampler and CFG. Free online extractor in your browser, no upload.',
-    h1: 'ComfyUI EXIF Explained: Where Prompt and Workflow Metadata Actually Live',
-    meta: 'Free · No upload · Real ComfyUI sample tested · Updated 2026-09-24 · Parser: aicheck 0.2.0',
-    updatedAt: '2026-09-24',
-    lead: '“ComfyUI EXIF” is common search shorthand, but the useful generation data is usually stored in PNG text chunks, not camera EXIF. This guide explains where prompt and workflow JSON live, what each chunk means, what removes them, and how much evidentiary weight they deserve. To view a file’s prompt and workflow JSON right away, open the free PNG Parameter Extractor—it reads the chunks in your browser without uploading the image.',
+      'Free ComfyUI metadata viewer in your browser: drop a PNG to inspect workflow JSON, prompt, node graph, seed, sampler, CFG and model locally — no upload.',
+    h1: 'ComfyUI Metadata Viewer: See Workflow & Prompt from PNG',
+    meta: 'Free · No upload · Updated 2027-01-01',
+    updatedAt: '2027-01-01',
+    lead: 'Drop a ComfyUI PNG to read its prompt and workflow in your browser; the image is not uploaded. What people call “ComfyUI EXIF” is stored in PNG text chunks, not camera EXIF.',
+    tool: {
+      heading: 'Open a ComfyUI PNG',
+      uploadZoneLabel: 'Click or drag an original PNG here',
+      formatsLabel: 'Reads prompt and workflow chunks (tEXt / iTXt / zTXt)',
+      sampleLabel: 'Try a real ComfyUI SDXL sample',
+      owner: 'comfyui-metadata-viewer',
+      appName: 'ComfyUI Metadata Viewer',
+      featureList: [
+        'ComfyUI prompt and workflow JSON extraction',
+        'Model, seed, sampler, steps and CFG fields',
+        'Field search, copy and JSON export',
+        'Local browser analysis with no upload',
+      ],
+    },
     directAnswer: {
       heading: 'The answer: check prompt and workflow PNG chunks first',
       body: 'An original ComfyUI PNG commonly carries prompt and workflow keys inside tEXt, iTXt, or zTXt chunks. The values can include the node graph, checkpoint or model name, seed, sampler, scheduler, steps, CFG, width, and height. These chunks are unsigned and editable, so they explain how a file was made but do not provide tamper-evident proof.',
       cta: {
         href: '/en/tools/png-parameter-extractor/',
-        label: 'Extract ComfyUI workflow metadata',
+        label: 'Extract A1111 or NovelAI parameters too',
       },
     },
+    ownershipHeading: 'This viewer or the PNG Parameter Extractor?',
     ownershipRows: [
       [
-        'This platform guide',
-        'Learn where ComfyUI stores metadata, why it is not camera EXIF, what survives sharing, and how to interpret the evidence.',
+        'This page',
+        'For PNGs saved by ComfyUI: view the prompt and workflow above, then read what each field means and what removes it.',
       ],
       [
         'PNG Parameter Extractor',
-        'Upload an original PNG, search prompt/workflow fields, copy a safe summary, and export the raw JSON.',
+        'For PNGs from any Stable Diffusion front end: the same parser, with notes on AUTOMATIC1111 parameters, NovelAI and generic PNG Info.',
       ],
     ],
     sampleHeading: 'Real sample and verified parser output',
@@ -240,7 +257,7 @@ const profiles = {
           'Use the PNG written by ComfyUI, not a screenshot, JPEG conversion, or social-media download.',
         ],
         [
-          'Open the PNG Parameter Extractor',
+          'Drop it into the viewer above',
           'The file is parsed locally in the browser and is not uploaded.',
         ],
         [
@@ -266,7 +283,7 @@ const profiles = {
     faq: [
       [
         'How do I view ComfyUI metadata from a PNG?',
-        'Open the original PNG in the PNG Parameter Extractor. It reads the prompt and workflow chunks locally and shows the prompt, workflow JSON, model, seed, sampler and CFG. Nothing is uploaded.',
+        'Drop the original PNG into the viewer at the top of this page. It reads the prompt and workflow chunks locally and shows the prompt, workflow JSON, model, seed, sampler and CFG. Nothing is uploaded.',
       ],
       [
         'Is ComfyUI metadata really EXIF?',
@@ -282,7 +299,7 @@ const profiles = {
       ],
       [
         'How do I stop ComfyUI from saving metadata?',
-        'Start ComfyUI with the --disable-metadata launch flag and saved images will no longer include the prompt and workflow chunks. For a file you already exported, converting it to JPEG or re-saving it in an editor that drops PNG text chunks removes them; check the result in the extractor afterwards.',
+        'Start ComfyUI with the --disable-metadata launch flag and saved images will no longer include the prompt and workflow chunks. For a file you already exported, converting it to JPEG or re-saving it in an editor that drops PNG text chunks removes them; check the result in the viewer afterwards.',
       ],
       ['Is the PNG uploaded?', 'No. Parsing runs locally in your browser.'],
     ],
@@ -615,7 +632,29 @@ const faqJsonLd = profile.faq.map(([question, answer]) => ({
   name: question,
   acceptedAnswer: { '@type': 'Answer', text: answer },
 }));
+const tool = 'tool' in profile ? profile.tool : null;
+const dateModified = ('updatedAt' in profile ? profile.updatedAt : undefined) ?? defaultUpdatedAt;
 const jsonLd = [
+  ...(tool
+    ? [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'WebApplication',
+          '@id': `${canonical}#app`,
+          name: tool.appName,
+          url: canonical,
+          description: profile.description,
+          applicationCategory: 'UtilitiesApplication',
+          operatingSystem: 'Web browser',
+          browserRequirements: 'Modern browser with WebAssembly and JavaScript',
+          isAccessibleForFree: true,
+          inLanguage: 'en',
+          dateModified,
+          offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+          featureList: tool.featureList,
+        },
+      ]
+    : []),
   {
     '@context': 'https://schema.org',
     '@type': 'TechArticle',
@@ -623,7 +662,7 @@ const jsonLd = [
     description: profile.description,
     url: canonical,
     inLanguage: 'en',
-    dateModified: ('updatedAt' in profile ? profile.updatedAt : undefined) ?? defaultUpdatedAt,
+    dateModified,
     author: { '@type': 'Organization', name: 'AICheck365' },
     publisher: { '@type': 'Organization', name: 'AICheck365', url: SITE_URL },
   },
@@ -670,12 +709,26 @@ const jsonLd = [
       class="card content-article priority-seo-page"
       data-priority-page={`platforms/${slug}`}
       data-seo-intent={
-        ['firefly', 'veo'].includes(slug) ? 'verification-guide' : 'informational-guide'
+        tool
+          ? 'transactional-tool'
+          : ['firefly', 'veo'].includes(slug)
+            ? 'verification-guide'
+            : 'informational-guide'
       }
+      data-tool-owner={tool?.owner}
     >
       <h1>{profile.h1}</h1>
       <p class="article-meta">{profile.meta}</p>
       <p class="lead-text">{profile.lead}</p>
+
+      {tool && (
+        <PngInspectorWidget
+          heading={tool.heading}
+          uploadZoneLabel={tool.uploadZoneLabel}
+          formatsLabel={tool.formatsLabel}
+          sampleLabel={tool.sampleLabel}
+        />
+      )}
 
       <section class="cta-box" aria-labelledby="direct-answer-heading">
         <h2 id="direct-answer-heading">{profile.directAnswer.heading}</h2>
@@ -796,5 +849,6 @@ const jsonLd = [
         </ul>
       </section>
     </article>
+    <PlatformAffiliateCard slug={slug} lang="en" />
   </main>
 </Base>
