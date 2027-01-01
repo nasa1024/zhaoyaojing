@@ -258,7 +258,7 @@ test('keeps the primary interface usable on mobile', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: 'AI 图片/视频检测：别问它像不像，看它留下了什么' }),
   ).toBeVisible();
-  await expect(page.getByLabel('点击选择图片或视频')).toBeVisible();
+  await expect(page.getByLabel('点击、拖拽或粘贴图片/视频到此处')).toBeVisible();
 
   const metrics = await page.evaluate(() => ({
     width: document.documentElement.clientWidth,
