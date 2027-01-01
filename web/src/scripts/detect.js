@@ -35,6 +35,7 @@ import {
   bindPageHideCleanup,
   renderMediaThumbHtml,
 } from './preview-manager.js';
+import { runWithFocusHandoff } from './focus-handoff.js';
 import { publicScriptUrl } from '../config/public-scripts.js';
 
 const i18nModuleUrl = publicScriptUrl('i18n.js');
@@ -477,7 +478,9 @@ export function initDetector() {
     activeUrlAbortController = null;
     isFetchingUrl = false;
     controller.abort(reason);
-    syncAnalyzeButton();
+    syncAnalyzeButton({
+      focusFallbacks: [urlInputEl, urlLoadBtn, analyzeBtn, fileInput],
+    });
     if (reason === 'user') {
       const spec = statusForUrlError(new MediaUrlError('aborted', 'Fetch aborted.'));
       setStatus(t(spec.messageKey), spec);
@@ -515,12 +518,21 @@ export function initDetector() {
       if (activeUrlAbortController === controller) {
         activeUrlAbortController = null;
         isFetchingUrl = false;
-        syncAnalyzeButton();
+        if (!fetchedFile) {
+          syncAnalyzeButton({
+            focusFallbacks: [urlInputEl, urlLoadBtn, analyzeBtn, fileInput],
+          });
+        }
       }
     }
 
     if (fetchedFile) {
       appendFilesToQueue([fetchedFile], { inputSource, autoRunSingle: true });
+      if (!isAnalyzing && cancelBtn && !cancelBtn.classList.contains('hidden')) {
+        syncAnalyzeButton({
+          focusFallbacks: [urlInputEl, urlLoadBtn, analyzeBtn, fileInput],
+        });
+      }
     }
   }
 
@@ -668,8 +680,12 @@ export function initDetector() {
 
     fileInput.value = '';
     const hasSkips = unsupported.length > 0 || duplicates.length > 0;
+    const willAutoRun =
+      !hasSkips && autoRunSingle && wasEmpty && added.length === 1 && !isAnalyzing;
     renderSelectedFiles(selectedFiles, { updateStatus: !hasSkips });
-    syncAnalyzeButton();
+    if (!willAutoRun) {
+      syncAnalyzeButton();
+    }
 
     if (hasSkips) {
       const details = buildSkipDetails(unsupported, duplicates);
@@ -2073,18 +2089,25 @@ export function initDetector() {
     });
   }
 
-  function syncAnalyzeButton() {
+  function syncAnalyzeButton({ focusFallbacks } = {}) {
     const busy = isAnalyzing || isFetchingUrl;
-    analyzeBtn.disabled = !selectedFiles.length || busy;
-    analyzeBtn.textContent = isAnalyzing ? t('btn.running') : t('btn.idle');
-    if (cancelBtn) {
-      cancelBtn.classList.toggle('hidden', !busy);
-      cancelBtn.disabled = !busy;
-      cancelBtn.textContent = t('btn.cancel');
-    }
-    syncQueueControls();
-    syncUrlControls();
-    syncRetryControls();
+    const fallbacks = focusFallbacks || [analyzeBtn, urlInputEl, urlLoadBtn, fileInput];
+    runWithFocusHandoff({
+      control: cancelBtn,
+      fallbacks,
+      update: () => {
+        analyzeBtn.disabled = !selectedFiles.length || busy;
+        analyzeBtn.textContent = isAnalyzing ? t('btn.running') : t('btn.idle');
+        if (cancelBtn) {
+          cancelBtn.classList.toggle('hidden', !busy);
+          cancelBtn.disabled = !busy;
+          cancelBtn.textContent = t('btn.cancel');
+        }
+        syncQueueControls();
+        syncUrlControls();
+        syncRetryControls();
+      },
+    });
   }
 
   function isSupportedMedia(file) {
