@@ -18,8 +18,10 @@ import {
 import { parseAcceptAttribute } from '../src/scripts/media-url.js';
 import { EngineLoadError } from '../src/scripts/engine-loader.js';
 import {
+  BATCH_FILTERS,
   buildBatchCsv,
   buildBatchJson,
+  filterBatchResults,
   matchesBatchFilter,
   serializeBatchRecord,
 } from '../src/scripts/batch-export.js';
@@ -705,10 +707,15 @@ test('batch-export isolates error entries in filters, CSV, and JSON records', ()
     },
   };
 
+  assert.ok(BATCH_FILTERS.includes('error'));
   assert.equal(matchesBatchFilter(errorEntry, 'all'), true);
+  assert.equal(matchesBatchFilter(errorEntry, 'error'), true);
   assert.equal(matchesBatchFilter(errorEntry, 'none'), false);
   assert.equal(matchesBatchFilter(errorEntry, 'ai'), false);
   assert.equal(matchesBatchFilter(errorEntry, 'high'), false);
+  assert.equal(matchesBatchFilter(okEntry, 'error'), false);
+  assert.deepEqual(filterBatchResults([okEntry, errorEntry], 'error'), [errorEntry]);
+  assert.deepEqual(filterBatchResults([okEntry, errorEntry], 'all'), [okEntry, errorEntry]);
 
   const rec = serializeBatchRecord(errorEntry);
   assert.equal(rec.status, 'error');
