@@ -26,6 +26,30 @@ export function analyzeImage(bytes, file_name) {
 }
 
 /**
+ * @param {Uint8Array} rgba
+ * @param {number} width
+ * @param {number} height
+ * @returns {any}
+ */
+export function analyzeImageRgba(rgba, width, height) {
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passArray8ToWasm0(rgba, wasm.__wbindgen_export);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.analyzeImageRgba(retptr, ptr0, len0, width, height);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+        if (r2) {
+            throw takeObject(r1);
+        }
+        return takeObject(r0);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+}
+
+/**
  * @param {Uint8Array} bytes
  * @param {string | null} [file_name]
  * @returns {any}

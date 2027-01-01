@@ -1,5 +1,6 @@
 const KNOWN_WASM_METHODS = [
   'analyzeImage',
+  'analyzeImageRgba',
   'analyzeMedia',
   'analyzeVideoFrameRgba',
   'verifyC2pa',

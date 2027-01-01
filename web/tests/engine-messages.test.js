@@ -88,3 +88,14 @@ test('localizes raw inspector labels for non-Chinese locales only', () => {
   assert.equal(korean.fields[0].group, 'Basics');
   assert.equal(localizeInspectorReport(report, 'zh-TW').fields[0].group, '基础');
 });
+
+test('translates image corner visible watermark separately from video frame wording', () => {
+  assert.equal(
+    translateSignal('图片角落发现疑似可见 AI 水印：bottom-right。', 'en'),
+    'Possible visible AI watermark in an image corner (bottom-right).',
+  );
+  assert.equal(
+    translateSignal('视频帧角落发现疑似可见 AI 水印：bottom-right。', 'en'),
+    'Possible visible AI watermark in a video frame corner (bottom-right).',
+  );
+});

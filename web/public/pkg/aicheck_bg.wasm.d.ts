@@ -2,6 +2,7 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const analyzeImage: (a: number, b: number, c: number, d: number, e: number) => void;
+export const analyzeImageRgba: (a: number, b: number, c: number, d: number, e: number) => void;
 export const analyzeMedia: (a: number, b: number, c: number, d: number, e: number) => void;
 export const analyzeVideoFrameRgba: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
 export const initPanicHook: () => void;

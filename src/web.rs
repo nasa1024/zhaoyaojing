@@ -382,6 +382,47 @@ pub fn inspect_mp4_metadata(bytes: &[u8]) -> Result<JsValue, JsValue> {
     serde_wasm_bindgen::to_value(&report).map_err(js_err)
 }
 
+#[wasm_bindgen(js_name = analyzeImageRgba)]
+pub fn analyze_image_rgba(rgba: &[u8], width: u32, height: u32) -> Result<JsValue, JsValue> {
+    let report = analyze_image_rgba_report(rgba, width, height);
+    serde_wasm_bindgen::to_value(&report).map_err(js_err)
+}
+
+fn analyze_image_rgba_report(rgba: &[u8], width: u32, height: u32) -> BrowserReport {
+    let mut signals = Vec::new();
+    signals.extend(detect_invisible_watermark_rgba(rgba, width, height, None));
+    signals.extend(detect_visible_watermark_rgba(
+        rgba,
+        width,
+        height,
+        VisibleWatermarkTarget::Image,
+    ));
+    let findings = Findings::new(signals);
+
+    BrowserReport {
+        mode: "browser-image-watermark".to_string(),
+        file_name: None,
+        mime_type: "image/rgba".to_string(),
+        media_type: "image".to_string(),
+        supported: true,
+        ai_generated: findings.overall_confidence != "none",
+        overall_confidence: findings.overall_confidence,
+        evidence_level: findings.evidence_level,
+        attribution: findings.attribution,
+        signals: findings.signals,
+        supported_platforms: IMAGE_PLATFORMS.iter().map(|s| s.to_string()).collect(),
+        supported_formats: vec!["image/rgba".to_string()],
+        supported_signal_types: vec![
+            "Invisible image watermark".to_string(),
+            "Visible image watermark".to_string(),
+        ],
+        limitations: vec![
+            "浏览器端图片水印分析基于像素启发式特征，可能受压缩、裁剪和缩放影响。".to_string(),
+        ],
+        provenance: Default::default(),
+    }
+}
+
 #[wasm_bindgen(js_name = analyzeVideoFrameRgba)]
 pub fn analyze_video_frame_rgba(
     rgba: &[u8],
@@ -396,7 +437,12 @@ pub fn analyze_video_frame_rgba(
         height,
         Some(timestamp_seconds),
     ));
-    signals.extend(detect_visible_watermark_rgba(rgba, width, height));
+    signals.extend(detect_visible_watermark_rgba(
+        rgba,
+        width,
+        height,
+        VisibleWatermarkTarget::VideoFrame,
+    ));
     let findings = Findings::new(signals);
 
     let report = BrowserReport {
@@ -883,7 +929,7 @@ fn inspect_mp4_metadata_report(bytes: &[u8]) -> Result<InspectorReport, JsValue>
 }
 
 fn browser_disclaimer() -> String {
-    "当前浏览器版检测图片、视频和音频里的 C2PA Content Credentials / EXIF / XMP / PNG 文本块 / MP4 元数据 / MP3 ID3 / WAV RIFF 与频谱 / 文件名 / 抽样视频帧水印等来源信号。它不是万能 AI 鉴定器，只能覆盖已知、且仍然保留在文件中的平台痕迹。".to_string()
+    "当前浏览器版检测图片、视频和音频里的 C2PA Content Credentials / EXIF / XMP / PNG 文本块 / MP4 元数据 / MP3 ID3 / WAV RIFF 与频谱 / 文件名 / 图片水印与抽样视频帧水印等来源信号。它不是万能 AI 鉴定器，只能覆盖已知、且仍然保留在文件中的平台痕迹。".to_string()
 }
 
 fn supported_signal_types() -> Vec<String> {
@@ -895,6 +941,7 @@ fn supported_signal_types() -> Vec<String> {
         "MP4 / M4A container metadata / AIGC labels / SEI markers".to_string(),
         "MP3 ID3 tags & WAV RIFF INFO metadata".to_string(),
         "16-bit PCM WAV spectral FFT analysis".to_string(),
+        "Image invisible & visible watermark analysis".to_string(),
         "Sampled video frame watermark analysis".to_string(),
         "Filename heuristics".to_string(),
     ]
@@ -1336,7 +1383,18 @@ fn detect_invisible_watermark_rgba(
         .collect()
 }
 
-fn detect_visible_watermark_rgba(rgba: &[u8], width: u32, height: u32) -> Vec<BrowserSignal> {
+#[derive(Clone, Copy)]
+enum VisibleWatermarkTarget {
+    Image,
+    VideoFrame,
+}
+
+fn detect_visible_watermark_rgba(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    target: VisibleWatermarkTarget,
+) -> Vec<BrowserSignal> {
     let required_bytes = match (width as usize)
         .checked_mul(height as usize)
         .and_then(|n| n.checked_mul(4))
@@ -1351,10 +1409,21 @@ fn detect_visible_watermark_rgba(rgba: &[u8], width: u32, height: u32) -> Vec<Br
         return Vec::new();
     }
 
-    let gray = rgba_to_gray(rgba, width as usize, height as usize);
-    watermark_core::detect_visible_gray(&gray, width, height)
+    let scaled;
+    let (pixels, w, h) =
+        if width > watermark_core::VISIBLE_MAX_DIM || height > watermark_core::VISIBLE_MAX_DIM {
+            let (buf, sw, sh) =
+                downscale_nearest_rgba(rgba, width, height, watermark_core::VISIBLE_MAX_DIM);
+            scaled = buf;
+            (scaled.as_slice(), sw, sh)
+        } else {
+            (rgba, width, height)
+        };
+
+    let gray = rgba_to_gray(pixels, w as usize, h as usize);
+    watermark_core::detect_visible_gray(&gray, w, h)
         .into_iter()
-        .map(browser_signal_from_visible_watermark)
+        .map(|hit| browser_signal_from_visible_watermark(hit, target))
         .collect()
 }
 
@@ -1382,11 +1451,22 @@ fn browser_signal_from_invisible_watermark(
     )
 }
 
-fn browser_signal_from_visible_watermark(hit: VisibleWatermarkHit) -> BrowserSignal {
+fn browser_signal_from_visible_watermark(
+    hit: VisibleWatermarkHit,
+    target: VisibleWatermarkTarget,
+) -> BrowserSignal {
+    let description = match target {
+        VisibleWatermarkTarget::Image => {
+            format!("图片角落发现疑似可见 AI 水印：{}。", hit.corner.name())
+        }
+        VisibleWatermarkTarget::VideoFrame => {
+            format!("视频帧角落发现疑似可见 AI 水印：{}。", hit.corner.name())
+        }
+    };
     make_signal(
         "WATERMARK",
         watermark_confidence_str(hit.confidence),
-        format!("视频帧角落发现疑似可见 AI 水印：{}。", hit.corner.name()),
+        description,
         None,
         vec![
             detail("corner", hit.corner.name()),
@@ -2270,5 +2350,87 @@ mod tests {
         let mp4 = build_mp4_box(b"ftyp", &mp4_ftyp);
         assert_eq!(detect_audio_mime(&mp4, Some("clip.mp4")), None);
         assert_eq!(detect_video_mime(&mp4, Some("clip.mp4")), Some("video/mp4"));
+    }
+
+    #[wasm_bindgen_test]
+    fn analyze_image_rgba_reports_image_worded_visible_and_invisible_watermarks() {
+        // Synthetic visible corner watermark (bottom-right)
+        let (w, h) = (800u32, 600u32);
+        let mut visible_rgba = vec![0u8; (w * h * 4) as usize];
+        for px in visible_rgba.chunks_exact_mut(4) {
+            px.copy_from_slice(&[80, 80, 80, 255]);
+        }
+        for y in 565..590 {
+            let mut x = 692u32;
+            while x + 5 < 790 {
+                for dx in 0..4 {
+                    let idx = ((y * w + x + dx) * 4) as usize;
+                    visible_rgba[idx..idx + 4].copy_from_slice(&[230, 230, 230, 255]);
+                }
+                x += 7;
+            }
+        }
+
+        let visible_report = analyze_image_rgba_report(&visible_rgba, w, h);
+        assert_eq!(visible_report.mode, "browser-image-watermark");
+        assert_eq!(visible_report.media_type, "image");
+        assert_eq!(visible_report.evidence_level, EvidenceLevel::Heuristic);
+        assert!(visible_report.ai_generated);
+        assert!(
+            visible_report
+                .signals
+                .iter()
+                .any(|s| s.source == "WATERMARK"
+                    && s.description.contains("图片角落发现疑似可见 AI 水印")
+                    && !s.description.contains("视频帧")),
+            "expected image-worded visible watermark signal"
+        );
+        assert!(visible_report
+            .signals
+            .iter()
+            .all(|s| s.details.iter().all(|d| d.key != "frame_timestamp")));
+
+        // Synthetic invisible watermark
+        let (iw, ih) = (128usize, 128usize);
+        let mut invisible_rgba = Vec::with_capacity(iw * ih * 4);
+        for y in 0..ih {
+            for x in 0..iw {
+                let block_val = if ((x / 8) + (y / 8)) % 2 == 0 {
+                    180u8
+                } else {
+                    80u8
+                };
+                let r = block_val.saturating_add(if (x + y) % 2 == 0 { 18 } else { 0 });
+                let g = block_val.saturating_add(if (x ^ y) % 3 == 0 { 4 } else { 0 });
+                let b = block_val;
+                invisible_rgba.extend_from_slice(&[r, g, b, 255]);
+            }
+        }
+
+        let invisible_report = analyze_image_rgba_report(&invisible_rgba, iw as u32, ih as u32);
+        assert_eq!(invisible_report.evidence_level, EvidenceLevel::Heuristic);
+        assert!(invisible_report.ai_generated);
+        assert!(
+            invisible_report
+                .signals
+                .iter()
+                .any(|s| s.source == "WATERMARK"
+                    && s.description == "发现疑似隐形水印信号。"
+                    && !s.description.contains("视频帧")),
+            "expected image-worded invisible watermark signal"
+        );
+        assert!(invisible_report
+            .signals
+            .iter()
+            .all(|s| s.details.iter().all(|d| d.key != "frame_timestamp")));
+
+        // Supported signal types advertise image watermark analysis alongside video frame analysis.
+        let signal_types = supported_signal_types();
+        assert!(signal_types
+            .iter()
+            .any(|s| s.contains("Image") && s.contains("watermark")));
+        assert!(signal_types
+            .iter()
+            .any(|s| s.contains("video frame") && s.contains("watermark")));
     }
 }

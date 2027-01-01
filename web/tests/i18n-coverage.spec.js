@@ -125,6 +125,7 @@ const CRITICAL_KEYS = [
   'status.retry',
   'video.frame_failed_detail',
   'video.retry_frames',
+  'image.watermark_failed_detail',
   // Paste, additive queue chips, and cancel controls
   'upload.zone.title',
   'upload.zone.paste_hint',

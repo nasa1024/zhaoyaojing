@@ -1698,6 +1698,7 @@ const LOADER_RETRY_LABELS = {
     'status.retry': '重试',
     'video.frame_failed_detail': '视频帧水印分析未能完成，容器元数据结果仍可查看。',
     'video.retry_frames': '重试视频帧分析',
+    'image.watermark_failed_detail': '图片像素水印分析未能完成，基础元数据结果仍可查看。',
   },
   'zh-TW': {
     'status.engine_load_failed': '本機偵測引擎載入失敗，請檢查網路後重試。',
@@ -1706,6 +1707,7 @@ const LOADER_RETRY_LABELS = {
     'status.retry': '重試',
     'video.frame_failed_detail': '影片幀浮水印分析未能完成，容器元數據結果仍可查看。',
     'video.retry_frames': '重試影片幀分析',
+    'image.watermark_failed_detail': '圖片像素浮水印分析未能完成，基礎中繼資料結果仍可查看。',
   },
   en: {
     'status.engine_load_failed':
@@ -1717,6 +1719,8 @@ const LOADER_RETRY_LABELS = {
     'video.frame_failed_detail':
       'Video frame watermark extraction could not be completed. Container metadata results above remain available.',
     'video.retry_frames': 'Retry frame extraction',
+    'image.watermark_failed_detail':
+      'Image pixel watermark analysis could not be completed. Metadata results above remain available.',
   },
   ja: {
     'status.engine_load_failed':
@@ -1728,6 +1732,8 @@ const LOADER_RETRY_LABELS = {
     'video.frame_failed_detail':
       '動画フレームの透かし分析を完了できませんでした。コンテナのメタデータ結果は引き続き確認できます。',
     'video.retry_frames': 'フレーム分析を再試行',
+    'image.watermark_failed_detail':
+      '画像のピクセル透かし分析を完了できませんでした。メタデータ結果は引き続き確認できます。',
   },
   ko: {
     'status.engine_load_failed':
@@ -1738,6 +1744,8 @@ const LOADER_RETRY_LABELS = {
     'video.frame_failed_detail':
       '동영상 프레임 워터마크 분석을 완료하지 못했습니다. 위의 컨테이너 메타데이터 결과는 계속 확인할 수 있습니다.',
     'video.retry_frames': '프레임 분석 다시 시도',
+    'image.watermark_failed_detail':
+      '이미지 픽셀 워터마크 분석을 완료하지 못했습니다. 위의 메타데이터 결과는 계속 확인할 수 있습니다.',
   },
   de: {
     'status.engine_load_failed':
@@ -1750,6 +1758,8 @@ const LOADER_RETRY_LABELS = {
     'video.frame_failed_detail':
       'Die Video-Frame-Wasserzeichenanalyse konnte nicht abgeschlossen werden. Die Container-Metadaten oben bleiben verfügbar.',
     'video.retry_frames': 'Frame-Analyse wiederholen',
+    'image.watermark_failed_detail':
+      'Die Pixel-Wasserzeichenanalyse des Bildes konnte nicht abgeschlossen werden. Die Metadaten-Ergebnisse oben bleiben verfügbar.',
   },
   fr: {
     'status.engine_load_failed':
@@ -1760,6 +1770,8 @@ const LOADER_RETRY_LABELS = {
     'video.frame_failed_detail':
       'L’extraction des images vidéo n’a pas pu aboutir. Les métadonnées du conteneur ci-dessus restent disponibles.',
     'video.retry_frames': 'Réessayer l’analyse des images',
+    'image.watermark_failed_detail':
+      'L’analyse des pixels de filigrane de l’image n’a pas pu aboutir. Les métadonnées ci-dessus restent disponibles.',
   },
   es: {
     'status.engine_load_failed':
@@ -1770,6 +1782,8 @@ const LOADER_RETRY_LABELS = {
     'video.frame_failed_detail':
       'No se pudo completar el análisis de fotogramas del vídeo. Los metadatos del contenedor siguen disponibles arriba.',
     'video.retry_frames': 'Reintentar análisis de fotogramas',
+    'image.watermark_failed_detail':
+      'No se pudo completar el análisis de marcas de agua en los píxeles de la imagen. Los metadatos siguen disponibles arriba.',
   },
   'pt-BR': {
     'status.engine_load_failed':
@@ -1780,6 +1794,8 @@ const LOADER_RETRY_LABELS = {
     'video.frame_failed_detail':
       'Não foi possível concluir a extração de quadros do vídeo. Os metadados do contêiner acima continuam disponíveis.',
     'video.retry_frames': 'Tentar extração de quadros novamente',
+    'image.watermark_failed_detail':
+      'Não foi possível concluir a análise de marca d’água nos pixels da imagem. Os metadados acima continuam disponíveis.',
   },
 };
 for (const [lang, labels] of Object.entries(LOADER_RETRY_LABELS)) {
