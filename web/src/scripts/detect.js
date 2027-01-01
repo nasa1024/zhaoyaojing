@@ -150,11 +150,46 @@ export function initDetector() {
   let activeUrlAbortController = null;
   let activeViewState = { mode: 'empty' };
   let lastStatusSpec = null;
+  let langChangeSeq = 0;
   let sharedSyncPending = false;
 
   const queuePreviews = createPreviewManager();
   const reportPreviews = createPreviewManager();
   bindPageHideCleanup(queuePreviews, reportPreviews);
+
+  async function buildLocalizedReport(rawReport, { frameAnalysisFailed = false } = {}) {
+    if (!rawReport) return rawReport;
+    const localized = await localizeEngineReport(rawReport);
+    return frameAnalysisFailed
+      ? withLimitation(localized, t('video.frame_failed_detail'))
+      : localized;
+  }
+
+  async function relocalizeActiveView(seq) {
+    if (activeViewState.mode === 'single' || activeViewState.mode === 'history') {
+      if (!activeViewState.rawReport) return;
+      const nextReport = await buildLocalizedReport(activeViewState.rawReport, {
+        frameAnalysisFailed: activeViewState.frameAnalysisFailed,
+      });
+      if (seq !== langChangeSeq) return;
+      activeViewState.report = nextReport;
+      return;
+    }
+    if (activeViewState.mode === 'batch' && Array.isArray(activeViewState.results)) {
+      const updated = await Promise.all(
+        activeViewState.results.map(async (entry) => {
+          if (!entry.rawReport) return entry.report;
+          return await buildLocalizedReport(entry.rawReport, {
+            frameAnalysisFailed: entry.frameAnalysisFailed,
+          });
+        }),
+      );
+      if (seq !== langChangeSeq) return;
+      activeViewState.results.forEach((entry, idx) => {
+        entry.report = updated[idx];
+      });
+    }
+  }
 
   function syncHistoryToggle() {
     if (!historyToggleEl) return;
@@ -180,10 +215,10 @@ export function initDetector() {
         ga('report_exported', { format: 'history_share_link' });
         return;
       }
-      const model = api.buildReceiptModel(item.report, item.ts);
+      const model = api.buildReceiptModel(item.report, t, item.ts);
       const blob =
         act === 'export-png'
-          ? await api.receiptToPngBlob(model)
+          ? await api.receiptToPngBlob(model, t)
           : new Blob([api.receiptToJSON(model)], { type: 'application/json' });
       const filename = `aicheck365-receipt.${act === 'export-png' ? 'png' : 'json'}`;
       downloadBlob(filename, blob);
@@ -226,6 +261,7 @@ export function initDetector() {
       t,
       locale: getCurrentLang(),
       renderSingleReport,
+      localizeReport: buildLocalizedReport,
       clearBtnEl: historyClearEl,
       exportBtnEls: [historyCsvEl, historyJsonEl],
       rowActions: HAS_HISTORY_EXPORT_LABELS
@@ -290,7 +326,8 @@ export function initDetector() {
     }
   });
 
-  document.addEventListener('langchange', () => {
+  document.addEventListener('langchange', async () => {
+    const seq = ++langChangeSeq;
     syncAnalyzeButton();
     refreshHistory();
     if (selectedFiles.length) renderSelectedFiles(selectedFiles, { updateStatus: false });
@@ -309,6 +346,8 @@ export function initDetector() {
       setStatus(t(lastStatusSpec.messageKey), { ...lastStatusSpec, retryLabel, link });
     }
     if (!reportEl.classList.contains('hidden')) {
+      await relocalizeActiveView(seq);
+      if (seq !== langChangeSeq) return;
       renderActiveView({ flash: false });
     }
   });
@@ -799,7 +838,9 @@ export function initDetector() {
           results.push({
             file,
             report: outcome.report,
-            baseReport: outcome.baseReport,
+            rawReport: outcome.rawReport,
+            rawBaseReport: outcome.rawBaseReport,
+            rawFrameReports: outcome.rawFrameReports,
             frameAnalysisFailed: outcome.frameAnalysisFailed,
             checkedAt: Date.now(),
           });
@@ -811,7 +852,9 @@ export function initDetector() {
           results.push({
             file,
             report: null,
-            baseReport: null,
+            rawReport: null,
+            rawBaseReport: null,
+            rawFrameReports: [],
             frameAnalysisFailed: false,
             error: errorMessage,
           });
@@ -926,18 +969,27 @@ export function initDetector() {
       for (const entry of results) {
         if (!entry.frameAnalysisFailed) continue;
         throwIfAborted(signal);
+        const rawBase = entry.rawBaseReport || entry.rawReport;
         try {
           const bytes = new Uint8Array(await raceWithAbort(entry.file.arrayBuffer(), signal));
           throwIfAborted(signal);
-          const frameReports = await analyzeVideoFrames(entry.file, bytes, signal);
+          const rawFrameReports = await analyzeVideoFrames(entry.file, bytes, signal);
           throwIfAborted(signal);
-          entry.report = mergeFrameReports(entry.baseReport, frameReports);
+          entry.rawFrameReports = rawFrameReports;
+          entry.rawReport = mergeFrameReports(rawBase, rawFrameReports);
           entry.frameAnalysisFailed = false;
+          entry.report = await raceWithAbort(
+            buildLocalizedReport(entry.rawReport, { frameAnalysisFailed: false }),
+            signal,
+          );
+          throwIfAborted(signal);
         } catch (error) {
           if (isAbortError(error) || signal.aborted) throw error;
           console.warn('Video frame analysis retry failed', error);
-          entry.report = withLimitation(entry.baseReport, t('video.frame_failed_detail'));
+          entry.rawFrameReports = [];
+          entry.rawReport = rawBase;
           entry.frameAnalysisFailed = true;
+          entry.report = await buildLocalizedReport(rawBase, { frameAnalysisFailed: true });
         }
       }
 
@@ -994,7 +1046,7 @@ export function initDetector() {
 
   async function analyzeFile(file, bytes, signal) {
     throwIfAborted(signal);
-    const rawReport = await runWasmCall(
+    const rawBaseReport = await runWasmCall(
       () =>
         wasmApi.analyzeMedia
           ? wasmApi.analyzeMedia(bytes, file.name)
@@ -1002,11 +1054,20 @@ export function initDetector() {
       signal,
     );
     throwIfAborted(signal);
-    const report = await raceWithAbort(localizeEngineReport(rawReport), signal);
-    throwIfAborted(signal);
 
-    if (!shouldAnalyzeVideoFrames(file, report)) {
-      return { report, baseReport: report, frameAnalysisFailed: false };
+    if (!shouldAnalyzeVideoFrames(file, rawBaseReport)) {
+      const report = await raceWithAbort(
+        buildLocalizedReport(rawBaseReport, { frameAnalysisFailed: false }),
+        signal,
+      );
+      throwIfAborted(signal);
+      return {
+        report,
+        rawReport: rawBaseReport,
+        rawBaseReport,
+        rawFrameReports: [],
+        frameAnalysisFailed: false,
+      };
     }
 
     try {
@@ -1014,19 +1075,30 @@ export function initDetector() {
       // only when video frame extraction actually runs (matching retryVideoFrames).
       const videoBytes = new Uint8Array(await raceWithAbort(file.arrayBuffer(), signal));
       throwIfAborted(signal);
-      const frameReports = await analyzeVideoFrames(file, videoBytes, signal);
+      const rawFrameReports = await analyzeVideoFrames(file, videoBytes, signal);
+      throwIfAborted(signal);
+      const rawReport = mergeFrameReports(rawBaseReport, rawFrameReports);
+      const report = await raceWithAbort(
+        buildLocalizedReport(rawReport, { frameAnalysisFailed: false }),
+        signal,
+      );
       throwIfAborted(signal);
       return {
-        report: mergeFrameReports(report, frameReports),
-        baseReport: report,
+        report,
+        rawReport,
+        rawBaseReport,
+        rawFrameReports,
         frameAnalysisFailed: false,
       };
     } catch (error) {
       if (isAbortError(error) || signal?.aborted) throw error;
       console.warn('Video frame analysis failed', error);
+      const report = await buildLocalizedReport(rawBaseReport, { frameAnalysisFailed: true });
       return {
-        report: withLimitation(report, t('video.frame_failed_detail')),
-        baseReport: report,
+        report,
+        rawReport: rawBaseReport,
+        rawBaseReport,
+        rawFrameReports: [],
         frameAnalysisFailed: true,
       };
     }
@@ -1045,7 +1117,7 @@ export function initDetector() {
     throwIfAborted(signal);
     const frames = await extractVideoFrames(file, bytes, signal);
     throwIfAborted(signal);
-    const reports = [];
+    const rawReports = [];
     for (const frame of frames) {
       throwIfAborted(signal);
       if (!frame?.rgba || !frame.width || !frame.height) continue;
@@ -1060,9 +1132,9 @@ export function initDetector() {
         signal,
       );
       throwIfAborted(signal);
-      reports.push(await raceWithAbort(localizeEngineReport(rawFrameReport), signal));
+      rawReports.push(rawFrameReport);
     }
-    return reports;
+    return rawReports;
   }
 
   const VIDEO_FRAME_WIDTH = 320;
@@ -1670,21 +1742,24 @@ export function initDetector() {
     );
 
     if (results.length === 1) {
-      const singlePreview = previewMap.get(`0::${fileQueueKey(results[0].file)}`) || null;
-      if (results[0].error || !results[0].report) {
+      const single = results[0];
+      const singlePreview = previewMap.get(`0::${fileQueueKey(single.file)}`) || null;
+      if (single.error || !single.report) {
         activeViewState = {
           mode: 'single_error',
-          entry: results[0],
+          entry: single,
           preview: singlePreview,
         };
         renderActiveView({ flash });
         return;
       }
-      renderSingleReport(results[0].report, {
+      renderSingleReport(single.report, {
         mode: 'single',
         flash,
         preview: singlePreview,
-        checkedAt: results[0].checkedAt,
+        rawReport: single.rawReport || null,
+        frameAnalysisFailed: Boolean(single.frameAnalysisFailed),
+        checkedAt: single.checkedAt,
       });
       return;
     }
@@ -1700,13 +1775,22 @@ export function initDetector() {
 
   function renderSingleReport(
     report,
-    { mode = 'single', flash = false, preview = null, checkedAt = Date.now() } = {},
+    {
+      mode = 'single',
+      flash = false,
+      preview = null,
+      rawReport = null,
+      frameAnalysisFailed = false,
+      checkedAt = Date.now(),
+    } = {},
   ) {
     forgetSharedReceipt();
     if (!preview) reportPreviews.clear();
     activeViewState = {
       mode: mode === 'history' ? 'history' : 'single',
       report,
+      rawReport: rawReport || null,
+      frameAnalysisFailed: Boolean(frameAnalysisFailed),
       preview,
       checkedAt,
     };
@@ -1718,6 +1802,23 @@ export function initDetector() {
     if (!results?.length) return;
     const btn = document.getElementById('share-btn');
     const liveStatus = reportEl.querySelector('.batch-copy-status');
+    const tr = (key, fallback) => {
+      const value = t(key);
+      return value && value !== key ? value : fallback;
+    };
+    const fileLabel = tr('share.field.file', 'File');
+    const resultLabel = tr('share.field.result', 'Result');
+    const confidenceLabel = tr('share.field.confidence', 'Confidence');
+    const originLabel = tr('share.field.declared_origin', 'Declared origin');
+    const evidenceLabel = tr('share.field.evidence', 'Evidence');
+    const signalsLabel = tr('share.field.signals', 'Signals');
+    const aiDetectedText = tr('share.result.ai', 'AI signals detected');
+    const noSignalsText = tr('share.result.none', 'No AI signals found');
+    const heuristicNote = tr(
+      'share.evidence.heuristic',
+      'heuristic clues only, not declared by the file',
+    );
+    const footer = tr('share.footer', 'Analyzed by AICheck365 (aicheck365.com)');
     const lines = results
       .map(({ file, report, error }) => {
         if (error || !report) {
@@ -1729,20 +1830,18 @@ export function initDetector() {
           ].join('\n');
         }
         const signals = (report.signals || [])
-          .map((s) => `  • [${s.confidence?.toUpperCase()}] ${s.description}`)
+          .map((s) => `  • [${labelForConfidence(s.confidence, t)}] ${s.description}`)
           .join('\n');
         const { origin } = deriveEvidenceState(report);
         return [
-          `File: ${report.file_name || file?.name || '—'}`,
-          `Result: ${report.ai_generated ? 'AI signals detected' : 'No AI signals found'}`,
-          `Confidence: ${(report.overall_confidence || 'none').toUpperCase()}`,
-          origin ? `Declared origin: ${origin}` : '',
-          report.evidence_level === 'heuristic'
-            ? 'Evidence: heuristic clues only, not declared by the file'
-            : '',
-          `Signals: ${(report.signals || []).length}`,
-          signals ? `\nSignals:\n${signals}` : '',
-          `\nAnalyzed by AICheck365 (aicheck365.com)`,
+          `${fileLabel}: ${report.file_name || file?.name || '—'}`,
+          `${resultLabel}: ${report.ai_generated ? aiDetectedText : noSignalsText}`,
+          `${confidenceLabel}: ${labelForConfidence(report.overall_confidence, t)}`,
+          origin ? `${originLabel}: ${origin}` : '',
+          report.evidence_level === 'heuristic' ? `${evidenceLabel}: ${heuristicNote}` : '',
+          `${signalsLabel}: ${(report.signals || []).length}`,
+          signals ? `\n${signalsLabel}:\n${signals}` : '',
+          `\n${footer}`,
         ]
           .filter(Boolean)
           .join('\n');
