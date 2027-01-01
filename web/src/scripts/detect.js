@@ -158,12 +158,24 @@ export function initDetector() {
   const reportPreviews = createPreviewManager();
   bindPageHideCleanup(queuePreviews, reportPreviews);
 
-  async function buildLocalizedReport(rawReport, { frameAnalysisFailed = false } = {}) {
+  async function buildLocalizedReport(
+    rawReport,
+    { frameAnalysisFailed = false, imageWatermarkFailed = false } = {},
+  ) {
     if (!rawReport) return rawReport;
-    const localized = await localizeEngineReport(rawReport);
-    return frameAnalysisFailed
-      ? withLimitation(localized, t('video.frame_failed_detail'))
-      : localized;
+    let localized = await localizeEngineReport(rawReport);
+    if (frameAnalysisFailed) {
+      localized = withLimitation(localized, t('video.frame_failed_detail'));
+    }
+    if (imageWatermarkFailed) {
+      const rawNote = t('image.watermark_failed_detail');
+      const note =
+        rawNote && rawNote !== 'image.watermark_failed_detail'
+          ? rawNote
+          : 'Image pixel watermark analysis could not be completed. Metadata results above remain available.';
+      localized = withLimitation(localized, note);
+    }
+    return localized;
   }
 
   async function relocalizeActiveView(seq) {
@@ -171,6 +183,7 @@ export function initDetector() {
       if (!activeViewState.rawReport) return;
       const nextReport = await buildLocalizedReport(activeViewState.rawReport, {
         frameAnalysisFailed: activeViewState.frameAnalysisFailed,
+        imageWatermarkFailed: activeViewState.imageWatermarkFailed,
       });
       if (seq !== langChangeSeq) return;
       activeViewState.report = nextReport;
@@ -182,6 +195,7 @@ export function initDetector() {
           if (!entry.rawReport) return entry.report;
           return await buildLocalizedReport(entry.rawReport, {
             frameAnalysisFailed: entry.frameAnalysisFailed,
+            imageWatermarkFailed: entry.imageWatermarkFailed,
           });
         }),
       );
@@ -864,6 +878,7 @@ export function initDetector() {
             rawBaseReport: outcome.rawBaseReport,
             rawFrameReports: outcome.rawFrameReports,
             frameAnalysisFailed: outcome.frameAnalysisFailed,
+            imageWatermarkFailed: Boolean(outcome.imageWatermarkFailed),
             checkedAt: Date.now(),
           });
         } catch (error) {
@@ -878,6 +893,7 @@ export function initDetector() {
             rawBaseReport: null,
             rawFrameReports: [],
             frameAnalysisFailed: false,
+            imageWatermarkFailed: false,
             error: errorMessage,
           });
         }
@@ -1049,8 +1065,11 @@ export function initDetector() {
           const updatedEntry = {
             file,
             report: outcome.report,
-            baseReport: outcome.baseReport,
+            rawReport: outcome.rawReport,
+            rawBaseReport: outcome.rawBaseReport,
+            rawFrameReports: outcome.rawFrameReports,
             frameAnalysisFailed: outcome.frameAnalysisFailed,
+            imageWatermarkFailed: Boolean(outcome.imageWatermarkFailed),
             checkedAt: Date.now(),
           };
           results[idx] = updatedEntry;
@@ -1063,8 +1082,11 @@ export function initDetector() {
           results[idx] = {
             file,
             report: null,
-            baseReport: null,
+            rawReport: null,
+            rawBaseReport: null,
+            rawFrameReports: [],
             frameAnalysisFailed: false,
+            imageWatermarkFailed: false,
             error: errorMessage,
           };
         }
@@ -1273,6 +1295,46 @@ export function initDetector() {
     );
     throwIfAborted(signal);
 
+    if (shouldAnalyzeImageWatermark(file, rawBaseReport)) {
+      try {
+        const rawWatermarkReport = await analyzeImageWatermark(file, signal);
+        throwIfAborted(signal);
+        const rawReport = mergeImageWatermarkReport(rawBaseReport, rawWatermarkReport);
+        const report = await raceWithAbort(
+          buildLocalizedReport(rawReport, {
+            frameAnalysisFailed: false,
+            imageWatermarkFailed: false,
+          }),
+          signal,
+        );
+        throwIfAborted(signal);
+        return {
+          report,
+          rawReport,
+          rawBaseReport,
+          rawFrameReports: [],
+          frameAnalysisFailed: false,
+          imageWatermarkFailed: false,
+        };
+      } catch (error) {
+        if (isAbortError(error) || signal?.aborted) throw error;
+        if (error instanceof EngineLoadError || error?.name === 'EngineLoadError') throw error;
+        console.warn('Image watermark analysis failed', error);
+        const report = await buildLocalizedReport(rawBaseReport, {
+          frameAnalysisFailed: false,
+          imageWatermarkFailed: true,
+        });
+        return {
+          report,
+          rawReport: rawBaseReport,
+          rawBaseReport,
+          rawFrameReports: [],
+          frameAnalysisFailed: false,
+          imageWatermarkFailed: true,
+        };
+      }
+    }
+
     if (!shouldAnalyzeVideoFrames(file, rawBaseReport)) {
       const skippedDueToContainerSignals =
         isVideoEligibleForFrameAnalysis(file, rawBaseReport) &&
@@ -1291,6 +1353,7 @@ export function initDetector() {
         rawBaseReport,
         rawFrameReports: [],
         frameAnalysisFailed: false,
+        imageWatermarkFailed: false,
       };
     }
 
@@ -1322,6 +1385,158 @@ export function initDetector() {
         frameAnalysisFailed: true,
       };
     }
+  }
+
+  const IMAGE_WATERMARK_MAX_DIM = 1024;
+
+  function shouldAnalyzeImageWatermark(file, report) {
+    return (
+      report?.media_type === 'image' &&
+      isSupportedImage(file) &&
+      typeof wasmApi?.analyzeImageRgba === 'function' &&
+      !(report.signals || []).length
+    );
+  }
+
+  async function decodeImageWithElement(file, signal) {
+    throwIfAborted(signal);
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.decoding = 'async';
+    try {
+      await new Promise((resolve, reject) => {
+        let settled = false;
+        const cleanup = () => {
+          signal?.removeEventListener('abort', onAbort);
+          img.removeEventListener('load', onLoad);
+          img.removeEventListener('error', onError);
+        };
+        const finish = (fn, value) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          fn(value);
+        };
+        const onLoad = () => finish(resolve);
+        const onError = () => finish(reject, new Error('Failed to decode image'));
+        const onAbort = () => {
+          img.src = '';
+          finish(reject, createAbortError());
+        };
+        signal?.addEventListener('abort', onAbort, { once: true });
+        img.addEventListener('load', onLoad, { once: true });
+        img.addEventListener('error', onError, { once: true });
+        img.src = objectUrl;
+      });
+      throwIfAborted(signal);
+      return {
+        source: img,
+        width: img.naturalWidth || img.width,
+        height: img.naturalHeight || img.height,
+        cleanup() {
+          img.src = '';
+          URL.revokeObjectURL(objectUrl);
+        },
+      };
+    } catch (error) {
+      img.src = '';
+      URL.revokeObjectURL(objectUrl);
+      throw error;
+    }
+  }
+
+  async function decodeImageToRgba(file, signal) {
+    throwIfAborted(signal);
+    if (typeof window.__AICHECK_TEST_IMAGE_DECODER__ === 'function') {
+      return await raceWithAbort(window.__AICHECK_TEST_IMAGE_DECODER__(file, signal), signal);
+    }
+
+    let decoded = null;
+    const canvas = document.createElement('canvas');
+    try {
+      if (typeof createImageBitmap === 'function') {
+        try {
+          const bitmapPromise = createImageBitmap(file).then((bmp) => {
+            if (signal?.aborted) {
+              try {
+                bmp.close();
+              } catch {}
+            }
+            return bmp;
+          });
+          const bitmap = await raceWithAbort(bitmapPromise, signal);
+          throwIfAborted(signal);
+          decoded = {
+            source: bitmap,
+            width: bitmap.width,
+            height: bitmap.height,
+            cleanup() {
+              try {
+                bitmap.close();
+              } catch {}
+            },
+          };
+        } catch (error) {
+          if (isAbortError(error) || signal?.aborted) throw createAbortError();
+          decoded = await decodeImageWithElement(file, signal);
+        }
+      } else {
+        decoded = await decodeImageWithElement(file, signal);
+      }
+
+      throwIfAborted(signal);
+      const srcWidth = Number(decoded?.width || 0);
+      const srcHeight = Number(decoded?.height || 0);
+      if (srcWidth <= 0 || srcHeight <= 0) {
+        throw new Error('Image has no decodable dimensions');
+      }
+
+      const scale = Math.min(1, IMAGE_WATERMARK_MAX_DIM / Math.max(srcWidth, srcHeight));
+      const width = Math.max(1, Math.round(srcWidth * scale));
+      const height = Math.max(1, Math.round(srcHeight * scale));
+      canvas.width = width;
+      canvas.height = height;
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) {
+        throw new Error('2D canvas context unavailable');
+      }
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(decoded.source, 0, 0, width, height);
+      throwIfAborted(signal);
+      const imageData = ctx.getImageData(0, 0, width, height);
+      const rgba = new Uint8Array(
+        imageData.data.buffer,
+        imageData.data.byteOffset,
+        imageData.data.byteLength,
+      );
+      if (rgba.length !== width * height * 4) {
+        throw new Error('Decoded RGBA buffer size mismatch');
+      }
+      return { rgba, width, height };
+    } finally {
+      try {
+        decoded?.cleanup?.();
+      } catch {}
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
+
+  async function analyzeImageWatermark(file, signal) {
+    throwIfAborted(signal);
+    const decoded = await decodeImageToRgba(file, signal);
+    throwIfAborted(signal);
+    if (!decoded?.rgba || !decoded.width || !decoded.height) {
+      throw new Error('Image decoding returned empty RGBA data');
+    }
+    const rawReport = await runWasmCall(
+      () => wasmApi.analyzeImageRgba(decoded.rgba, Number(decoded.width), Number(decoded.height)),
+      signal,
+    );
+    throwIfAborted(signal);
+    return rawReport;
   }
 
   function isVideoEligibleForFrameAnalysis(file, report) {
@@ -1663,6 +1878,32 @@ export function initDetector() {
     }
 
     return await extractVideoFramesWithFfmpeg(file, signal, detectedDuration);
+  }
+
+  function mergeImageWatermarkReport(baseReport, watermarkReport) {
+    const watermarkSignals = watermarkReport?.signals || [];
+    const limitations = dedupe([
+      ...(baseReport.limitations || []),
+      ...(watermarkReport?.limitations || []),
+    ]);
+    if (!watermarkSignals.length) {
+      return {
+        ...baseReport,
+        limitations,
+      };
+    }
+
+    const signals = [...(baseReport.signals || []), ...watermarkSignals];
+    return {
+      ...baseReport,
+      signals,
+      limitations,
+      ai_generated: true,
+      overall_confidence: strongestConfidence(signals),
+      // Pixel watermarks are heuristics, so they never raise this to "declared".
+      evidence_level:
+        baseReport.evidence_level === 'none' ? 'heuristic' : baseReport.evidence_level,
+    };
   }
 
   function mergeFrameReports(baseReport, frameReports) {
@@ -2102,6 +2343,7 @@ export function initDetector() {
         preview: singlePreview,
         rawReport: single.rawReport || null,
         frameAnalysisFailed: Boolean(single.frameAnalysisFailed),
+        imageWatermarkFailed: Boolean(single.imageWatermarkFailed),
         checkedAt: single.checkedAt,
         entry: single,
       });
@@ -2125,6 +2367,7 @@ export function initDetector() {
       preview = null,
       rawReport = null,
       frameAnalysisFailed = false,
+      imageWatermarkFailed = false,
       checkedAt = Date.now(),
       entry = null,
     } = {},
@@ -2136,6 +2379,7 @@ export function initDetector() {
       report,
       rawReport: rawReport || null,
       frameAnalysisFailed: Boolean(frameAnalysisFailed),
+      imageWatermarkFailed: Boolean(imageWatermarkFailed),
       preview,
       checkedAt,
       entry: mode === 'history' ? null : entry,

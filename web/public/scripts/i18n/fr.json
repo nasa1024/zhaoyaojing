@@ -158,6 +158,7 @@
   "status.retry": "Réessayer",
   "video.frame_failed_detail": "L’extraction des images vidéo n’a pas pu aboutir. Les métadonnées du conteneur ci-dessus restent disponibles.",
   "video.retry_frames": "Réessayer l’analyse des images",
+  "image.watermark_failed_detail": "L’analyse des pixels de filigrane de l’image n’a pas pu aboutir. Les métadonnées ci-dessus restent disponibles.",
   "upload.zone.paste_hint": "Ctrl+V / ⌘V pris en charge · Analyse auto pour un fichier unique",
   "queue.remove_aria": "Retirer",
   "queue.clear_all": "Tout effacer",

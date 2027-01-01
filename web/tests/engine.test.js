@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import test, { mock } from 'node:test';
 
 import init, {
+  analyzeImageRgba,
   analyzeMedia,
   inspectExifXmp,
   supportedMediaCapabilities,
@@ -284,5 +285,90 @@ test('routes M4A audio through analyze_audio_report instead of video/mp4', () =>
   assert.ok(
     report.signals.some((s) => s.source === 'MP4' && s.tool === 'suno'),
     'expected MP4 container suno signal on M4A',
+  );
+});
+
+test('analyzeImageRgba detects visible corner and invisible watermarks with image-specific wording', () => {
+  // Synthetic visible corner watermark (bottom-right)
+  const w = 800;
+  const h = 600;
+  const visibleRgba = new Uint8Array(w * h * 4);
+  for (let i = 0; i < visibleRgba.length; i += 4) {
+    visibleRgba[i] = 80;
+    visibleRgba[i + 1] = 80;
+    visibleRgba[i + 2] = 80;
+    visibleRgba[i + 3] = 255;
+  }
+  for (let y = 565; y < 590; y++) {
+    for (let x = 692; x + 5 < 790; x += 7) {
+      for (let dx = 0; dx < 4; dx++) {
+        const idx = (y * w + x + dx) * 4;
+        visibleRgba[idx] = 230;
+        visibleRgba[idx + 1] = 230;
+        visibleRgba[idx + 2] = 230;
+        visibleRgba[idx + 3] = 255;
+      }
+    }
+  }
+
+  const visibleReport = analyzeImageRgba(visibleRgba, w, h);
+  assert.equal(visibleReport.mode, 'browser-image-watermark');
+  assert.equal(visibleReport.media_type, 'image');
+  assert.equal(visibleReport.evidence_level, 'heuristic');
+  assert.equal(visibleReport.ai_generated, true);
+  assert.ok(
+    visibleReport.signals.some(
+      (s) =>
+        s.source === 'WATERMARK' &&
+        s.description.includes('图片角落发现疑似可见 AI 水印') &&
+        !s.description.includes('视频帧'),
+    ),
+    'expected image-worded visible watermark signal',
+  );
+  assert.ok(
+    visibleReport.signals.every((s) => (s.details || []).every((d) => d.key !== 'frame_timestamp')),
+    'image watermark signal must not include frame_timestamp',
+  );
+
+  // Synthetic invisible watermark
+  const iw = 128;
+  const ih = 128;
+  const invisibleRgba = new Uint8Array(iw * ih * 4);
+  for (let y = 0; y < ih; y++) {
+    for (let x = 0; x < iw; x++) {
+      const blockVal = (Math.floor(x / 8) + Math.floor(y / 8)) % 2 === 0 ? 180 : 80;
+      const r = Math.min(255, blockVal + ((x + y) % 2 === 0 ? 18 : 0));
+      const g = Math.min(255, blockVal + ((x ^ y) % 3 === 0 ? 4 : 0));
+      const b = blockVal;
+      const idx = (y * iw + x) * 4;
+      invisibleRgba[idx] = r;
+      invisibleRgba[idx + 1] = g;
+      invisibleRgba[idx + 2] = b;
+      invisibleRgba[idx + 3] = 255;
+    }
+  }
+
+  const invisibleReport = analyzeImageRgba(invisibleRgba, iw, ih);
+  assert.equal(invisibleReport.evidence_level, 'heuristic');
+  assert.equal(invisibleReport.ai_generated, true);
+  assert.ok(
+    invisibleReport.signals.some(
+      (s) =>
+        s.source === 'WATERMARK' &&
+        s.description === '发现疑似隐形水印信号。' &&
+        !s.description.includes('视频帧'),
+    ),
+    'expected image-worded invisible watermark signal',
+  );
+
+  // Capabilities advertise image watermark analysis alongside video frame watermark analysis
+  const caps = supportedMediaCapabilities();
+  assert.ok(
+    caps.supported_signal_types.some((s) => /image/i.test(s) && /watermark/i.test(s)),
+    'expected image watermark capability string',
+  );
+  assert.ok(
+    caps.supported_signal_types.some((s) => /video frame/i.test(s) && /watermark/i.test(s)),
+    'expected video frame watermark capability string',
   );
 });

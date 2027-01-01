@@ -158,6 +158,7 @@
   "status.retry": "重試",
   "video.frame_failed_detail": "影片幀浮水印分析未能完成，容器元數據結果仍可查看。",
   "video.retry_frames": "重試影片幀分析",
+  "image.watermark_failed_detail": "圖片像素浮水印分析未能完成，基礎中繼資料結果仍可查看。",
   "upload.zone.paste_hint": "支援 Ctrl+V / ⌘V 貼上 · 單一檔案拖入或貼上即自動偵測",
   "queue.remove_aria": "移除",
   "queue.clear_all": "清除全部",

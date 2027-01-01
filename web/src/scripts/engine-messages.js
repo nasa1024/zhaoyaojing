@@ -113,6 +113,19 @@ const LIMITATIONS = [
     ),
   ],
   [
+    '浏览器端图片水印分析基于像素启发式特征，可能受压缩、裁剪和缩放影响。',
+    table(
+      'In-browser image watermark analysis relies on pixel heuristics and can be affected by compression, cropping and scaling.',
+      '瀏覽器端圖片浮水印分析基於像素啟發式特徵，可能受壓縮、裁切和縮放影響。',
+      'ブラウザ内の画像透かし解析はピクセルのヒューリスティックに基づいており、圧縮、トリミング、拡大縮小の影響を受けることがあります。',
+      '브라우저 이미지 워터마크 분석은 픽셀 휴리스틱에 기반하며 압축, 자르기, 크기 조정의 영향을 받을 수 있습니다.',
+      'Die Bild-Wasserzeichenanalyse im Browser beruht auf Pixel-Heuristiken und kann durch Kompression, Zuschnitt und Skalierung beeinflusst werden.',
+      'L’analyse de filigrane d’image dans le navigateur repose sur des heuristiques de pixels et peut être affectée par la compression, le recadrage et le redimensionnement.',
+      'El análisis de marcas de agua de imágenes en el navegador se basa en heurísticas de píxeles y puede verse afectado por la compresión, el recorte y el escalado.',
+      'A análise de marca d’água de imagem no navegador baseia-se em heurísticas de pixels e pode ser afetada por compressão, recorte e redimensionamento.',
+    ),
+  ],
+  [
     '音频频谱 FFT 分析仅适用于未压缩的 16-bit PCM WAV 文件，不适用于 MP3 或 M4A 压缩音频。',
     table(
       'Spectral FFT analysis applies only to uncompressed 16-bit PCM WAV files, not compressed MP3 or M4A audio.',
@@ -272,6 +285,16 @@ const SIGNAL_TEMPLATES = {
     'Posible marca de agua visible de IA en una esquina del fotograma ({0}).',
     'Possível marca d’água visível de IA em um canto do quadro ({0}).',
   ),
+  visibleImage: table(
+    'Possible visible AI watermark in an image corner ({0}).',
+    '圖片角落發現疑似可見的 AI 浮水印（{0}）。',
+    '画像の隅に、AIの可視透かしと思われる表示があります（{0}）。',
+    '이미지 모서리에 AI 표시로 보이는 워터마크가 있습니다({0}).',
+    'Mögliches sichtbares KI-Wasserzeichen in einer Bildecke ({0}).',
+    'Filigrane IA visible possible dans un coin de l’image ({0}).',
+    'Posible marca de agua visible de IA en una esquina de la imagen ({0}).',
+    'Possível marca d’água visível de IA em um canto da imagem ({0}).',
+  ),
   system: table(
     'XMP AISystemUsed records the generating system: {0}',
     'XMP AISystemUsed 記錄了生成系統：{0}',
@@ -369,6 +392,7 @@ const SIGNAL_RULES = [
   [/^视频帧 ([\d.]+)s 命中隐形水印信号。$/, 'invisibleFrame'],
   [/^发现疑似隐形水印信号。$/, 'invisible'],
   [/^视频帧角落发现疑似可见 AI 水印：(.+)。$/, 'visible'],
+  [/^图片角落发现疑似可见 AI 水印：(.+)。$/, 'visibleImage'],
   [/^XMP AISystemUsed 记录了生成系统：(.+)$/s, 'system'],
   [/^XMP 中发现 AIPromptInformation。$/, 'prompt'],
   [/^EXIF Artist 字段看起来像生成链路留下的哈希值。$/, 'artistHash'],

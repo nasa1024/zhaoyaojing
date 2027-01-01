@@ -3,6 +3,8 @@
 
 export function analyzeImage(bytes: Uint8Array, file_name?: string | null): any;
 
+export function analyzeImageRgba(rgba: Uint8Array, width: number, height: number): any;
+
 export function analyzeMedia(bytes: Uint8Array, file_name?: string | null): any;
 
 export function analyzeVideoFrameRgba(rgba: Uint8Array, width: number, height: number, timestamp_seconds: number): any;
@@ -28,6 +30,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly analyzeImage: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly analyzeImageRgba: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly analyzeMedia: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly analyzeVideoFrameRgba: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly initPanicHook: () => void;
