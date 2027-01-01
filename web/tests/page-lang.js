@@ -7,6 +7,6 @@ export async function setPageLang(page, lang) {
       .getEntriesByType('resource')
       .find((entry) => new URL(entry.name).pathname === '/scripts/i18n.js');
     const i18n = await import(name);
-    i18n.setLang(value);
+    await i18n.setLang(value);
   }, lang);
 }

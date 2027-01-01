@@ -651,7 +651,7 @@ test.describe('WCAG 2.2 SC 2.5.3 Label in Name across site and tool locales', ()
 
     await page.evaluate(async () => {
       const mod = await import('/scripts/i18n.js');
-      mod.setLang('ja');
+      await mod.setLang('ja');
     });
 
     const uploadTitle = (await page.locator('#upload-zone-title').textContent())?.trim() || '';
