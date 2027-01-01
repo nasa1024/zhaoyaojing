@@ -3259,6 +3259,144 @@ function withLangInPathname(pathname, lang) {
   return cleanPath === '/' ? `/${lang}/` : `/${lang}${cleanPath}`;
 }
 
+// ─── Video frame timeline & click-to-seek labels (merged above) ──
+const FRAME_TIMELINE_LABELS = {
+  'zh-CN': {
+    'video.timeline.title': '视频帧时间线',
+    'video.timeline.summary': '已抽样 {total} 帧 · {flagged} 帧命中',
+    'video.timeline.summary_clean': '已抽样 {total} 帧 · 未命中水印',
+    'video.timeline.status.clean': '正常',
+    'video.timeline.status.flagged': '命中',
+    'video.timeline.status.skipped': '跳过',
+    'video.timeline.seek_aria': '跳转到 {time}（{status}）',
+    'video.timeline.history_note': '历史记录不含视频本体，重新拖入原视频即可点击跳转预览。',
+    'video.timeline.skipped_notice': '容器元数据已命中信号，默认跳过视频帧抽样。',
+    'video.timeline.run_frames': '执行视频帧抽样',
+    'video.timeline.running_frames': '正在抽样视频帧…',
+  },
+  'zh-TW': {
+    'video.timeline.title': '影片影格時間線',
+    'video.timeline.summary': '已抽樣 {total} 格 · {flagged} 格命中',
+    'video.timeline.summary_clean': '已抽樣 {total} 格 · 未命中浮水印',
+    'video.timeline.status.clean': '正常',
+    'video.timeline.status.flagged': '命中',
+    'video.timeline.status.skipped': '略過',
+    'video.timeline.seek_aria': '跳轉到 {time}（{status}）',
+    'video.timeline.history_note': '歷史紀錄不含影片本體，重新拖入原影片即可點擊跳轉預覽。',
+    'video.timeline.skipped_notice': '容器元數據已命中訊號，預設略過影片影格抽樣。',
+    'video.timeline.run_frames': '執行影格抽樣',
+    'video.timeline.running_frames': '正在抽樣影格…',
+  },
+  en: {
+    'video.timeline.title': 'Frame timeline',
+    'video.timeline.summary': '{total} sampled · {flagged} flagged',
+    'video.timeline.summary_clean': '{total} sampled · all clean',
+    'video.timeline.status.clean': 'Clean',
+    'video.timeline.status.flagged': 'Flagged',
+    'video.timeline.status.skipped': 'Skipped',
+    'video.timeline.seek_aria': 'Seek to {time} ({status})',
+    'video.timeline.history_note':
+      'Saved history report — re-open the video file to enable click-to-seek.',
+    'video.timeline.skipped_notice':
+      'Frame sampling was skipped by default because container metadata already found signals.',
+    'video.timeline.run_frames': 'Run frame check',
+    'video.timeline.running_frames': 'Sampling frames…',
+  },
+  ja: {
+    'video.timeline.title': 'フレームタイムライン',
+    'video.timeline.summary': '{total}フレーム抽出 · {flagged}件検出',
+    'video.timeline.summary_clean': '{total}フレーム抽出 · 検出なし',
+    'video.timeline.status.clean': '正常',
+    'video.timeline.status.flagged': '検出',
+    'video.timeline.status.skipped': 'スキップ',
+    'video.timeline.seek_aria': '{time} へ移動（{status}）',
+    'video.timeline.history_note':
+      '履歴レポートには動画本体が含まれません。クリックシークには元ファイルを再読み込みしてください。',
+    'video.timeline.skipped_notice':
+      'コンテナメタデータで既にシグナルが検出されたため、フレーム抽出は既定でスキップされました。',
+    'video.timeline.run_frames': 'フレーム検査を実行',
+    'video.timeline.running_frames': 'フレームを抽出中…',
+  },
+  ko: {
+    'video.timeline.title': '프레임 타임라인',
+    'video.timeline.summary': '{total}개 샘플링 · {flagged}개 감지',
+    'video.timeline.summary_clean': '{total}개 샘플링 · 이상 없음',
+    'video.timeline.status.clean': '정상',
+    'video.timeline.status.flagged': '감지됨',
+    'video.timeline.status.skipped': '건너뜀',
+    'video.timeline.seek_aria': '{time} 위치로 이동 ({status})',
+    'video.timeline.history_note':
+      '저장된 기록에는 동영상 원본이 없습니다. 클릭 탐색을 사용하려면 파일을 다시 열어 주세요.',
+    'video.timeline.skipped_notice':
+      '컨테이너 메타데이터에서 이미 신호가 감지되어 프레임 샘플링이 기본으로 건너뛰어졌습니다.',
+    'video.timeline.run_frames': '프레임 검사 실행',
+    'video.timeline.running_frames': '프레임 샘플링 중…',
+  },
+  de: {
+    'video.timeline.title': 'Frame-Zeitachse',
+    'video.timeline.summary': '{total} geprüft · {flagged} auffällig',
+    'video.timeline.summary_clean': '{total} geprüft · alle unauffällig',
+    'video.timeline.status.clean': 'Unauffällig',
+    'video.timeline.status.flagged': 'Auffällig',
+    'video.timeline.status.skipped': 'Übersprungen',
+    'video.timeline.seek_aria': 'Zu {time} springen ({status})',
+    'video.timeline.history_note':
+      'Gespeicherter Verlauf — öffnen Sie die Videodatei erneut, um per Klick zu springen.',
+    'video.timeline.skipped_notice':
+      'Die Frame-Analyse wurde standardmäßig übersprungen, da Container-Metadaten bereits Signale geliefert haben.',
+    'video.timeline.run_frames': 'Frame-Prüfung starten',
+    'video.timeline.running_frames': 'Frames werden geprüft…',
+  },
+  fr: {
+    'video.timeline.title': 'Chronologie des images',
+    'video.timeline.summary': '{total} échantillonnées · {flagged} signalées',
+    'video.timeline.summary_clean': '{total} échantillonnées · rien à signaler',
+    'video.timeline.status.clean': 'RAS',
+    'video.timeline.status.flagged': 'Signalé',
+    'video.timeline.status.skipped': 'Ignoré',
+    'video.timeline.seek_aria': 'Aller à {time} ({status})',
+    'video.timeline.history_note':
+      'Rapport enregistré — rouvrez la vidéo pour activer la lecture par clic.',
+    'video.timeline.skipped_notice':
+      'L’échantillonnage des images a été ignoré par défaut car les métadonnées du conteneur ont déjà produit des signaux.',
+    'video.timeline.run_frames': 'Lancer l’analyse des images',
+    'video.timeline.running_frames': 'Échantillonnage des images…',
+  },
+  es: {
+    'video.timeline.title': 'Línea de tiempo de fotogramas',
+    'video.timeline.summary': '{total} muestreados · {flagged} marcados',
+    'video.timeline.summary_clean': '{total} muestreados · sin señales',
+    'video.timeline.status.clean': 'Limpio',
+    'video.timeline.status.flagged': 'Marcado',
+    'video.timeline.status.skipped': 'Omitido',
+    'video.timeline.seek_aria': 'Ir a {time} ({status})',
+    'video.timeline.history_note':
+      'Informe del historial — vuelve a abrir el vídeo para activar el salto con clic.',
+    'video.timeline.skipped_notice':
+      'El muestreo de fotogramas se omitió por defecto porque los metadatos del contenedor ya detectaron señales.',
+    'video.timeline.run_frames': 'Analizar fotogramas',
+    'video.timeline.running_frames': 'Muestreando fotogramas…',
+  },
+  'pt-BR': {
+    'video.timeline.title': 'Linha do tempo de quadros',
+    'video.timeline.summary': '{total} amostrados · {flagged} sinalizados',
+    'video.timeline.summary_clean': '{total} amostrados · todos limpos',
+    'video.timeline.status.clean': 'Limpo',
+    'video.timeline.status.flagged': 'Sinalizado',
+    'video.timeline.status.skipped': 'Ignorado',
+    'video.timeline.seek_aria': 'Ir para {time} ({status})',
+    'video.timeline.history_note':
+      'Relatório salvo no histórico — reabra o vídeo para ativar o clique para avançar.',
+    'video.timeline.skipped_notice':
+      'A amostragem de quadros foi ignorada por padrão porque os metadados do contêiner já encontraram sinais.',
+    'video.timeline.run_frames': 'Analisar quadros',
+    'video.timeline.running_frames': 'Amostrando quadros…',
+  },
+};
+for (const [lang, labels] of Object.entries(FRAME_TIMELINE_LABELS)) {
+  if (translations[lang]) Object.assign(translations[lang], labels);
+}
+
 function singleLangPageLang() {
   if (document.body?.dataset.singleLang !== 'true') return null;
   const declaredLang = document.documentElement.lang;
