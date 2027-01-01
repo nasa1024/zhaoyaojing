@@ -1,4 +1,11 @@
 import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REAL_MP4_FIXTURE = path.join(__dirname, '../public/samples/signed-video.mp4');
+const FFMPEG_CORE_ESM_DIR = path.join(__dirname, '../node_modules/@ffmpeg/core/dist/esm');
 
 test.use({ locale: 'zh-CN' });
 
@@ -604,4 +611,123 @@ test('cancels an active multi-file batch mid-run and preserves completed partial
   await expect(page.locator('#report')).toContainText('first-fast.png');
   await expect(page.locator('#file-meta .file-chip')).toHaveCount(2);
   await expect(page.locator('#analyze-btn')).toBeEnabled();
+});
+
+test('defers video file.arrayBuffer() reads until FFmpeg fallback across native scan, retry, and fallback', async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const realMp4Buffer = fs.readFileSync(REAL_MP4_FIXTURE);
+  let serveLocalFfmpeg = false;
+  let ffmpegRequests = 0;
+
+  await page.route(/https:\/\/(unpkg\.com|cdn\.jsdelivr\.net)\/.*@ffmpeg/, async (route) => {
+    ffmpegRequests += 1;
+    const url = route.request().url();
+    if (serveLocalFfmpeg && url.endsWith('/ffmpeg-core.js')) {
+      await route.fulfill({
+        status: 200,
+        headers: { 'access-control-allow-origin': '*' },
+        contentType: 'application/javascript',
+        body: fs.readFileSync(path.join(FFMPEG_CORE_ESM_DIR, 'ffmpeg-core.js')),
+      });
+      return;
+    }
+    if (serveLocalFfmpeg && url.endsWith('/ffmpeg-core.wasm')) {
+      await route.fulfill({
+        status: 200,
+        headers: { 'access-control-allow-origin': '*' },
+        contentType: 'application/wasm',
+        body: fs.readFileSync(path.join(FFMPEG_CORE_ESM_DIR, 'ffmpeg-core.wasm')),
+      });
+      return;
+    }
+    await route.abort('failed');
+  });
+
+  await page.addInitScript(() => {
+    window.__AICHECK_LOADER_CONFIG__ = {
+      wasmRetryDelayMs: 20,
+      ffmpegTimeoutMs: 5000,
+    };
+    window.__fileArrayBufferCalls = 0;
+    const origArrayBuffer = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function (...args) {
+      window.__fileArrayBufferCalls += 1;
+      return origArrayBuffer.apply(this, args);
+    };
+
+    window.__failNativeCanvas = false;
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (...args) {
+      if (window.__failNativeCanvas && args[0] === '2d') {
+        return null;
+      }
+      return origGetContext.apply(this, args);
+    };
+  });
+
+  await page.goto('/');
+  await expect(page.locator('#status')).toContainText('就绪');
+
+  await page.setInputFiles('#file-input', {
+    name: 'clean-video.mp4',
+    mimeType: 'video/mp4',
+    buffer: realMp4Buffer,
+  });
+
+  // 1. Initial native video scan: exactly one arrayBuffer() read (for WASM metadata only).
+  await page.locator('#analyze-btn').click();
+  await expect(
+    page.locator('#report').getByText('视频帧 1.0s 命中隐形水印信号。').first(),
+  ).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(page.locator('#status')).toContainText('分析完成。');
+  expect(ffmpegRequests).toBe(0);
+  expect(await page.evaluate(() => window.__fileArrayBufferCalls)).toBe(1);
+
+  // 2. Failed initial frame extraction + native retry:
+  //    - Failed FFmpeg load does not allocate arrayBuffer() (initial scan still reads once).
+  //    - Native retry reads arrayBuffer() zero times.
+  await page.evaluate(() => {
+    window.__fileArrayBufferCalls = 0;
+    window.__failNativeCanvas = true;
+  });
+  await page.locator('#analyze-btn').click();
+  const retryBtn = page.locator('#status button');
+  await expect(retryBtn).toBeVisible({ timeout: 15000 });
+  expect(ffmpegRequests).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.__fileArrayBufferCalls)).toBe(1);
+
+  await page.evaluate(() => {
+    window.__fileArrayBufferCalls = 0;
+    window.__failNativeCanvas = false;
+  });
+  await retryBtn.click();
+  await expect(
+    page.locator('#report').getByText('视频帧 1.0s 命中隐形水印信号。').first(),
+  ).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(page.locator('#status')).toContainText('分析完成。');
+  expect(await page.evaluate(() => window.__fileArrayBufferCalls)).toBe(0);
+
+  // 3. FFmpeg fallback: lazily calls file.arrayBuffer() once after getFfmpeg() resolves
+  //    (total 2 calls on full scan: 1 for WASM metadata + 1 for FFmpeg writeFile).
+  serveLocalFfmpeg = true;
+  ffmpegRequests = 0;
+  await page.evaluate(() => {
+    window.__fileArrayBufferCalls = 0;
+    window.__failNativeCanvas = true;
+  });
+  await page.locator('#analyze-btn').click();
+  await expect(
+    page.locator('#report').getByText('视频帧 1.0s 命中隐形水印信号。').first(),
+  ).toBeVisible({
+    timeout: 45000,
+  });
+  await expect(page.locator('#status')).toContainText('分析完成。');
+  expect(ffmpegRequests).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.__fileArrayBufferCalls)).toBe(2);
 });

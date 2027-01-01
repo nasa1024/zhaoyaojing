@@ -35,6 +35,7 @@ import {
   bindPageHideCleanup,
   renderMediaThumbHtml,
 } from './preview-manager.js';
+import { runWithFocusHandoff } from './focus-handoff.js';
 import { publicScriptUrl } from '../config/public-scripts.js';
 
 const i18nModuleUrl = publicScriptUrl('i18n.js');
@@ -477,7 +478,9 @@ export function initDetector() {
     activeUrlAbortController = null;
     isFetchingUrl = false;
     controller.abort(reason);
-    syncAnalyzeButton();
+    syncAnalyzeButton({
+      focusFallbacks: [urlInputEl, urlLoadBtn, analyzeBtn, fileInput],
+    });
     if (reason === 'user') {
       const spec = statusForUrlError(new MediaUrlError('aborted', 'Fetch aborted.'));
       setStatus(t(spec.messageKey), spec);
@@ -515,12 +518,21 @@ export function initDetector() {
       if (activeUrlAbortController === controller) {
         activeUrlAbortController = null;
         isFetchingUrl = false;
-        syncAnalyzeButton();
+        if (!fetchedFile) {
+          syncAnalyzeButton({
+            focusFallbacks: [urlInputEl, urlLoadBtn, analyzeBtn, fileInput],
+          });
+        }
       }
     }
 
     if (fetchedFile) {
       appendFilesToQueue([fetchedFile], { inputSource, autoRunSingle: true });
+      if (!isAnalyzing && cancelBtn && !cancelBtn.classList.contains('hidden')) {
+        syncAnalyzeButton({
+          focusFallbacks: [urlInputEl, urlLoadBtn, analyzeBtn, fileInput],
+        });
+      }
     }
   }
 
@@ -668,8 +680,12 @@ export function initDetector() {
 
     fileInput.value = '';
     const hasSkips = unsupported.length > 0 || duplicates.length > 0;
+    const willAutoRun =
+      !hasSkips && autoRunSingle && wasEmpty && added.length === 1 && !isAnalyzing;
     renderSelectedFiles(selectedFiles, { updateStatus: !hasSkips });
-    syncAnalyzeButton();
+    if (!willAutoRun) {
+      syncAnalyzeButton();
+    }
 
     if (hasSkips) {
       const details = buildSkipDetails(unsupported, duplicates);
@@ -1111,9 +1127,7 @@ export function initDetector() {
         throwIfAborted(signal);
         const rawBase = entry.rawBaseReport || entry.rawReport;
         try {
-          const bytes = new Uint8Array(await raceWithAbort(entry.file.arrayBuffer(), signal));
-          throwIfAborted(signal);
-          const rawFrameReports = await analyzeVideoFrames(entry.file, bytes, signal);
+          const rawFrameReports = await analyzeVideoFrames(entry.file, signal);
           throwIfAborted(signal);
           entry.rawFrameReports = rawFrameReports;
           entry.rawReport = mergeFrameReports(rawBase, rawFrameReports);
@@ -1190,9 +1204,7 @@ export function initDetector() {
       throwIfAborted(signal);
 
       const rawBase = entry.rawBaseReport || entry.rawReport || entry.report;
-      const bytes = new Uint8Array(await raceWithAbort(entry.file.arrayBuffer(), signal));
-      throwIfAborted(signal);
-      const rawFrameReports = await analyzeVideoFrames(entry.file, bytes, signal);
+      const rawFrameReports = await analyzeVideoFrames(entry.file, signal);
       throwIfAborted(signal);
       entry.rawFrameReports = rawFrameReports;
       entry.rawReport = mergeFrameReports(rawBase, rawFrameReports);
@@ -1283,11 +1295,7 @@ export function initDetector() {
     }
 
     try {
-      // bytes.buffer may have been transferred to the WASM worker; re-read from file
-      // only when video frame extraction actually runs (matching retryVideoFrames).
-      const videoBytes = new Uint8Array(await raceWithAbort(file.arrayBuffer(), signal));
-      throwIfAborted(signal);
-      const rawFrameReports = await analyzeVideoFrames(file, videoBytes, signal);
+      const rawFrameReports = await analyzeVideoFrames(file, signal);
       throwIfAborted(signal);
       const rawReport = mergeFrameReports(rawBaseReport, rawFrameReports);
       const report = await raceWithAbort(
@@ -1328,9 +1336,9 @@ export function initDetector() {
     return isVideoEligibleForFrameAnalysis(file, report) && !(report.signals || []).length;
   }
 
-  async function analyzeVideoFrames(file, bytes, signal) {
+  async function analyzeVideoFrames(file, signal) {
     throwIfAborted(signal);
-    const frames = await extractVideoFrames(file, bytes, signal);
+    const frames = await extractVideoFrames(file, signal);
     throwIfAborted(signal);
     const rawReports = [];
     for (const frame of frames) {
@@ -1538,7 +1546,7 @@ export function initDetector() {
     }
   }
 
-  async function extractVideoFramesWithFfmpeg(file, bytes, signal, duration = Number.NaN) {
+  async function extractVideoFramesWithFfmpeg(file, signal, duration = Number.NaN) {
     throwIfAborted(signal);
     let activeFfmpeg = null;
     const onAbort = () => {
@@ -1561,6 +1569,8 @@ export function initDetector() {
       const timestamps = computeSampleTimestamps(duration);
       const frames = [];
 
+      const bytes = new Uint8Array(await raceWithAbort(file.arrayBuffer(), signal));
+      throwIfAborted(signal);
       await raceWithAbort(ffmpeg.writeFile(inputName, bytes), signal);
       try {
         for (const timestampSeconds of timestamps) {
@@ -1626,11 +1636,11 @@ export function initDetector() {
     }
   }
 
-  async function extractVideoFrames(file, bytes, signal) {
+  async function extractVideoFrames(file, signal) {
     throwIfAborted(signal);
     if (typeof window.__AICHECK_TEST_FRAME_EXTRACTOR__ === 'function') {
       return await raceWithAbort(
-        window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, bytes, signal),
+        window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, null, signal),
         signal,
       );
     }
@@ -1652,7 +1662,7 @@ export function initDetector() {
       console.warn('Native video frame extraction failed; falling back to FFmpeg', error);
     }
 
-    return await extractVideoFramesWithFfmpeg(file, bytes, signal, detectedDuration);
+    return await extractVideoFramesWithFfmpeg(file, signal, detectedDuration);
   }
 
   function mergeFrameReports(baseReport, frameReports) {
@@ -2236,18 +2246,25 @@ export function initDetector() {
     });
   }
 
-  function syncAnalyzeButton() {
+  function syncAnalyzeButton({ focusFallbacks } = {}) {
     const busy = isAnalyzing || isFetchingUrl;
-    analyzeBtn.disabled = !selectedFiles.length || busy;
-    analyzeBtn.textContent = isAnalyzing ? t('btn.running') : t('btn.idle');
-    if (cancelBtn) {
-      cancelBtn.classList.toggle('hidden', !busy);
-      cancelBtn.disabled = !busy;
-      cancelBtn.textContent = t('btn.cancel');
-    }
-    syncQueueControls();
-    syncUrlControls();
-    syncRetryControls();
+    const fallbacks = focusFallbacks || [analyzeBtn, urlInputEl, urlLoadBtn, fileInput];
+    runWithFocusHandoff({
+      control: cancelBtn,
+      fallbacks,
+      update: () => {
+        analyzeBtn.disabled = !selectedFiles.length || busy;
+        analyzeBtn.textContent = isAnalyzing ? t('btn.running') : t('btn.idle');
+        if (cancelBtn) {
+          cancelBtn.classList.toggle('hidden', !busy);
+          cancelBtn.disabled = !busy;
+          cancelBtn.textContent = t('btn.cancel');
+        }
+        syncQueueControls();
+        syncUrlControls();
+        syncRetryControls();
+      },
+    });
   }
 
   function isSupportedMedia(file) {
