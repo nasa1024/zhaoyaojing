@@ -57,16 +57,20 @@ export function saveHistory(results) {
   const validResults = (results || []).filter((entry) => entry && !entry.error && entry.report);
   if (!validResults.length) return;
   const existing = loadHistoryRaw();
-  const newItems = validResults.map(({ file, report, checkedAt }) => ({
-    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`,
-    name: file.name,
-    size: file.size,
-    confidence: report.overall_confidence || 'none',
-    ai: report.ai_generated,
-    signals: (report.signals || []).length,
-    ts: checkedAt ?? Date.now(),
-    report,
-  }));
+  const newItems = validResults.map(
+    ({ file, report, rawReport, frameAnalysisFailed, checkedAt }) => ({
+      id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`,
+      name: file.name,
+      size: file.size,
+      confidence: report.overall_confidence || 'none',
+      ai: report.ai_generated,
+      signals: (report.signals || []).length,
+      ts: checkedAt ?? Date.now(),
+      report,
+      ...(rawReport ? { rawReport } : {}),
+      ...(frameAnalysisFailed ? { frameAnalysisFailed: true } : {}),
+    }),
+  );
   const merged = [...newItems, ...existing].slice(0, HISTORY_MAX);
   try {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(merged));
@@ -120,6 +124,7 @@ export function renderHistory(options) {
     t,
     locale = 'en',
     renderSingleReport,
+    localizeReport = null,
     clearBtnEl = null,
     exportBtnEls = [],
     announce = null,
@@ -197,12 +202,22 @@ export function renderHistory(options) {
   historyListEl.innerHTML = notesHtml + rowsHtml;
 
   historyListEl.querySelectorAll('.history-item').forEach((el) => {
-    const openHistoryItem = () => {
+    const openHistoryItem = async () => {
       const item = findHistoryItem(el.dataset.historyKey);
-      if (!item?.report) return;
+      if (!item?.report && !item?.rawReport) return;
       emptyStateEl.classList.add('hidden');
       reportEl.classList.remove('hidden');
-      renderSingleReport(item.report, { mode: 'history', checkedAt: item.ts });
+      const frameAnalysisFailed = Boolean(item.frameAnalysisFailed);
+      const resolvedReport =
+        item.rawReport && typeof localizeReport === 'function'
+          ? await localizeReport(item.rawReport, { frameAnalysisFailed })
+          : item.report;
+      renderSingleReport(resolvedReport, {
+        mode: 'history',
+        checkedAt: item.ts,
+        rawReport: item.rawReport || null,
+        frameAnalysisFailed,
+      });
       reportEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       if (typeof announce === 'function') {
         const recalledTpl = t?.('history.recalled') || 'Loaded report for {name}.';

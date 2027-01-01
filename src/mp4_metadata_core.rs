@@ -131,10 +131,24 @@ pub(crate) fn inspect(data: &[u8]) -> Mp4Inspection {
     }
 
     let (major_brand, minor_version, compatible_brands) = parse_ftyp(data);
-    let ilst_entries = extract_ilst_entries(data);
-    let hits = detect(data);
+    let top_level_boxes = find_boxes(data, 0, data.len());
+    let ilst_entries = top_level_boxes
+        .iter()
+        .find(|b| &b.box_type == b"moov")
+        .and_then(|b| data.get(b.content_start..b.box_end))
+        .map(extract_ilst_entries_from_moov)
+        .unwrap_or_default();
+    let mdat_prefix = top_level_boxes
+        .iter()
+        .find(|b| &b.box_type == b"mdat")
+        .and_then(|b| {
+            let scan_end = b.box_end.min(b.content_start.saturating_add(1_048_576));
+            data.get(b.content_start..scan_end)
+        });
+    let hits = detect_from_parts(&ilst_entries, mdat_prefix);
     let mut boxes = Vec::new();
     summarize_boxes(data, 0, data.len(), "", 0, &mut boxes);
+    let has_c2pa_or_jumbf_text = has_c2pa_or_jumbf_text_in_boxes(data, &top_level_boxes);
     Mp4Inspection {
         major_brand,
         minor_version,
@@ -142,9 +156,7 @@ pub(crate) fn inspect(data: &[u8]) -> Mp4Inspection {
         boxes,
         ilst_entries,
         hits,
-        has_c2pa_or_jumbf_text: contains_ascii_case(data, b"c2pa")
-            || contains_ascii_case(data, b"jumbf")
-            || contains_ascii_case(data, b"manifest"),
+        has_c2pa_or_jumbf_text,
     }
 }
 
@@ -318,8 +330,31 @@ fn contains_ascii_case(data: &[u8], needle: &[u8]) -> bool {
     if needle.is_empty() || data.len() < needle.len() {
         return false;
     }
-    data.windows(needle.len())
-        .any(|window| window.eq_ignore_ascii_case(needle))
+    let first = needle[0];
+    let lower = first.to_ascii_lowercase();
+    let upper = first.to_ascii_uppercase();
+    let max_start = data.len() - needle.len();
+    memchr::memchr2_iter(lower, upper, &data[..=max_start])
+        .any(|pos| data[pos..pos + needle.len()].eq_ignore_ascii_case(needle))
+}
+
+#[allow(dead_code)]
+fn has_c2pa_or_jumbf_text_in_boxes(data: &[u8], top_level_boxes: &[BoxInfo]) -> bool {
+    for item in top_level_boxes {
+        if &item.box_type == b"mdat" {
+            continue;
+        }
+        let Some(box_slice) = data.get(item.box_start..item.box_end) else {
+            continue;
+        };
+        if contains_ascii_case(box_slice, b"c2pa")
+            || contains_ascii_case(box_slice, b"jumbf")
+            || contains_ascii_case(box_slice, b"manifest")
+        {
+            return true;
+        }
+    }
+    false
 }
 
 pub(crate) fn parse_ilst_standard(data: &[u8], start: usize, end: usize) -> Vec<(String, String)> {
@@ -932,5 +967,162 @@ mod tests {
         assert!(find_boxes(&buf, buf.len(), 0).is_empty());
         assert!(find_boxes(&buf, usize::MAX - 4, usize::MAX).is_empty());
         assert!(read_u32_be(&buf, usize::MAX - 2).is_none());
+    }
+
+    #[test]
+    fn test_contains_ascii_case_memchr2_cases() {
+        assert!(!contains_ascii_case(b"c2pa", b""));
+        assert!(!contains_ascii_case(b"c2p", b"c2pa"));
+        assert!(contains_ascii_case(b"c2pa", b"c2pa"));
+        assert!(contains_ascii_case(b"prefix C2Pa suffix", b"c2pa"));
+        assert!(contains_ascii_case(b"xxJUMBF", b"jumbf"));
+        assert!(contains_ascii_case(b"MaNiFeSt_store", b"manifest"));
+        assert!(!contains_ascii_case(b"c2p_c2p_c2p", b"c2pa"));
+        assert!(contains_ascii_case(b"ccc2pa", b"c2pa"));
+    }
+
+    #[test]
+    fn test_inspect_detects_c2pa_jumbf_manifest_in_uuid_and_moov() {
+        for (marker, mixed_case) in [
+            (b"c2pa".as_slice(), b"C2Pa".as_slice()),
+            (b"jumbf".as_slice(), b"JuMbF".as_slice()),
+            (b"manifest".as_slice(), b"MaNiFeSt".as_slice()),
+        ] {
+            // Marker inside top-level uuid box
+            for needle in [marker, mixed_case] {
+                let mut mp4 = build_mp4_box(b"ftyp", b"isom\0\0\0\0isommp42");
+                mp4.extend_from_slice(&build_mp4_box(b"mdat", &[0u8; 64]));
+                let mut uuid_payload = vec![0xAAu8; 16];
+                uuid_payload.extend_from_slice(b"header:");
+                uuid_payload.extend_from_slice(needle);
+                mp4.extend_from_slice(&build_mp4_box(b"uuid", &uuid_payload));
+
+                let inspection = inspect(&mp4);
+                assert!(
+                    inspection.has_c2pa_or_jumbf_text,
+                    "expected uuid marker {:?} to be detected",
+                    std::str::from_utf8(needle)
+                );
+            }
+
+            // Marker inside moov box
+            let mut mp4 = build_mp4_box(b"ftyp", b"isom\0\0\0\0isommp42");
+            let moov_payload = build_mp4_box(b"udta", mixed_case);
+            mp4.extend_from_slice(&build_mp4_box(b"moov", &moov_payload));
+            mp4.extend_from_slice(&build_mp4_box(b"mdat", &[0u8; 64]));
+
+            let inspection = inspect(&mp4);
+            assert!(
+                inspection.has_c2pa_or_jumbf_text,
+                "expected moov marker {:?} to be detected",
+                std::str::from_utf8(mixed_case)
+            );
+        }
+    }
+
+    #[test]
+    fn test_inspect_skips_markers_only_in_mdat_but_preserves_vendor_hits() {
+        let mut mdat_payload = Vec::new();
+        mdat_payload.extend_from_slice(b"\0\0\0\x0a\x06\x05kling-ai");
+        mdat_payload.extend_from_slice(b"c2pa jumbf manifest C2PA JUMBF MANIFEST");
+
+        let mut data_payload = vec![0u8; 8];
+        data_payload.extend_from_slice(b"Runway Gen-3");
+        let ilst_item = build_mp4_box(
+            &[0xa9, b't', b'o', b'o'],
+            &build_mp4_box(b"data", &data_payload),
+        );
+        let (_, mut mp4) = wrap_ilst_in_mp4(&ilst_item);
+        mp4.extend_from_slice(&build_mp4_box(b"mdat", &mdat_payload));
+
+        let inspection = inspect(&mp4);
+        assert!(
+            !inspection.has_c2pa_or_jumbf_text,
+            "markers inside mdat must not trigger has_c2pa_or_jumbf_text"
+        );
+        assert_eq!(
+            inspection.ilst_entries,
+            vec![("\u{a9}too".to_string(), "Runway Gen-3".to_string())]
+        );
+        assert!(inspection
+            .hits
+            .iter()
+            .any(|h| h.tool.as_deref() == Some("runway")));
+        assert!(inspection
+            .hits
+            .iter()
+            .any(|h| h.tool.as_deref() == Some("kling")));
+    }
+
+    #[test]
+    fn test_inspect_handles_multiple_mdats_and_extended_64bit_boxes() {
+        // Fragmented MP4 with multiple mdat boxes (including 64-bit extended size)
+        // and no markers outside mdat.
+        let mut mp4 = build_mp4_box(b"ftyp", b"isom\0\0\0\0isommp42");
+        let ext_mdat_payload = b"c2pa jumbf manifest inside extended mdat";
+        mp4.extend_from_slice(&build_mp4_ext_box(
+            b"mdat",
+            (16 + ext_mdat_payload.len()) as u64,
+            ext_mdat_payload,
+        ));
+        mp4.extend_from_slice(&build_mp4_box(b"moof", b"fragment-header"));
+        mp4.extend_from_slice(&build_mp4_box(b"mdat", b"MANIFEST in second mdat"));
+
+        let inspection = inspect(&mp4);
+        assert!(!inspection.has_c2pa_or_jumbf_text);
+
+        // Adding a trailing extended 64-bit uuid box with a marker is detected.
+        let trailing_uuid_payload = b"0123456789abcdef_JUMBF_payload";
+        mp4.extend_from_slice(&build_mp4_ext_box(
+            b"uuid",
+            (16 + trailing_uuid_payload.len()) as u64,
+            trailing_uuid_payload,
+        ));
+
+        let inspection = inspect(&mp4);
+        assert!(inspection.has_c2pa_or_jumbf_text);
+
+        // Trailing size == 0 (extends to EOF) uuid box is also scanned.
+        let mut eof_mp4 = build_mp4_box(b"ftyp", b"isom\0\0\0\0isommp42");
+        eof_mp4.extend_from_slice(&build_mp4_box(b"mdat", b"c2pa inside mdat"));
+        eof_mp4.extend_from_slice(&0u32.to_be_bytes());
+        eof_mp4.extend_from_slice(b"uuid");
+        eof_mp4.extend_from_slice(b"0123456789abcdef_C2PA_eof");
+        assert!(inspect(&eof_mp4).has_c2pa_or_jumbf_text);
+    }
+
+    #[test]
+    fn test_inspect_large_mdat_buffer_skips_payload() {
+        let mdat_len = 50 * 1_048_576usize;
+        let mut data_payload = vec![0u8; 8];
+        data_payload.extend_from_slice(b"Lavf60.16.100");
+        let ilst_item = build_mp4_box(
+            &[0xa9, b't', b'o', b'o'],
+            &build_mp4_box(b"data", &data_payload),
+        );
+        let (_, moov_mp4) = wrap_ilst_in_mp4(&ilst_item);
+        let moov_only = &moov_mp4[12..]; // strip 12-byte ftyp box
+
+        let mut mp4 = Vec::with_capacity(12 + 8 + mdat_len + moov_only.len());
+        mp4.extend_from_slice(&build_mp4_box(b"ftyp", b"isom"));
+        mp4.extend_from_slice(&((8 + mdat_len) as u32).to_be_bytes());
+        mp4.extend_from_slice(b"mdat");
+        mp4.resize(mp4.len() + mdat_len, b'x');
+        mp4.extend_from_slice(moov_only);
+
+        let start = std::time::Instant::now();
+        let inspection = inspect(&mp4);
+        let elapsed = start.elapsed();
+
+        assert!(!inspection.has_c2pa_or_jumbf_text);
+        assert_eq!(
+            inspection.ilst_entries,
+            vec![("\u{a9}too".to_string(), "Lavf60.16.100".to_string())]
+        );
+        assert!(inspection.hits.is_empty());
+        eprintln!(
+            "[perf] 50 MiB synthetic MP4 mp4_metadata_core::inspect completed in {:?}",
+            elapsed
+        );
     }
 }

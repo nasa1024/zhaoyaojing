@@ -102,7 +102,7 @@ test('batch summary renders filter pills, export buttons, zero duplicate receipt
   await expect(page.locator('#export-csv-btn')).toBeVisible();
   await expect(page.locator('#export-json-btn')).toBeVisible();
 
-  for (const key of ['all', 'ai', 'none', 'high', 'medium', 'low']) {
+  for (const key of ['all', 'ai', 'none', 'high', 'medium', 'low', 'error']) {
     await expect(page.locator(`.batch-filter-pill[data-batch-filter="${key}"]`)).toBeVisible();
   }
   await expect(page.locator('[data-batch-visible-count]')).toContainText('Showing 3 of 3 files');
@@ -332,6 +332,187 @@ test('switching language re-renders batch labels and preserves active filter and
   ).toHaveText('Copy text summary');
 });
 
+test('non-English batch clipboard copy, live langchange, and cross-locale history recall localize engine findings', async ({
+  page,
+}) => {
+  const rawEngineReports = {
+    'engine-ai.png': {
+      ai_generated: true,
+      overall_confidence: 'high',
+      file_name: 'engine-ai.png',
+      mime_type: 'image/png',
+      media_type: 'image',
+      mode: 'browser-image',
+      evidence_level: 'heuristic',
+      provenance: { state: 'unsigned', manifest: null },
+      signals: [
+        {
+          source: 'XMP',
+          confidence: 'high',
+          tool: 'Midjourney',
+          description: 'XMP AISystemUsed 记录了生成系统：Midjourney',
+          details: [{ key: 'GPS', value: '35.68,139.76' }],
+        },
+      ],
+      limitations: ['这不是万能 AI 鉴定器，只基于元数据、水印和启发式信号判断。'],
+    },
+    'engine-clean.jpg': {
+      ai_generated: false,
+      overall_confidence: 'none',
+      file_name: 'engine-clean.jpg',
+      mime_type: 'image/jpeg',
+      media_type: 'image',
+      mode: 'browser-image',
+      provenance: { state: 'unsigned', manifest: null },
+      signals: [],
+      limitations: ['未检测到 AI 信号，不等于文件一定不是 AI 生成。'],
+    },
+  };
+
+  await page.addInitScript(() => {
+    window.__copiedTexts = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: (text) => {
+          window.__copiedTexts.push(text);
+          return Promise.resolve();
+        },
+      },
+    });
+  });
+
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        const reports = ${JSON.stringify(rawEngineReports)};
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeImage(bytes, name) { return reports[name] || reports['engine-clean.jpg']; }
+        export async function analyzeMedia(bytes, name) { return reports[name] || reports['engine-clean.jpg']; }
+      `,
+    });
+  });
+
+  // 1. Run batch analysis on Japanese route (/ja/)
+  await page.goto('/ja/');
+  await page.setInputFiles('#file-input', [
+    { name: 'engine-ai.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) },
+    { name: 'engine-clean.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([255, 216, 255, 224]) },
+  ]);
+  await page.locator('#analyze-btn').click();
+  await expect(page.locator('.batch-summary')).toBeVisible();
+  await expect(page.locator('#report')).toContainText(
+    'XMP AISystemUsed に生成システムの記録があります：Midjourney',
+  );
+  await expect(page.locator('#report')).toContainText('万能なAI判定器ではありません');
+
+  // 2. Copy batch summary on /ja/ -> Japanese labels, verdicts, confidence, heuristic note, and signals
+  await page.locator('#share-btn').click();
+  const jaCopied = await page.evaluate(() => window.__copiedTexts.at(-1));
+  expect(jaCopied).toContain('ファイル: engine-ai.png');
+  expect(jaCopied).toContain('結果: AI シグナルを検出');
+  expect(jaCopied).toContain('信頼度: 高');
+  expect(jaCopied).toContain('根拠: ヒューリスティックな手がかりのみ（ファイルによる申告なし）');
+  expect(jaCopied).toContain('[高] XMP AISystemUsed に生成システムの記録があります：Midjourney');
+  expect(jaCopied).toContain('結果: AI シグナルなし');
+  expect(jaCopied).toContain('AICheck365 によりローカル解析');
+  expect(jaCopied).not.toContain('AI signals detected');
+  expect(jaCopied).not.toContain('No AI signals found');
+  expect(jaCopied).not.toContain('35.68,139.76');
+
+  // 3. Copy receipt text from first batch item on /ja/ -> Japanese receipt
+  const firstReceipt = page.locator('.batch-item').first().locator('.receipt-actions');
+  await firstReceipt.locator('button[data-act="text"]').click();
+  const jaReceiptText = await page.evaluate(() => window.__copiedTexts.at(-1));
+  expect(jaReceiptText).toContain('AICheck365 — シグナル受領書');
+  expect(jaReceiptText).toContain('処理方式: ブラウザ内ローカル処理のみ');
+  expect(jaReceiptText).not.toContain('SIGNAL RECEIPT');
+
+  // 4. Verify saved history persisted rawReport, and add a legacy history record lacking rawReport
+  await page.evaluate(() => {
+    const items = JSON.parse(localStorage.getItem('aicheck_history') || '[]');
+    items.push({
+      name: 'legacy-record.jpg',
+      size: 1024,
+      confidence: 'none',
+      ai: false,
+      signals: 0,
+      ts: Date.now() - 120_000,
+      report: {
+        ai_generated: false,
+        overall_confidence: 'none',
+        file_name: 'legacy-record.jpg',
+        mime_type: 'image/jpeg',
+        media_type: 'image',
+        provenance: { state: 'unsigned', manifest: null },
+        signals: [],
+        limitations: ['Legacy limitation text'],
+      },
+    });
+    localStorage.setItem('aicheck_history', JSON.stringify(items));
+  });
+
+  // 5. Navigate to French route (/fr/) and recall the newly saved history item -> localized to French
+  await page.goto('/fr/');
+  const savedItemBtn = page.locator('#history-list .history-item', { hasText: 'engine-ai.png' });
+  await expect(savedItemBtn).toBeVisible();
+  await savedItemBtn.click();
+  await expect(page.locator('#report')).toContainText(
+    'XMP AISystemUsed indique le système de génération : Midjourney',
+  );
+  await expect(page.locator('#report')).toContainText('Ce n’est pas un détecteur d’IA universel');
+
+  // 6. Legacy history record without rawReport still opens cleanly on /fr/
+  const legacyBtn = page.locator('#history-list .history-item', { hasText: 'legacy-record.jpg' });
+  await expect(legacyBtn).toBeVisible();
+  await legacyBtn.click();
+  await expect(page.locator('#report .case-file-name')).toHaveText('legacy-record.jpg');
+  await expect(page.locator('#report')).toContainText('Legacy limitation text');
+
+  // 7. On root route (/), recall saved history item and switch languages live via langchange
+  await page.goto('/');
+  const rootHistoryBtn = page.locator('#history-list .history-item', { hasText: 'engine-ai.png' });
+  await expect(rootHistoryBtn).toBeVisible();
+  await rootHistoryBtn.click();
+  await expect(page.locator('#report')).toContainText(
+    'XMP AISystemUsed 记录了生成系统：Midjourney',
+  );
+  await expect(page.locator('#report')).toContainText('这不是万能 AI 鉴定器');
+
+  await setPageLang(page, 'de');
+  await expect(page.locator('#report')).toContainText(
+    'XMP AISystemUsed nennt das erzeugende System: Midjourney',
+  );
+  await expect(page.locator('#report')).toContainText('Kein universeller KI-Detektor');
+
+  // 8. Run a batch on root route (/) and switch languages live via langchange -> batch signals & copy update
+  await page.setInputFiles('#file-input', [
+    { name: 'engine-ai.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) },
+    { name: 'engine-clean.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([255, 216, 255, 224]) },
+  ]);
+  await page.locator('#analyze-btn').click();
+  await expect(page.locator('.batch-summary')).toBeVisible();
+  await expect(page.locator('#report')).toContainText(
+    'XMP AISystemUsed nennt das erzeugende System: Midjourney',
+  );
+
+  await setPageLang(page, 'zh-CN');
+  await expect(page.locator('#report')).toContainText(
+    'XMP AISystemUsed 记录了生成系统：Midjourney',
+  );
+  await expect(page.locator('#report')).toContainText('这不是万能 AI 鉴定器');
+
+  await page.locator('#share-btn').click();
+  const zhCopied = await page.evaluate(() => window.__copiedTexts.at(-1));
+  expect(zhCopied).toContain('文件: engine-ai.png');
+  expect(zhCopied).toContain('结果: 检测到 AI 信号');
+  expect(zhCopied).toContain('置信度: 高');
+  expect(zhCopied).toContain('[高] XMP AISystemUsed 记录了生成系统：Midjourney');
+  expect(zhCopied).toContain('由 AICheck365 本地分析');
+});
+
 test('mixed drop, duplicate skips, and busy-state drop show explicit rejection notices', async ({
   page,
 }) => {
@@ -518,4 +699,341 @@ test('all-failed batch shows batch error summary and individual error rows inste
   await expect(page.locator('.batch-item-error-msg').first()).toContainText(
     'Corrupt payload <img src=x onerror=alert(1)> in bad-1.jpg',
   );
+});
+
+test('error filter pill isolates failed batch items, scopes CSV/JSON exports with -error suffix, and preserves active error filter across langchange', async ({
+  page,
+}) => {
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        const reports = ${JSON.stringify(MOCK_REPORTS)};
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          if (name === 'broken-1.jpg' || name === 'broken-2.png') {
+            throw new Error('Decode failed for ' + name);
+          }
+          return reports[name] || { ...reports['clean-photo.jpg'], file_name: name };
+        }
+      `,
+    });
+  });
+
+  await page.goto('/');
+  await page.setInputFiles('#file-input', [
+    TEST_FILES[0],
+    { name: 'broken-1.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('bad-1') },
+    TEST_FILES[2],
+    { name: 'broken-2.png', mimeType: 'image/png', buffer: Buffer.from('bad-2') },
+  ]);
+  await page.locator('#analyze-btn').click();
+
+  await expect(page.locator('.batch-summary')).toBeVisible();
+  await expect(page.locator('.batch-item')).toHaveCount(4);
+
+  const errorPill = page.locator('.batch-filter-pill[data-batch-filter="error"]');
+  await expect(errorPill).toBeVisible();
+  await expect(errorPill).toContainText('分析失败');
+  await expect(errorPill.locator('.batch-filter-count')).toHaveText('2');
+
+  // Click error filter pill -> only the 2 failed items are visible
+  await errorPill.click();
+  await expect(errorPill).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.batch-item:not(.hidden)')).toHaveCount(2);
+  await expect(page.locator('.batch-item--error:not(.hidden)')).toHaveCount(2);
+  await expect(page.locator('#retry-failed-btn')).toHaveText('重试失败项');
+  await expect(page.locator('.batch-retry-item-btn').first()).toHaveText('重试');
+  await expect(page.locator('#status .status-retry-btn')).toHaveText('重试失败项');
+
+  // Switch language to en -> active error filter preserved, labels re-localized
+  await setPageLang(page, 'en');
+  await expect(errorPill).toHaveAttribute('aria-pressed', 'true');
+  await expect(errorPill).toContainText('Failed');
+  await expect(page.locator('.batch-item:not(.hidden)')).toHaveCount(2);
+  await expect(page.locator('[data-batch-visible-count]')).toContainText('Showing 2 of 4 files');
+  await expect(page.locator('#retry-failed-btn')).toHaveText('Retry failed');
+  await expect(page.locator('.batch-retry-item-btn').first()).toHaveText('Retry');
+  await expect(page.locator('#status .status-retry-btn')).toHaveText('Retry failed');
+
+  // Export CSV and JSON scoped to error filter
+  const [errorCsvDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#export-csv-btn').click(),
+  ]);
+  expect(errorCsvDownload.suggestedFilename()).toBe('aicheck365-batch-report-error.csv');
+  const errorCsvText = (await fs.readFile(await errorCsvDownload.path(), 'utf8')).slice(1);
+  expect(errorCsvText).toContain('broken-1.jpg');
+  expect(errorCsvText).toContain('broken-2.png');
+  expect(errorCsvText).not.toContain('clean-photo.jpg');
+  expect(errorCsvText).toContain('Analysis error,error,ERROR');
+
+  const [errorJsonDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#export-json-btn').click(),
+  ]);
+  expect(errorJsonDownload.suggestedFilename()).toBe('aicheck365-batch-report-error.json');
+  const errorJson = JSON.parse(await fs.readFile(await errorJsonDownload.path(), 'utf8'));
+  expect(errorJson.filter).toBe('error');
+  expect(errorJson.total_files).toBe(4);
+  expect(errorJson.exported_files).toBe(2);
+  expect(errorJson.error_count).toBe(2);
+  expect(errorJson.reports.every((r) => r.status === 'error' && r.evidence_state === 'ERROR')).toBe(
+    true,
+  );
+});
+
+test('per-item retry re-runs only that failed file, updates card and history, and switches error filter to all when last failure resolves', async ({
+  page,
+}) => {
+  const callCounts = {};
+  page.on('console', (msg) => {
+    const text = msg.text();
+    if (text.startsWith('TEST_ANALYZE:')) {
+      const name = text.slice('TEST_ANALYZE:'.length);
+      callCounts[name] = (callCounts[name] || 0) + 1;
+    }
+  });
+
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        const reports = ${JSON.stringify(MOCK_REPORTS)};
+        const calls = {};
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          calls[name] = (calls[name] || 0) + 1;
+          console.info('TEST_ANALYZE:' + name);
+          if ((name === 'flaky-1.jpg' || name === 'flaky-2.png') && calls[name] === 1) {
+            throw new Error('Transient decode failure for ' + name);
+          }
+          return reports[name] || { ...reports['clean-photo.jpg'], file_name: name };
+        }
+      `,
+    });
+  });
+
+  await page.goto('/en/');
+  await page.setInputFiles('#file-input', [
+    TEST_FILES[0],
+    { name: 'flaky-1.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('f1') },
+    { name: 'flaky-2.png', mimeType: 'image/png', buffer: Buffer.from('f2') },
+  ]);
+  await page.locator('#analyze-btn').click();
+
+  await expect(page.locator('[data-batch-error-count]')).toContainText('2 failed');
+  await page.locator('.batch-filter-pill[data-batch-filter="error"]').click();
+  await expect(page.locator('.batch-item:not(.hidden)')).toHaveCount(2);
+
+  // Retry only flaky-1.jpg via its per-item Retry button
+  const flaky1Card = page.locator('.batch-item--error', { hasText: 'flaky-1.jpg' });
+  await flaky1Card.locator('.batch-retry-item-btn').click();
+
+  // Only flaky-1.jpg was re-run; error count decremented to 1; filter stays on 'error'
+  await expect(page.locator('[data-batch-error-count]')).toContainText('1 failed');
+  await expect(page.locator('.batch-filter-pill[data-batch-filter="error"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.locator('.batch-item:not(.hidden)')).toHaveCount(1);
+  await expect(page.locator('.batch-item:not(.hidden) .batch-item-name')).toHaveText('flaky-2.png');
+
+  expect(callCounts).toEqual({
+    '=evil,quote"name.png': 1,
+    'flaky-1.jpg': 2,
+    'flaky-2.png': 1,
+  });
+
+  // History now includes flaky-1.jpg without duplicating =evil,quote"name.png
+  let historyNames = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('aicheck_history') || '[]').map((item) => item.name),
+  );
+  expect(historyNames.filter((n) => n === '=evil,quote"name.png')).toHaveLength(1);
+  expect(historyNames.filter((n) => n === 'flaky-1.jpg')).toHaveLength(1);
+  expect(historyNames).not.toContain('flaky-2.png');
+
+  // Retry the last remaining failed card (flaky-2.png) -> active 'error' filter auto-switches to 'all'
+  const flaky2Card = page.locator('.batch-item--error', { hasText: 'flaky-2.png' });
+  await flaky2Card.locator('.batch-retry-item-btn').click();
+
+  await expect(page.locator('[data-batch-error-count]')).toHaveCount(0);
+  await expect(page.locator('#retry-failed-btn')).toHaveCount(0);
+  await expect(page.locator('.batch-filter-pill[data-batch-filter="all"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.locator('.batch-item:not(.hidden)')).toHaveCount(3);
+  await expect(page.locator('.batch-item--error')).toHaveCount(0);
+  await expect(page.locator('[data-batch-visible-count]')).toContainText('Showing 3 of 3 files');
+
+  expect(callCounts).toEqual({
+    '=evil,quote"name.png': 1,
+    'flaky-1.jpg': 2,
+    'flaky-2.png': 2,
+  });
+
+  historyNames = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('aicheck_history') || '[]').map((item) => item.name),
+  );
+  expect(historyNames).toContain('flaky-2.png');
+  expect(historyNames.filter((n) => n === '=evil,quote"name.png')).toHaveLength(1);
+});
+
+test('batch Retry failed toolbar and status bar buttons re-run only failed items and support cancellation', async ({
+  page,
+}) => {
+  const callCounts = {};
+  page.on('console', (msg) => {
+    const text = msg.text();
+    if (text.startsWith('TEST_BATCH_RETRY:')) {
+      const name = text.slice('TEST_BATCH_RETRY:'.length);
+      callCounts[name] = (callCounts[name] || 0) + 1;
+    }
+  });
+
+  let workerBoot = 0;
+  await page.route('**/pkg/aicheck.js*', async (route) => {
+    workerBoot += 1;
+    const currentBoot = workerBoot;
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        const reports = ${JSON.stringify(MOCK_REPORTS)};
+        const calls = {};
+        const boot = ${currentBoot};
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          calls[name] = (calls[name] || 0) + 1;
+          console.info('TEST_BATCH_RETRY:' + name);
+          if (boot === 1) {
+            if (name === 'fail-a.jpg' && calls[name] === 1) {
+              throw new Error('First failure A');
+            }
+            if (name === 'fail-b.png') {
+              if (calls[name] === 1) throw new Error('First failure B');
+              if (calls[name] === 2) {
+                await new Promise((resolve) => setTimeout(resolve, 1500));
+              }
+            }
+          }
+          return reports[name] || { ...reports['clean-photo.jpg'], file_name: name };
+        }
+      `,
+    });
+  });
+
+  await page.goto('/en/');
+  await page.setInputFiles('#file-input', [
+    TEST_FILES[2],
+    { name: 'fail-a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('a') },
+    { name: 'fail-b.png', mimeType: 'image/png', buffer: Buffer.from('b') },
+  ]);
+  await page.locator('#analyze-btn').click();
+
+  await expect(page.locator('[data-batch-error-count]')).toContainText('2 failed');
+  await expect(page.locator('#retry-failed-btn')).toBeVisible();
+  await expect(page.locator('#status .status-retry-btn')).toHaveText('Retry failed');
+
+  // Click status bar Retry failed -> fail-a.jpg recovers quickly, then cancel during fail-b.png
+  await page.locator('#status .status-retry-btn').click();
+  await expect(page.locator('#retry-failed-btn')).toBeDisabled();
+  await expect(page.locator('#status')).toContainText('(2/2)');
+  await page.locator('#cancel-btn').click();
+
+  // fail-a.jpg recovery is preserved on abort, fail-b.png remains failed, clean-photo.jpg untouched
+  await expect(page.locator('[data-batch-error-count]')).toContainText('1 failed');
+  await expect(page.locator('.batch-item--error')).toHaveCount(1);
+  await expect(page.locator('.batch-item--error .batch-item-name')).toHaveText('fail-b.png');
+  await expect(page.locator('#status')).toContainText('cancelled', { ignoreCase: true });
+
+  // Now retry remaining failed item via toolbar Retry failed (boot 2 succeeds immediately)
+  await page.locator('#retry-failed-btn').click();
+  await expect(page.locator('.batch-item--error')).toHaveCount(0);
+  await expect(page.locator('[data-batch-error-count]')).toHaveCount(0);
+  await expect(page.locator('#retry-failed-btn')).toHaveCount(0);
+
+  expect(callCounts['clean-photo.jpg']).toBe(1);
+  expect(callCounts['fail-a.jpg']).toBe(2);
+  expect(callCounts['fail-b.png']).toBe(3);
+});
+
+test('single-file error card and status bar provide Retry and Choose another file recovery', async ({
+  page,
+}) => {
+  let singleCalls = 0;
+  page.on('console', (msg) => {
+    if (msg.text() === 'TEST_SINGLE_ANALYZE') {
+      singleCalls += 1;
+    }
+  });
+
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        const reports = ${JSON.stringify(MOCK_REPORTS)};
+        let attempts = 0;
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          attempts += 1;
+          console.info('TEST_SINGLE_ANALYZE');
+          if (attempts === 1) {
+            throw new Error('Single decode failure <script>alert(1)</script>');
+          }
+          return { ...reports['clean-photo.jpg'], file_name: name };
+        }
+      `,
+    });
+  });
+
+  await page.goto('/');
+  await page.setInputFiles('#file-input', {
+    name: 'single-flaky.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from('single'),
+  });
+  await page.locator('#analyze-btn').click();
+
+  const singleErrorCard = page.locator('.single-error-card');
+  await expect(singleErrorCard).toBeVisible();
+  await expect(singleErrorCard.locator('[data-single-error-msg]')).toContainText(
+    'Single decode failure <script>alert(1)</script>',
+  );
+  await expect(singleErrorCard.locator('script')).toHaveCount(0);
+
+  await expect(singleErrorCard.locator('[data-single-retry]')).toHaveText('重试');
+  await expect(singleErrorCard.locator('[data-single-choose]')).toHaveText('更换文件');
+  await expect(page.locator('#status .status-retry-btn')).toHaveText('重试');
+
+  // Verify langchange updates single-error card buttons and status retry button to English
+  await setPageLang(page, 'en');
+  const cardRetryBtn = singleErrorCard.locator('[data-single-retry]');
+  const cardChooseBtn = singleErrorCard.locator('[data-single-choose]');
+  const statusRetryBtn = page.locator('#status .status-retry-btn');
+
+  await expect(cardRetryBtn).toHaveText('Retry');
+  await expect(cardChooseBtn).toHaveText('Choose another file');
+  await expect(statusRetryBtn).toHaveText('Retry');
+
+  // Verify Choose another file triggers file input click
+  const chooserPromise = page.waitForEvent('filechooser');
+  await cardChooseBtn.click();
+  await chooserPromise;
+
+  // Click status Retry button -> recovers in place into single report view
+  await statusRetryBtn.click();
+  await expect(page.locator('.single-error-card')).toHaveCount(0);
+  await expect(page.locator('#report [data-receipt-mount]')).toBeVisible();
+  await expect(page.locator('#report')).toContainText('single-flaky.jpg');
+  expect(singleCalls).toBe(2);
+
+  const historyNames = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('aicheck_history') || '[]').map((item) => item.name),
+  );
+  expect(historyNames).toContain('single-flaky.jpg');
 });
