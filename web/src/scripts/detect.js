@@ -927,9 +927,7 @@ export function initDetector() {
         if (!entry.frameAnalysisFailed) continue;
         throwIfAborted(signal);
         try {
-          const bytes = new Uint8Array(await raceWithAbort(entry.file.arrayBuffer(), signal));
-          throwIfAborted(signal);
-          const frameReports = await analyzeVideoFrames(entry.file, bytes, signal);
+          const frameReports = await analyzeVideoFrames(entry.file, signal);
           throwIfAborted(signal);
           entry.report = mergeFrameReports(entry.baseReport, frameReports);
           entry.frameAnalysisFailed = false;
@@ -1010,11 +1008,7 @@ export function initDetector() {
     }
 
     try {
-      // bytes.buffer may have been transferred to the WASM worker; re-read from file
-      // only when video frame extraction actually runs (matching retryVideoFrames).
-      const videoBytes = new Uint8Array(await raceWithAbort(file.arrayBuffer(), signal));
-      throwIfAborted(signal);
-      const frameReports = await analyzeVideoFrames(file, videoBytes, signal);
+      const frameReports = await analyzeVideoFrames(file, signal);
       throwIfAborted(signal);
       return {
         report: mergeFrameReports(report, frameReports),
@@ -1041,9 +1035,9 @@ export function initDetector() {
     );
   }
 
-  async function analyzeVideoFrames(file, bytes, signal) {
+  async function analyzeVideoFrames(file, signal) {
     throwIfAborted(signal);
-    const frames = await extractVideoFrames(file, bytes, signal);
+    const frames = await extractVideoFrames(file, signal);
     throwIfAborted(signal);
     const reports = [];
     for (const frame of frames) {
@@ -1233,7 +1227,7 @@ export function initDetector() {
     }
   }
 
-  async function extractVideoFramesWithFfmpeg(file, bytes, signal, duration = Number.NaN) {
+  async function extractVideoFramesWithFfmpeg(file, signal, duration = Number.NaN) {
     throwIfAborted(signal);
     let activeFfmpeg = null;
     const onAbort = () => {
@@ -1256,6 +1250,8 @@ export function initDetector() {
       const timestamps = computeSampleTimestamps(duration);
       const frames = [];
 
+      const bytes = new Uint8Array(await raceWithAbort(file.arrayBuffer(), signal));
+      throwIfAborted(signal);
       await raceWithAbort(ffmpeg.writeFile(inputName, bytes), signal);
       try {
         for (const timestampSeconds of timestamps) {
@@ -1316,11 +1312,11 @@ export function initDetector() {
     }
   }
 
-  async function extractVideoFrames(file, bytes, signal) {
+  async function extractVideoFrames(file, signal) {
     throwIfAborted(signal);
     if (typeof window.__AICHECK_TEST_FRAME_EXTRACTOR__ === 'function') {
       return await raceWithAbort(
-        window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, bytes, signal),
+        window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, null, signal),
         signal,
       );
     }
@@ -1342,7 +1338,7 @@ export function initDetector() {
       console.warn('Native video frame extraction failed; falling back to FFmpeg', error);
     }
 
-    return await extractVideoFramesWithFfmpeg(file, bytes, signal, detectedDuration);
+    return await extractVideoFramesWithFfmpeg(file, signal, detectedDuration);
   }
 
   function mergeFrameReports(baseReport, frameReports) {
