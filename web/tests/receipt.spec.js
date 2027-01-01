@@ -196,6 +196,132 @@ test('PNG receipt handles missing conclusion and disclaimer cleanly', async ({ p
   expect(res.calls.map((c) => c.text)).not.toContain('Conclusion:');
 });
 
+test('localized text, citation, and PNG receipts match active non-English locales and stay within 656px', async ({
+  page,
+}) => {
+  const report = {
+    file_name: 'localized_sample.jpg',
+    signals: [
+      {
+        source: 'C2PA',
+        confidence: 'high',
+        tool: 'imagen',
+        description: 'signed',
+        details: [{ key: 'GPS', value: '37.77,-122.42' }],
+      },
+    ],
+    provenance: {
+      state: 'trusted',
+      manifest: { claim_generator: 'Imagen', digital_source_type: 'trainedAlgorithmicMedia' },
+    },
+    limitations: [],
+  };
+
+  for (const {
+    url,
+    expectedHeader,
+    expectedProcessing,
+    expectedConclusionHeading,
+    expectedSig,
+  } of [
+    {
+      url: '/',
+      expectedHeader: 'AICheck365 — 信号回执',
+      expectedProcessing: '仅浏览器本地处理',
+      expectedConclusionHeading: '结论:',
+      expectedSig: '受信任',
+    },
+    {
+      url: '/ja/',
+      expectedHeader: 'AICheck365 — シグナル受領書',
+      expectedProcessing: 'ブラウザ内ローカル処理のみ',
+      expectedConclusionHeading: '結論:',
+      expectedSig: '信頼済み',
+    },
+    {
+      url: '/de/',
+      expectedHeader: 'AICheck365 — SIGNAL-NACHWEIS',
+      expectedProcessing: 'Nur lokal im Browser',
+      expectedConclusionHeading: 'Fazit:',
+      expectedSig: 'vertrauenswürdig',
+    },
+  ]) {
+    await page.goto(url);
+    const res = await page.evaluate(async (r) => {
+      const i18n = await import('/scripts/i18n.js');
+      const m = await import('/scripts/receipt.js');
+      const mdl = m.buildReceiptModel(r, i18n.t);
+      const text = m.receiptToText(mdl, i18n.t);
+      const cite = m.receiptToCitation(mdl, i18n.t);
+      const json = m.receiptToJSON(mdl);
+      const calls = [];
+      const origFillText = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (t, x, y, maxWidth) {
+        calls.push({
+          text: String(t),
+          x,
+          y,
+          font: this.font,
+          width: this.measureText(String(t)).width,
+        });
+        return origFillText.call(this, t, x, y, maxWidth);
+      };
+      let blob;
+      try {
+        blob = await m.receiptToPngBlob(mdl, i18n.t);
+      } finally {
+        CanvasRenderingContext2D.prototype.fillText = origFillText;
+      }
+      const bitmap = await createImageBitmap(blob);
+      const dims = { width: bitmap.width, height: bitmap.height };
+      bitmap.close();
+      return { mdl, text, cite, json, calls, dims, type: blob.type, size: blob.size };
+    }, report);
+
+    // Text and citation are localized and omit private GPS metadata
+    expect(res.text).toContain(expectedHeader);
+    expect(res.text).toContain(expectedProcessing);
+    expect(res.text).toContain(expectedSig);
+    expect(res.text).toContain(expectedConclusionHeading);
+    expect(res.text).not.toContain('SIGNAL RECEIPT');
+    expect(res.text).not.toContain('Local browser only');
+    expect(res.text).not.toContain('37.77,-122.42');
+    expect(res.cite).toContain('localized_sample.jpg');
+    expect(res.cite).not.toContain('provenance reading of');
+    expect(res.cite).not.toContain('37.77,-122.42');
+
+    // JSON keeps stable machine-readable keys
+    const parsedJson = JSON.parse(res.json);
+    expect(Object.keys(parsedJson).sort()).toEqual([
+      'certificateExpired',
+      'checked',
+      'conclusion',
+      'disclaimer',
+      'file',
+      'heuristicOnly',
+      'lines',
+      'processing',
+      'state',
+      'tool',
+    ]);
+    expect(res.json).not.toContain('37.77,-122.42');
+
+    // PNG renders localized header/conclusion within 656px and uses CJK-capable font stack
+    expect(res.type).toBe('image/png');
+    expect(res.size).toBeGreaterThan(0);
+    expect(res.dims.width).toBe(720);
+    const pngTexts = res.calls.map((c) => c.text);
+    expect(pngTexts).toContain(expectedHeader);
+    expect(pngTexts).toContain(expectedConclusionHeading);
+    expect(res.calls[0].font).toContain('Noto Sans CJK');
+    for (const call of res.calls) {
+      expect(call.x).toBe(32);
+      expect(call.width).toBeLessThanOrEqual(656);
+      expect(call.y).toBeLessThanOrEqual(res.dims.height - 32);
+    }
+  }
+});
+
 const SENSITIVE_REPORT = {
   file_name: 'portrait-原图.png',
   overall_confidence: 'high',
