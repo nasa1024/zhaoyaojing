@@ -14,9 +14,11 @@ const SOURCE_DIR = fileURLToPath(new URL('../public/scripts/', import.meta.url))
 
 export function publicScriptsVersion(dir = SOURCE_DIR) {
   const hash = createHash('sha256');
-  for (const name of readdirSync(dir)
-    .filter((file) => file.endsWith('.js'))
-    .sort()) {
+  const entries = readdirSync(dir, { recursive: true })
+    .map((entry) => entry.replaceAll('\\', '/'))
+    .filter((file) => file.endsWith('.js') || file.endsWith('.json'))
+    .sort();
+  for (const name of entries) {
     hash
       .update(`${name}\0`)
       .update(readFileSync(path.join(dir, name)))

@@ -20,7 +20,7 @@ const AFFILIATE_GO_PATH = /^\/go\/([a-z0-9-]+)\/?$/i;
 const HSTS = 'max-age=31536000';
 const STATIC_ASSET_CACHE = 'public, max-age=86400, stale-while-revalidate=604800';
 const PUBLIC_CACHEABLE_ASSET =
-  /^\/(?:tokens\.css|style\.css|polish\.css|scripts\/[^/]+\.js|pkg\/[^/]+\.(?:js|wasm))$/;
+  /^\/(?:tokens\.css|style\.css|polish\.css|scripts\/[^/]+\.js|scripts\/i18n\/[^/]+\.json|pkg\/[^/]+\.(?:js|wasm))$/;
 const ADSENSE_PUBLISHER = /^(?:ca-)?(pub-(?!0+$)\d{16})$/;
 // "<ad system domain>, <account>, DIRECT|RESELLER[, <certification id>]"
 const ADS_TXT_RECORD =

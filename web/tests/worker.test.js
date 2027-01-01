@@ -434,6 +434,8 @@ test('marks /samples/ assets noindex and adds Cache-Control on public CSS/JS', a
     '/polish.css',
     '/scripts/i18n.js',
     '/scripts/i18n.js?v=0123abcdef',
+    '/scripts/i18n/en.json',
+    '/scripts/i18n/zh-CN.json?v=0123abcdef',
     '/pkg/aicheck.js',
     '/pkg/aicheck_bg.wasm',
   ]) {
