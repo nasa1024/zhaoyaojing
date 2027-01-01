@@ -3771,6 +3771,172 @@ body[data-theme="light"] .theme-btn .icon-moon { display: block; }
   background: transparent;
 }
 
+.frame-timeline {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2, rgb(var(--overlay-rgb) / 0.03));
+}
+.frame-timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.frame-timeline--skipped .frame-timeline-head {
+  margin-bottom: 4px;
+}
+.frame-timeline-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-strong, var(--text));
+  letter-spacing: 0.01em;
+}
+.frame-timeline-summary {
+  font-size: 12px;
+  color: var(--muted);
+}
+.frame-timeline-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.frame-timeline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface, transparent);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.frame-timeline-pill:hover:not(:disabled) {
+  border-color: var(--info);
+  background: rgb(var(--info-rgb) / 0.08);
+}
+.frame-timeline-pill:focus-visible,
+.frame-seek-btn:focus-visible,
+.frame-timeline-run-btn:focus-visible {
+  outline: 2px solid var(--info);
+  outline-offset: 2px;
+}
+.frame-timeline-pill.is-active {
+  border-color: var(--info);
+  box-shadow: 0 0 0 2px rgb(var(--info-rgb) / 0.25);
+}
+.frame-timeline-pill:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+.frame-timeline-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--muted);
+}
+.frame-timeline-pill--clean .frame-timeline-pill-dot {
+  background: rgb(var(--ok-rgb));
+}
+.frame-timeline-pill--flagged {
+  border-color: rgb(var(--warn-rgb) / 0.55);
+  background: rgb(var(--warn-rgb) / 0.12);
+}
+.frame-timeline-pill--flagged[data-confidence="high"] {
+  border-color: rgb(var(--fail-rgb) / 0.55);
+  background: rgb(var(--fail-rgb) / 0.12);
+}
+.frame-timeline-pill--flagged .frame-timeline-pill-dot {
+  background: rgb(var(--warn-rgb));
+}
+.frame-timeline-pill--flagged[data-confidence="high"] .frame-timeline-pill-dot {
+  background: rgb(var(--fail-rgb));
+}
+.frame-timeline-pill--skipped {
+  border-style: dashed;
+  color: var(--muted);
+}
+.frame-timeline-pill-time {
+  font-weight: 600;
+}
+.frame-timeline-pill-status {
+  font-size: 11px;
+  color: var(--muted);
+}
+.frame-timeline-pill--flagged .frame-timeline-pill-status {
+  color: var(--text);
+}
+.frame-timeline-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgb(var(--warn-rgb) / 0.24);
+  font-size: 11px;
+  font-weight: 700;
+}
+.frame-timeline-pill--flagged[data-confidence="high"] .frame-timeline-pill-count {
+  background: rgb(var(--fail-rgb) / 0.22);
+}
+.frame-timeline-note,
+.frame-timeline-skipped-msg {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.frame-timeline-run-btn {
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--info);
+  background: rgb(var(--info-rgb) / 0.08);
+  color: var(--info);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.frame-timeline-run-btn:hover:not(:disabled) {
+  background: rgb(var(--info-rgb) / 0.16);
+}
+.frame-timeline-run-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.frame-seek-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 6px;
+  border: 1px solid rgb(var(--info-rgb) / 0.45);
+  background: rgb(var(--info-rgb) / 0.08);
+  color: var(--info);
+  font-size: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.frame-seek-btn:hover:not(:disabled) {
+  border-color: var(--info);
+  background: rgb(var(--info-rgb) / 0.16);
+}
+.frame-seek-btn:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.72;
+}
+
 .tool-preview-card {
   display: flex;
   align-items: center;

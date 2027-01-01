@@ -323,5 +323,16 @@
   "history.row.json": "Télécharger le reçu JSON de {name}",
   "history.row.share": "Copier le lien de partage de {name}",
   "history.exported": "{name} exporté.",
-  "history.export_failed": "Échec de l’export. Veuillez réessayer."
+  "history.export_failed": "Échec de l’export. Veuillez réessayer.",
+  "video.timeline.title": "Chronologie des images",
+  "video.timeline.summary": "{total} échantillonnées · {flagged} signalées",
+  "video.timeline.summary_clean": "{total} échantillonnées · rien à signaler",
+  "video.timeline.status.clean": "RAS",
+  "video.timeline.status.flagged": "Signalé",
+  "video.timeline.status.skipped": "Ignoré",
+  "video.timeline.seek_aria": "Aller à {time} ({status})",
+  "video.timeline.history_note": "Rapport enregistré — rouvrez la vidéo pour activer la lecture par clic.",
+  "video.timeline.skipped_notice": "L’échantillonnage des images a été ignoré par défaut car les métadonnées du conteneur ont déjà produit des signaux.",
+  "video.timeline.run_frames": "Lancer l’analyse des images",
+  "video.timeline.running_frames": "Échantillonnage des images…"
 }

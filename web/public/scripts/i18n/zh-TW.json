@@ -323,5 +323,16 @@
   "history.row.json": "下載 {name} 的 JSON 回執",
   "history.row.share": "複製 {name} 的分享連結",
   "history.exported": "已匯出 {name}。",
-  "history.export_failed": "匯出失敗，請重試。"
+  "history.export_failed": "匯出失敗，請重試。",
+  "video.timeline.title": "影片影格時間線",
+  "video.timeline.summary": "已抽樣 {total} 格 · {flagged} 格命中",
+  "video.timeline.summary_clean": "已抽樣 {total} 格 · 未命中浮水印",
+  "video.timeline.status.clean": "正常",
+  "video.timeline.status.flagged": "命中",
+  "video.timeline.status.skipped": "略過",
+  "video.timeline.seek_aria": "跳轉到 {time}（{status}）",
+  "video.timeline.history_note": "歷史紀錄不含影片本體，重新拖入原影片即可點擊跳轉預覽。",
+  "video.timeline.skipped_notice": "容器元數據已命中訊號，預設略過影片影格抽樣。",
+  "video.timeline.run_frames": "執行影格抽樣",
+  "video.timeline.running_frames": "正在抽樣影格…"
 }

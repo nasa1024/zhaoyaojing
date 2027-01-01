@@ -37,7 +37,7 @@ const MOCK_FRAME_SIGNAL = {
   limitations: [],
 };
 
-test('extracts three 320x180 RGBA frames natively from a real MP4 without requesting FFmpeg CDN assets', async ({
+test('extracts 5 to 8 320x180 RGBA frames natively from a real MP4 without requesting FFmpeg CDN assets', async ({
   page,
 }) => {
   const ffmpegCdnRequests = [];
@@ -117,14 +117,15 @@ test('extracts three 320x180 RGBA frames natively from a real MP4 without reques
 
   await expect
     .poll(async () => page.evaluate(() => (window.__capturedVideoFrames || []).length))
-    .toBe(3);
+    .toBeGreaterThanOrEqual(5);
 
   const { frames, elapsedMs } = await page.evaluate(() => ({
     frames: window.__capturedVideoFrames || [],
     elapsedMs: window.__frameExtractionElapsedMs || 0,
   }));
 
-  expect(frames).toHaveLength(3);
+  expect(frames.length).toBeGreaterThanOrEqual(5);
+  expect(frames.length).toBeLessThanOrEqual(8);
   for (const frame of frames) {
     expect(frame.isUint8Array).toBe(true);
     expect(frame.width).toBe(320);
@@ -133,8 +134,9 @@ test('extracts three 320x180 RGBA frames natively from a real MP4 without reques
     expect(frame.nonZeroCount).toBeGreaterThan(0);
     expect(frame.timestamp).toBe(Math.max(0, Math.round(frame.timestamp * 10) / 10));
   }
-  expect(frames[0].timestamp).toBeLessThanOrEqual(frames[1].timestamp);
-  expect(frames[1].timestamp).toBeLessThanOrEqual(frames[2].timestamp);
+  for (let i = 1; i < frames.length; i += 1) {
+    expect(frames[i - 1].timestamp).toBeLessThanOrEqual(frames[i].timestamp);
+  }
   expect(elapsedMs).toBeGreaterThan(0);
   expect(elapsedMs).toBeLessThan(10000);
 });
@@ -219,10 +221,11 @@ test('passes natively extracted RGBA Uint8Array frames to real WASM analyzeVideo
 
   await expect
     .poll(async () => page.evaluate(() => (window.__realWasmFrameCalls || []).length))
-    .toBe(3);
+    .toBeGreaterThanOrEqual(5);
 
   const calls = await page.evaluate(() => window.__realWasmFrameCalls || []);
-  expect(calls).toHaveLength(3);
+  expect(calls.length).toBeGreaterThanOrEqual(5);
+  expect(calls.length).toBeLessThanOrEqual(8);
   for (const call of calls) {
     expect(call.isUint8Array).toBe(true);
     expect(call.byteLength).toBe(320 * 180 * 4);
@@ -297,4 +300,252 @@ test('lazily falls back to FFmpeg CDN mirrors when native video decoding fails o
       url.startsWith('https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/'),
     ),
   ).toBe(true);
+});
+
+test('renders clean frame timeline strip for zero-hit video, supports click-to-seek, and disables seek in saved history', async ({
+  page,
+}) => {
+  const consoleErrors = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+  page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          return { ...${JSON.stringify(MOCK_CLEAN_VIDEO_REPORT)}, file_name: name };
+        }
+        export async function analyzeVideoFrameRgba() {
+          return {
+            ai_generated: false,
+            overall_confidence: 'none',
+            file_name: null,
+            mime_type: 'video/frame-rgba',
+            media_type: 'video-frame',
+            mode: 'browser-video-frame',
+            evidence_level: 'none',
+            signals: [],
+            limitations: [],
+          };
+        }
+      `,
+    });
+  });
+
+  await page.goto('/en/');
+  await expect(page.locator('#status')).not.toHaveText('');
+  await page.setInputFiles('#file-input', REAL_MP4_FIXTURE);
+  await page.locator('#analyze-btn').click();
+
+  await expect(page.locator('#report .frame-timeline')).toBeVisible({ timeout: 15000 });
+  const pills = page.locator('#report .frame-timeline-pill');
+  const pillCount = await pills.count();
+  expect(pillCount).toBeGreaterThanOrEqual(5);
+  expect(pillCount).toBeLessThanOrEqual(8);
+
+  // Every sampled pill is marked clean and enabled for click-to-seek.
+  for (let i = 0; i < pillCount; i += 1) {
+    await expect(pills.nth(i)).toHaveAttribute('data-frame-status', 'clean');
+    await expect(pills.nth(i)).toBeEnabled();
+  }
+
+  // Click the 3rd pill and verify video.currentTime seeks and active pill updates.
+  const targetPill = pills.nth(2);
+  const expectedTs = Number(await targetPill.getAttribute('data-seek-seconds'));
+  await targetPill.click();
+  await expect(targetPill).toHaveClass(/is-active/);
+  await expect(targetPill).toHaveAttribute('aria-pressed', 'true');
+
+  const currentTime = await page.evaluate(() => {
+    const video = document.querySelector('#report video.report-preview-media');
+    return video ? video.currentTime : -1;
+  });
+  expect(Math.abs(currentTime - expectedTs)).toBeLessThanOrEqual(0.25);
+
+  // Reload and reopen from local history: timeline renders cleanly with disabled seek buttons.
+  await page.reload();
+  await expect(page.locator('.history-item').first()).toBeVisible();
+  await page.locator('.history-item').first().click();
+
+  await expect(page.locator('#report .frame-timeline')).toBeVisible();
+  await expect(page.locator('#report video.report-preview-media')).toHaveCount(0);
+  const historyPills = page.locator('#report .frame-timeline-pill');
+  await expect(historyPills).toHaveCount(pillCount);
+  await expect(historyPills.first()).toBeDisabled();
+  await expect(page.locator('#report .frame-timeline-note')).toBeVisible();
+  expect(consoleErrors).toEqual([]);
+});
+
+test('highlights flagged frames, seeks from evidence card timestamp button, and runs manual frame check on container-hit video', async ({
+  page,
+}) => {
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          return {
+            ...${JSON.stringify(MOCK_CLEAN_VIDEO_REPORT)},
+            file_name: name,
+            ai_generated: true,
+            overall_confidence: 'medium',
+            evidence_level: 'declared',
+            signals: [
+              {
+                source: 'MP4',
+                confidence: 'medium',
+                tool: 'sora',
+                description: 'MP4 container metadata references Sora.',
+                details: [{ key: 'encoder', value: 'sora-v1' }],
+              },
+            ],
+          };
+        }
+        export async function analyzeVideoFrameRgba(rgba, width, height, timestamp) {
+          if (Math.abs(timestamp - 0.7) < 0.25) {
+            return {
+              ai_generated: true,
+              overall_confidence: 'high',
+              file_name: null,
+              mime_type: 'video/frame-rgba',
+              media_type: 'video-frame',
+              mode: 'browser-video-frame',
+              evidence_level: 'heuristic',
+              signals: [
+                {
+                  source: 'WATERMARK',
+                  confidence: 'high',
+                  tool: null,
+                  description: 'Visible AI corner watermark detected.',
+                  details: [
+                    { key: 'corner', value: 'bottom-right' },
+                    { key: 'frame_timestamp', value: timestamp.toFixed(1) + 's' },
+                  ],
+                },
+              ],
+              limitations: [],
+            };
+          }
+          return {
+            ai_generated: false,
+            overall_confidence: 'none',
+            file_name: null,
+            mime_type: 'video/frame-rgba',
+            media_type: 'video-frame',
+            mode: 'browser-video-frame',
+            evidence_level: 'none',
+            signals: [],
+            limitations: [],
+          };
+        }
+      `,
+    });
+  });
+
+  await page.goto('/en/');
+  await expect(page.locator('#status')).not.toHaveText('');
+  await page.setInputFiles('#file-input', REAL_MP4_FIXTURE);
+  await page.locator('#analyze-btn').click();
+
+  // Container signal skips frame sampling by default and offers an inline trigger button.
+  await expect(page.locator('#report .frame-timeline--skipped')).toBeVisible({ timeout: 15000 });
+  const runBtn = page.locator('#report button[data-action="run-frame-sampling"]');
+  await expect(runBtn).toBeVisible();
+  await runBtn.click();
+
+  // Timeline populates with flagged + clean pills while preserving container signal.
+  const flaggedPill = page.locator('#report .frame-timeline-pill--flagged').first();
+  await expect(flaggedPill).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('#report .signal-source')).toContainText(['MP4', 'WATERMARK']);
+
+  // Clicking the evidence card frame_timestamp seek button seeks video and activates matching pill.
+  const evidenceSeekBtn = page.locator('#report .evidence-card button.frame-seek-btn').first();
+  await expect(evidenceSeekBtn).toBeVisible();
+  await expect(evidenceSeekBtn).toBeEnabled();
+  const expectedTs = Number(await evidenceSeekBtn.getAttribute('data-seek-seconds'));
+  await evidenceSeekBtn.click();
+
+  await expect(flaggedPill).toHaveClass(/is-active/);
+  const currentTime = await page.evaluate(() => {
+    const video = document.querySelector('#report video.report-preview-media');
+    return video ? video.currentTime : -1;
+  });
+  expect(Math.abs(currentTime - expectedTs)).toBeLessThanOrEqual(0.25);
+});
+
+test('isolates click-to-seek across batch video reports', async ({ page }) => {
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          return { ...${JSON.stringify(MOCK_CLEAN_VIDEO_REPORT)}, file_name: name };
+        }
+        export async function analyzeVideoFrameRgba() {
+          return {
+            ai_generated: false,
+            overall_confidence: 'none',
+            file_name: null,
+            mime_type: 'video/frame-rgba',
+            media_type: 'video-frame',
+            mode: 'browser-video-frame',
+            evidence_level: 'none',
+            signals: [],
+            limitations: [],
+          };
+        }
+      `,
+    });
+  });
+
+  await page.goto('/en/');
+  await expect(page.locator('#status')).not.toHaveText('');
+  const videoBuffer = (await import('node:fs')).readFileSync(REAL_MP4_FIXTURE);
+  await page.setInputFiles('#file-input', [
+    {
+      name: 'first-clip.mp4',
+      mimeType: 'video/mp4',
+      buffer: videoBuffer,
+    },
+    {
+      name: 'second-clip.mp4',
+      mimeType: 'video/mp4',
+      buffer: videoBuffer,
+    },
+  ]);
+  await page.locator('#analyze-btn').click();
+
+  await expect(page.locator('#report .batch-item')).toHaveCount(2, { timeout: 20000 });
+  // Open second batch item as well so both video elements are visible.
+  await page.locator('#report .batch-item').nth(1).locator('> summary').click();
+
+  const firstItem = page.locator('#report .batch-item-body[data-batch-idx="0"]');
+  const secondItem = page.locator('#report .batch-item-body[data-batch-idx="1"]');
+
+  const firstTargetPill = firstItem.locator('.frame-timeline-pill').nth(3);
+  const expectedTs = Number(await firstTargetPill.getAttribute('data-seek-seconds'));
+  await firstTargetPill.click();
+
+  const times = await page.evaluate(() => {
+    const v0 = document.querySelector(
+      '#report .batch-item-body[data-batch-idx="0"] video.report-preview-media',
+    );
+    const v1 = document.querySelector(
+      '#report .batch-item-body[data-batch-idx="1"] video.report-preview-media',
+    );
+    return { t0: v0 ? v0.currentTime : -1, t1: v1 ? v1.currentTime : -1 };
+  });
+
+  expect(Math.abs(times.t0 - expectedTs)).toBeLessThanOrEqual(0.25);
+  expect(times.t1).toBe(0);
+  await expect(secondItem.locator('.frame-timeline-pill.is-active')).toHaveCount(0);
 });

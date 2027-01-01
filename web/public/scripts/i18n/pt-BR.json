@@ -323,5 +323,16 @@
   "history.row.json": "Baixar o recibo JSON de {name}",
   "history.row.share": "Copiar o link de compartilhamento de {name}",
   "history.exported": "{name} exportado.",
-  "history.export_failed": "Falha ao exportar. Tente novamente."
+  "history.export_failed": "Falha ao exportar. Tente novamente.",
+  "video.timeline.title": "Linha do tempo de quadros",
+  "video.timeline.summary": "{total} amostrados · {flagged} sinalizados",
+  "video.timeline.summary_clean": "{total} amostrados · todos limpos",
+  "video.timeline.status.clean": "Limpo",
+  "video.timeline.status.flagged": "Sinalizado",
+  "video.timeline.status.skipped": "Ignorado",
+  "video.timeline.seek_aria": "Ir para {time} ({status})",
+  "video.timeline.history_note": "Relatório salvo no histórico — reabra o vídeo para ativar o clique para avançar.",
+  "video.timeline.skipped_notice": "A amostragem de quadros foi ignorada por padrão porque os metadados do contêiner já encontraram sinais.",
+  "video.timeline.run_frames": "Analisar quadros",
+  "video.timeline.running_frames": "Amostrando quadros…"
 }

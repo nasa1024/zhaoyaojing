@@ -323,5 +323,16 @@
   "history.row.json": "JSON-Beleg für {name} herunterladen",
   "history.row.share": "Link zum Teilen für {name} kopieren",
   "history.exported": "{name} exportiert.",
-  "history.export_failed": "Export fehlgeschlagen. Bitte erneut versuchen."
+  "history.export_failed": "Export fehlgeschlagen. Bitte erneut versuchen.",
+  "video.timeline.title": "Frame-Zeitachse",
+  "video.timeline.summary": "{total} geprüft · {flagged} auffällig",
+  "video.timeline.summary_clean": "{total} geprüft · alle unauffällig",
+  "video.timeline.status.clean": "Unauffällig",
+  "video.timeline.status.flagged": "Auffällig",
+  "video.timeline.status.skipped": "Übersprungen",
+  "video.timeline.seek_aria": "Zu {time} springen ({status})",
+  "video.timeline.history_note": "Gespeicherter Verlauf — öffnen Sie die Videodatei erneut, um per Klick zu springen.",
+  "video.timeline.skipped_notice": "Die Frame-Analyse wurde standardmäßig übersprungen, da Container-Metadaten bereits Signale geliefert haben.",
+  "video.timeline.run_frames": "Frame-Prüfung starten",
+  "video.timeline.running_frames": "Frames werden geprüft…"
 }

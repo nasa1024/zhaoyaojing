@@ -323,5 +323,16 @@
   "history.row.json": "{name} のJSONレシートをダウンロード",
   "history.row.share": "{name} の共有リンクをコピー",
   "history.exported": "{name} を書き出しました。",
-  "history.export_failed": "書き出しに失敗しました。もう一度お試しください。"
+  "history.export_failed": "書き出しに失敗しました。もう一度お試しください。",
+  "video.timeline.title": "フレームタイムライン",
+  "video.timeline.summary": "{total}フレーム抽出 · {flagged}件検出",
+  "video.timeline.summary_clean": "{total}フレーム抽出 · 検出なし",
+  "video.timeline.status.clean": "正常",
+  "video.timeline.status.flagged": "検出",
+  "video.timeline.status.skipped": "スキップ",
+  "video.timeline.seek_aria": "{time} へ移動（{status}）",
+  "video.timeline.history_note": "履歴レポートには動画本体が含まれません。クリックシークには元ファイルを再読み込みしてください。",
+  "video.timeline.skipped_notice": "コンテナメタデータで既にシグナルが検出されたため、フレーム抽出は既定でスキップされました。",
+  "video.timeline.run_frames": "フレーム検査を実行",
+  "video.timeline.running_frames": "フレームを抽出中…"
 }

@@ -19,6 +19,7 @@ import {
   bindPageHideCleanup,
   renderMediaThumbHtml,
 } from './preview-manager.js';
+import { focusFirstFallback, isControlFocused, runWithFocusHandoff } from './focus-handoff.js';
 import { parseC2paProvenance, renderProvenanceHtml } from '../../public/scripts/c2pa-provenance.js';
 import { publicScriptUrl } from '../config/public-scripts.js';
 
@@ -901,18 +902,33 @@ function initToolInspector() {
     return `${value.toFixed(value >= 10 ? 1 : 2)} ${units[i]}`;
   }
 
-  function syncUrlControls() {
+  function getUrlCancelFallbacks() {
+    return [urlInput, urlBtn, fileInput];
+  }
+
+  function syncUrlControls({ handoffFocus = true } = {}) {
     const busy = isRunning || isFetchingUrl;
-    if (urlInput) urlInput.disabled = busy;
-    if (urlBtn) {
-      urlBtn.disabled = busy;
-      urlBtn.textContent = isFetchingUrl ? L.urlLoading || 'Loading…' : L.urlButton || 'Load URL';
+    const updateControls = () => {
+      if (urlInput) urlInput.disabled = busy;
+      if (urlBtn) {
+        urlBtn.disabled = busy;
+        urlBtn.textContent = isFetchingUrl ? L.urlLoading || 'Loading…' : L.urlButton || 'Load URL';
+      }
+      if (urlCancelBtn) {
+        urlCancelBtn.classList.toggle('hidden', !isFetchingUrl);
+        urlCancelBtn.disabled = !isFetchingUrl;
+        urlCancelBtn.textContent = L.urlCancel || 'Cancel';
+      }
+    };
+    if (!handoffFocus) {
+      updateControls();
+      return;
     }
-    if (urlCancelBtn) {
-      urlCancelBtn.classList.toggle('hidden', !isFetchingUrl);
-      urlCancelBtn.disabled = !isFetchingUrl;
-      urlCancelBtn.textContent = L.urlCancel || 'Cancel';
-    }
+    runWithFocusHandoff({
+      control: urlCancelBtn,
+      fallbacks: getUrlCancelFallbacks(),
+      update: updateControls,
+    });
   }
 
   function renderPreviewCard(file) {
@@ -1205,6 +1221,7 @@ function initToolInspector() {
     syncUrlControls();
     setStatus(L.urlFetching || 'Fetching remote media directly in your browser…');
     let fetchedFile;
+    let restoreFocusAfterRun = false;
     try {
       const { file } = await fetchRemoteMedia(rawUrl, {
         ...acceptRules,
@@ -1232,7 +1249,12 @@ function initToolInspector() {
       if (activeUrlAbortController === controller) {
         activeUrlAbortController = null;
         isFetchingUrl = false;
-        syncUrlControls();
+        if (fetchedFile) {
+          restoreFocusAfterRun = isControlFocused(urlCancelBtn);
+          syncUrlControls({ handoffFocus: false });
+        } else {
+          syncUrlControls();
+        }
       }
     }
 
@@ -1243,6 +1265,14 @@ function initToolInspector() {
         file_count_bucket: '1',
       });
       await run(fetchedFile);
+      if (
+        restoreFocusAfterRun &&
+        (!document.activeElement ||
+          document.activeElement === document.body ||
+          isControlFocused(urlCancelBtn))
+      ) {
+        focusFirstFallback(getUrlCancelFallbacks());
+      }
     }
   }
 

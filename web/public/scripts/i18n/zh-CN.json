@@ -323,5 +323,16 @@
   "history.row.json": "下载 {name} 的 JSON 回执",
   "history.row.share": "复制 {name} 的分享链接",
   "history.exported": "已导出 {name}。",
-  "history.export_failed": "导出失败，请重试。"
+  "history.export_failed": "导出失败，请重试。",
+  "video.timeline.title": "视频帧时间线",
+  "video.timeline.summary": "已抽样 {total} 帧 · {flagged} 帧命中",
+  "video.timeline.summary_clean": "已抽样 {total} 帧 · 未命中水印",
+  "video.timeline.status.clean": "正常",
+  "video.timeline.status.flagged": "命中",
+  "video.timeline.status.skipped": "跳过",
+  "video.timeline.seek_aria": "跳转到 {time}（{status}）",
+  "video.timeline.history_note": "历史记录不含视频本体，重新拖入原视频即可点击跳转预览。",
+  "video.timeline.skipped_notice": "容器元数据已命中信号，默认跳过视频帧抽样。",
+  "video.timeline.run_frames": "执行视频帧抽样",
+  "video.timeline.running_frames": "正在抽样视频帧…"
 }
