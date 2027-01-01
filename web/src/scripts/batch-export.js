@@ -4,7 +4,7 @@
 const OBJECT_URL_TTL_MS = 30_000;
 const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
 
-export const BATCH_FILTERS = ['all', 'ai', 'none', 'high', 'medium', 'low'];
+export const BATCH_FILTERS = ['all', 'ai', 'none', 'high', 'medium', 'low', 'error'];
 
 export const CSV_COLUMNS = [
   'file_name',
@@ -26,13 +26,15 @@ export const CSV_COLUMNS = [
 
 export function matchesBatchFilter(entry, filter = 'all') {
   if (entry?.error || !entry?.report) {
-    return filter === 'all';
+    return filter === 'all' || filter === 'error';
   }
   const report = entry.report;
   const aiDetected = Boolean(report.ai_generated);
   const confidence = String(report.overall_confidence || 'none').toLowerCase();
 
   switch (filter) {
+    case 'error':
+      return false;
     case 'ai':
       return aiDetected;
     case 'none':
