@@ -4,9 +4,15 @@ import {
   SLUG as DEEPFAKE_GUIDE_SLUG,
   UPDATED_AT as DEEPFAKE_GUIDE_UPDATED_AT,
 } from '../data/deepfake-video-guide.js';
+import {
+  GUIDE as CLASSIFIER_GUIDE,
+  SLUG as CLASSIFIER_GUIDE_SLUG,
+  UPDATED_AT as CLASSIFIER_GUIDE_UPDATED_AT,
+} from '../data/metadata-vs-classifier-guide.js';
 import Base from '../layouts/Base.astro';
 import BreadcrumbNav from './BreadcrumbNav.astro';
 import LegalTrustPages from './LegalTrustPages.astro';
+import PlatformAffiliateCard from './PlatformAffiliateCard.astro';
 import {
   indexableLangsForPlatform,
   isNoindexPlatform,
@@ -79,7 +85,7 @@ const localizedCopy = {
       'C2PA / Content Credentials / JUMBF',
       'EXIF、XMP、PNG tEXt、PNG caBX 和工作流 JSON',
       'MP4、MOV 和 M4V 元数据、AIGC 标签、SEI marker 和文件名线索',
-      '用于隐形水印和角落可见标识检查的视频抽样帧',
+      '用于隐形水印检查的视频抽样帧',
     ],
     contactInclude: [
       'AI 平台名称，例如 Midjourney、DALL-E、Sora、Kling、Runway 或 Pika',
@@ -144,7 +150,7 @@ const localizedCopy = {
       'C2PA / Content Credentials / JUMBF',
       'EXIF、XMP、PNG tEXt、PNG caBX 和工作流 JSON',
       'MP4、MOV 和 M4V metadata、AIGC 標籤、SEI marker 和檔名線索',
-      '用於隱形浮水印和角落可見標識檢查的影片抽樣幀',
+      '用於隱形浮水印檢查的影片抽樣幀',
     ],
     contactInclude: [
       'AI 平台名稱，例如 Midjourney、DALL-E、Sora、Kling、Runway 或 Pika',
@@ -213,7 +219,7 @@ const localizedCopy = {
       'C2PA / Content Credentials / JUMBF',
       'EXIF, XMP, PNG tEXt, PNG caBX and workflow JSON',
       'MP4, MOV and M4V metadata, AIGC labels, SEI marker and file-name hints',
-      'Sampled video frames for invisible watermark and visible corner watermark checks',
+      'Sampled video frames for invisible watermark checks',
     ],
     contactInclude: [
       'AI platform name, such as Midjourney, DALL-E, Sora, Kling, Runway or Pika',
@@ -281,7 +287,7 @@ const localizedCopy = {
       'C2PA / Content Credentials / JUMBF',
       'EXIF、XMP、PNG tEXt、PNG caBX、ワークフロー JSON',
       'MP4、MOV、M4V メタデータ、AIGC ラベル、SEI marker、ファイル名',
-      '見えない透かしと目に見えるコーナーロゴを確認するための抽出フレーム',
+      '見えない透かしを確認するための抽出フレーム',
     ],
     contactInclude: [
       'AI プラットフォーム名（Midjourney、DALL-E、Sora、Kling、Runway、Pika など）',
@@ -348,7 +354,7 @@ const localizedCopy = {
       'C2PA / Content Credentials / JUMBF',
       'EXIF, XMP, PNG tEXt, PNG caBX 및 워크플로 JSON',
       'MP4, MOV 및 M4V 메타데이터, AIGC 라벨, SEI marker 및 파일명 단서',
-      '보이지 않는 워터마크 및 모퉁이 표시 검사를 위한 샘플 비디오 프레임',
+      '보이지 않는 워터마크 검사를 위한 샘플 비디오 프레임',
     ],
     contactInclude: [
       'AI 플랫폼 이름 (Midjourney, DALL-E, Sora, Kling, Runway, Pika 등)',
@@ -417,7 +423,7 @@ const localizedCopy = {
       'C2PA / Content Credentials / JUMBF',
       'EXIF, XMP, PNG tEXt, PNG caBX und Workflow-JSON',
       'MP4-, MOV- und M4V-Metadaten, AIGC-Labels, SEI marker und Dateinamen',
-      'Extrahiere Video-Frames zur Prüfung auf unsichtbare und sichtbare Wasserzeichen',
+      'Extrahiere Video-Frames zur Prüfung auf unsichtbare Wasserzeichen',
     ],
     contactInclude: [
       'Name der KI-Plattform, z. B. Midjourney, DALL-E, Sora, Kling, Runway oder Pika',
@@ -486,7 +492,7 @@ const localizedCopy = {
       'C2PA / Content Credentials / JUMBF',
       'EXIF, XMP, PNG tEXt, PNG caBX et JSON de workflow',
       'Métadonnées MP4, MOV et M4V, labels AIGC, SEI marker et noms de fichier',
-      'Frames vidéo pour la détection de filigranes invisibles et logos visibles',
+      'Frames vidéo pour la détection de filigranes invisibles',
     ],
     contactInclude: [
       'Le nom de la plateforme IA, comme Midjourney, DALL-E, Sora, Kling, Runway ou Pika',
@@ -554,7 +560,7 @@ const localizedCopy = {
       'C2PA / Content Credentials / JUMBF',
       'EXIF, XMP, PNG tEXt, PNG caBX y JSON de flujo de trabajo',
       'Metadatos MP4, MOV y M4V, etiquetas AIGC, SEI marker y nombres de archivo',
-      'Frames de video para la verificación de marcas de agua invisibles y logos visibles',
+      'Frames de video para la verificación de marcas de agua invisibles',
     ],
     contactInclude: [
       'El nombre de la plataforma IA, como Midjourney, DALL-E, Sora, Kling, Runway o Pika',
@@ -622,7 +628,7 @@ const localizedCopy = {
       'C2PA / Content Credentials / JUMBF',
       'EXIF, XMP, PNG tEXt, PNG caBX e JSON de fluxo de trabalho',
       'Metadados MP4, MOV e M4V, rótulos AIGC, SEI marker e nomes de arquivo',
-      'Frames de vídeo para verificação de marcas d’água invisíveis e logotipos visíveis',
+      'Frames de vídeo para verificação de marcas d’água invisíveis',
     ],
     contactInclude: [
       'O nome da plataforma de IA, como Midjourney, DALL-E, Sora, Kling, Runway ou Pika',
@@ -831,15 +837,39 @@ const articleDesc =
 const platformSlug = path.startsWith('platforms/') ? path.split('/')[1] : null;
 const platform = platforms.find((item) => item.slug === platformSlug);
 const platformSeoName = platform?.name.endsWith('AI') ? platform.name : `${platform?.name} AI`;
-const relatedPlatforms = ['dall-e', 'gemini', 'sora', 'kling']
-  .map((slug) => platforms.find((item) => item.slug === slug))
-  .filter((item) => item && item.slug !== platformSlug && !isRedirectedPlatform(lang, item.slug));
+// Hubs and related links only point to guides that search engines may index in
+// this language. The remaining platforms link to their full English guide.
+const isListedPlatform = (slug) =>
+  !isRedirectedPlatform(lang, slug) && !isNoindexPlatform(lang, slug);
+const relatedPlatforms = [
+  'dall-e',
+  'gemini',
+  'sora',
+  'kling',
+  'midjourney',
+  'comfyui',
+  'stable-diffusion',
+  'firefly',
+]
+  .filter((slug) => slug !== platformSlug && isListedPlatform(slug))
+  .slice(0, 4)
+  .map((slug) => platforms.find((item) => item.slug === slug));
+const englishOnlyPlatforms = platforms.filter((item) => !isListedPlatform(item.slug));
+const ENGLISH_GUIDES_LABEL = {
+  'zh-TW': '其他平台的完整指南（英文）',
+  ja: 'その他のプラットフォームの詳細ガイド（英語）',
+  ko: '다른 플랫폼의 전체 가이드(영어)',
+  de: 'Ausführliche Guides zu weiteren Plattformen (Englisch)',
+  fr: 'Guides complets des autres plateformes (en anglais)',
+  es: 'Guías completas de otras plataformas (en inglés)',
+  'pt-BR': 'Guias completos de outras plataformas (em inglês)',
+};
 const visiblePlatforms = [
   // Veo has an English guide only.
   ...(lang === 'en'
     ? [{ slug: 'veo', name: 'Google Veo', signals: ['C2PA', 'MP4/MOV', 'SynthID'] }]
     : []),
-  ...platforms.filter((item) => !isRedirectedPlatform(lang, item.slug)),
+  ...platforms.filter((item) => isListedPlatform(item.slug)),
 ];
 // §12: mandatory per-profile disclaimer (localized)
 const PLATFORM_DISCLAIMER = {
@@ -2209,7 +2239,7 @@ const priorityPlatformProfiles = {
         ],
         [
           'Frame-Wasserzeichen',
-          'Bleibt der Container leer, werden Frames mehrerer Zeitpunkte gegen bekannte sichtbare Marken und unsichtbare Muster geprüft. Kein allgemeiner KI-Klassifikator.',
+          'Bleibt der Container leer, werden Frames mehrerer Zeitpunkte auf bekannte unsichtbare Muster geprüft. Kein allgemeiner KI-Klassifikator.',
         ],
       ],
       insights: [
@@ -2349,7 +2379,7 @@ const priorityPlatformProfiles = {
           ],
           [
             'Use frame analysis as fallback',
-            'If container evidence is empty, run the full detector so it can sample frames for visible or invisible watermark clues.',
+            'If container evidence is empty, run the full detector so it can sample frames for invisible watermark clues.',
           ],
           [
             'Archive the result with context',
@@ -3072,7 +3102,7 @@ const priorityPlatformProfiles = {
         ],
         [
           'Sampled frame watermarks',
-          'When the container yields nothing, frames from several timestamps are checked against known visible marks and invisible patterns. Not a general AI classifier.',
+          'When the container yields nothing, frames from several timestamps are checked against known invisible patterns. Not a general AI classifier.',
         ],
       ],
       insights: [
@@ -3188,7 +3218,7 @@ const priorityPlatformProfiles = {
         ],
         [
           'Sampled frame watermarks',
-          'When the container yields nothing, frames from several timestamps are checked against known visible marks and invisible patterns. Not a general AI classifier.',
+          'When the container yields nothing, frames from several timestamps are checked against known invisible patterns. Not a general AI classifier.',
         ],
       ],
       insights: [
@@ -4010,7 +4040,7 @@ const priorityPlatformProfiles = {
       ctaLead:
         '내보내기에 서명을 붙이는 플랫폼과 비교해 보고, 여기서는 EXIF/XMP 리더로 서술적 필드를 확인하세요.',
       ctas: [
-        { href: '/platforms/dall-e/', label: '서명을 붙이는 플랫폼과 비교하기' },
+        { href: '/platforms/firefly/', label: '서명을 붙이는 플랫폼과 비교하기' },
         { href: '/en/tools/exif-xmp-reader/', label: 'EXIF/XMP 필드 확인하기', localized: false },
         { href: '/blog/how-to-detect-ai-images/', label: 'AI 사진 확인 방법 읽기' },
       ],
@@ -5957,7 +5987,7 @@ const priorityArticleProfiles = {
         ],
         [
           'Sampled frame watermarks',
-          'When the container yields nothing, frames from several timestamps are checked against known visible corner marks and invisible patterns. This is not a general-purpose AI classifier.',
+          'When the container yields nothing, frames from several timestamps are checked against known invisible patterns. This is not a general-purpose AI classifier.',
         ],
       ],
       insights: [
@@ -6700,7 +6730,7 @@ const priorityArticleProfiles = {
       h1: '如何判斷 AI 生成影片？從原始 MP4/MOV 的內部證據開始',
       meta: '主要關鍵字：AI 影片檢測 · 更新：2026-10-05 · Parser：aicheck 0.2.0',
       updatedAt: '2026-10-05',
-      lead: 'AI 影片畫質已經不適合只靠「看起來怪不怪」判斷。較可靠的流程是先保留原始 MP4/MOV，依序讀取 C2PA/JUMBF、ftyp 與 box tree、udta/meta/ilst 的 encoder/tool/software、AIGC 標籤、SEI marker 與檔名；容器沒有線索時，才抽樣影格檢查可見或不可見浮水印。',
+      lead: 'AI 影片畫質已經不適合只靠「看起來怪不怪」判斷。較可靠的流程是先保留原始 MP4/MOV，依序讀取 C2PA/JUMBF、ftyp 與 box tree、udta/meta/ilst 的 encoder/tool/software、AIGC 標籤、SEI marker 與檔名；容器沒有線索時，才抽樣影格檢查不可見浮水印。',
       directAnswer: {
         heading: '直接答案：依照「容器 → 位元流 → 影格」三層檢查',
         body: '有效 C2PA manifest 若宣告 trainedAlgorithmicMedia 或明確的生成式 AI claim generator，是最強的可說明證據。MP4 工具欄位、AIGC 標籤與 SEI marker 是補助訊號；影格浮水印則是 metadata 消失時的後備檢查。完全沒有命中，仍不能證明影片一定由真人拍攝。',
@@ -6735,7 +6765,7 @@ const priorityArticleProfiles = {
         ],
         [
           '抽樣影格浮水印',
-          '當容器層沒有命中時，擷取數個時間點的影格，檢查已知的可見角標與不可見模式；它不是通用 AI 分類器。',
+          '當容器層沒有命中時，擷取數個時間點的影格，檢查已知的不可見浮水印模式；它不是通用 AI 分類器。',
         ],
       ],
       insights: [
@@ -7358,7 +7388,7 @@ const priorityArticleProfiles = {
         ],
         [
           '抽出フレームの透かし',
-          'コンテナで手掛かりがない場合、複数時点のフレームを抽出し、可視・不可視の既知パターンを補助的に確認します。',
+          'コンテナで手掛かりがない場合、複数時点のフレームを抽出し、既知の不可視透かしのパターンを補助的に確認します。',
         ],
       ],
       steps: {
@@ -8108,7 +8138,7 @@ const priorityArticleProfiles = {
         ],
         [
           'Filigranes de trames',
-          "Quand le conteneur ne donne rien, des trames de plusieurs instants sont comparées à des marques visibles et des motifs invisibles connus. Ce n'est pas un classifieur IA généraliste.",
+          "Quand le conteneur ne donne rien, des trames de plusieurs instants sont comparées à des motifs invisibles connus. Ce n'est pas un classifieur IA généraliste.",
         ],
       ],
       insights: [
@@ -9085,7 +9115,7 @@ const priorityArticleProfiles = {
           localized: false,
         },
         { href: '/', label: 'Vollständigen Detektor öffnen' },
-        { href: '/platforms/sora/', label: 'Sora-Profil lesen' },
+        { href: '/platforms/runway/', label: 'Runway-Profil lesen' },
       ],
       faq: [
         [
@@ -9708,7 +9738,7 @@ const priorityArticleProfiles = {
         ],
         [
           '¿Cómo saber si un video de Instagram, YouTube o Facebook es IA?',
-          'Estas plataformas recomprimen los videos y suelen borrar el C2PA y los metadatos del contenedor, así que una copia descargada rara vez conserva pruebas. Busca el archivo original de quien lo publicó; si solo tienes la copia, el análisis de fotogramas puede encontrar una marca de agua visible, pero un resultado vacío no demuestra que sea real.',
+          'Estas plataformas recomprimen los videos y suelen borrar el C2PA y los metadatos del contenedor, así que una copia descargada rara vez conserva pruebas. Busca el archivo original de quien lo publicó; si solo tienes la copia, el análisis de fotogramas puede encontrar una marca de agua invisible conocida, pero un resultado vacío no demuestra que sea real.',
         ],
         [
           '¿Sirve con un vídeo descargado de redes sociales?',
@@ -10285,7 +10315,7 @@ const priorityArticleProfiles = {
         ],
         [
           "Marcas d'água em quadros",
-          'Quando o contêiner não rende nada, quadros de vários instantes são comparados a marcas visíveis e padrões invisíveis conhecidos. Não é um classificador geral de IA.',
+          'Quando o contêiner não rende nada, quadros de vários instantes são comparados a padrões invisíveis conhecidos. Não é um classificador geral de IA.',
         ],
       ],
       insights: [
@@ -11114,7 +11144,7 @@ const priorityArticleProfiles = {
         ],
         [
           '추출 프레임 워터마크',
-          '컨테이너에서 결과가 없을 때 여러 시점의 프레임을 뽑아 알려진 가시 마크와 비가시 패턴을 확인합니다. 범용 AI 분류기가 아닙니다.',
+          '컨테이너에서 결과가 없을 때 여러 시점의 프레임을 뽑아 알려진 비가시 패턴을 확인합니다. 범용 AI 분류기가 아닙니다.',
         ],
       ],
       insights: [
@@ -11437,6 +11467,7 @@ const isVideoPlatform = platform ? VIDEO_ONLY_PLATFORMS.has(platform.slug) : fal
 const imageChecker =
   (isImagePage ? IMAGE_CHECKERS[lang] : isVideoPlatform ? VIDEO_CHECKERS[lang] : null) ?? null;
 const deepfakeGuide = DEEPFAKE_GUIDE[lang];
+const classifierGuide = CLASSIFIER_GUIDE[lang];
 const deepfakeCta =
   path === 'blog/how-to-detect-ai-videos' && deepfakeGuide
     ? [{ href: `/${lang}/blog/${DEEPFAKE_GUIDE_SLUG}/`, label: deepfakeGuide.h1, localized: false }]
@@ -11496,13 +11527,14 @@ function jsonLdBase(type, name, description, dateModified = modifiedAt, citation
 }
 
 const legalModifiedAt = '2026-11-19';
+const aboutModifiedAt = '2027-01-01';
 let pageTitle = c.aboutTitle;
 let pageDescription = c.aboutDesc;
 let jsonLd: Record<string, unknown>[] = jsonLdBase(
   'AboutPage',
   pageTitle,
   pageDescription,
-  legalModifiedAt,
+  aboutModifiedAt,
 );
 
 if (path === 'blog') {
@@ -11512,7 +11544,11 @@ if (path === 'blog') {
     'CollectionPage',
     pageTitle,
     pageDescription,
-    deepfakeGuide ? DEEPFAKE_GUIDE_UPDATED_AT : modifiedAt,
+    classifierGuide
+      ? CLASSIFIER_GUIDE_UPDATED_AT
+      : deepfakeGuide
+        ? DEEPFAKE_GUIDE_UPDATED_AT
+        : modifiedAt,
   );
 } else if (path.startsWith('blog/')) {
   pageTitle = articleTitle;
@@ -11525,7 +11561,7 @@ if (path === 'blog') {
     'CollectionPage',
     pageTitle,
     pageDescription,
-    lang === 'en' ? '2026-12-26' : modifiedAt,
+    lang === 'en' ? '2026-12-26' : '2027-01-01',
   );
 } else if (platform) {
   pageTitle = `${platformSeoName} AI Image/Video Detector & Scanner`;
@@ -11623,6 +11659,16 @@ const articles = [
         },
       ]
     : []),
+  ...(classifierGuide
+    ? [
+        {
+          slug: CLASSIFIER_GUIDE_SLUG,
+          title: classifierGuide.h1,
+          desc: classifierGuide.description,
+          tags: ['C2PA', 'SynthID', 'Hive'],
+        },
+      ]
+    : []),
 ];
 const platformNoindex = platform ? isNoindexPlatform(lang, platform.slug) : false;
 const platformAlternates =
@@ -11707,6 +11753,18 @@ const platformAlternates =
             {videoPlatforms.join(', ')}: MP4/MOV, C2PA-lite, SEI marker, file-name hints, sampled
             frame watermarks.
           </p>
+          {englishOnlyPlatforms.length > 0 && (
+            <>
+              <h2>{ENGLISH_GUIDES_LABEL[lang]}</h2>
+              <div class="related-links">
+                {englishOnlyPlatforms.map((item) => (
+                  <a href={`/en/platforms/${item.slug}/`} hreflang="en" data-no-localize>
+                    {item.name} {'->'}
+                  </a>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       </>
     )}
@@ -12012,6 +12070,11 @@ const platformAlternates =
                 {item.name} {'->'}
               </a>
             ))}
+            {relatedPlatforms.length < 3 && (
+              <a href="/en/platforms/" hreflang="en" data-no-localize>
+                {ENGLISH_GUIDES_LABEL[lang]} {'->'}
+              </a>
+            )}
           </div>
         </div>
       </>
@@ -12063,10 +12126,17 @@ const platformAlternates =
                 {item.name} {'->'}
               </a>
             ))}
+            {relatedPlatforms.length < 3 && (
+              <a href="/en/platforms/" hreflang="en" data-no-localize>
+                {ENGLISH_GUIDES_LABEL[lang]} {'->'}
+              </a>
+            )}
           </div>
         </div>
       </>
     )}
+
+    {platform && <PlatformAffiliateCard slug={platform.slug} lang={lang} />}
 
     {(path === 'about' || path === 'contact' || path === 'privacy' || path === 'terms') && (
       <LegalTrustPages lang={lang} pagePath={path} />

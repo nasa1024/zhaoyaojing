@@ -10,6 +10,18 @@ import { test, expect } from '@playwright/test';
 const LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
 
 const CRITICAL_KEYS = [
+  // Share link and history export
+  'receipt.btn.share_link',
+  'receipt.share_name_note',
+  'receipt.share_banner',
+  'receipt.share_verify_cta',
+  'history.export_csv',
+  'history.export_json',
+  'history.row.png',
+  'history.row.json',
+  'history.row.share',
+  'history.exported',
+  'history.export_failed',
   // Hero
   'hero.h1',
   'hero.lead',
@@ -182,6 +194,16 @@ const CRITICAL_KEYS = [
   'c2pa.action.c2pa.edited',
   'c2pa.action.c2pa.opened',
   'c2pa.source.trainedAlgorithmicMedia',
+  // Upload rejection notices & batch error isolation
+  'status.unsupported_files',
+  'status.duplicate_files',
+  'status.added_with_skips',
+  'status.busy_drop',
+  'status.batch_partial_failed',
+  'status.batch_all_failed',
+  'batch.failed',
+  'batch.status_error',
+  'batch.error_heading',
 ];
 
 test('all 9 language objects contain every critical Phase-1 i18n key with a non-empty value', async ({

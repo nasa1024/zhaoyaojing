@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import {
+  DEFAULT_FETCH_TIMEOUT_MS,
   MediaUrlError,
   extractClipboardUrl,
   fetchRemoteMedia,
@@ -9,6 +13,8 @@ import {
   parseRemoteMediaUrl,
 } from '../src/scripts/media-url.js';
 import { createPreviewManager, renderMediaThumbHtml } from '../src/scripts/preview-manager.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 test('parseRemoteMediaUrl accepts only https:// URLs and rejects unsafe schemes', () => {
   assert.equal(
@@ -318,4 +324,154 @@ test('createPreviewManager detects audio kind and revokes audio blob URLs on cle
   assert.equal(h2.kind, 'audio');
   manager.clear();
   assert.deepEqual(revoked, [h1.url, h2.url]);
+});
+
+test('fetchRemoteMedia rejects with timeout on stalled response headers', async () => {
+  assert.equal(DEFAULT_FETCH_TIMEOUT_MS, 25_000);
+  let sawAbort = false;
+  await assert.rejects(
+    () =>
+      fetchRemoteMedia('https://slow.example.com/header-stall.png', {
+        timeoutMs: 30,
+        fetchImpl: (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init.signal.addEventListener('abort', () => {
+              sawAbort = true;
+              const err = new Error('Aborted');
+              err.name = 'AbortError';
+              reject(err);
+            });
+          }),
+      }),
+    (err) =>
+      err instanceof MediaUrlError &&
+      err.code === 'timeout' &&
+      err.url === 'https://slow.example.com/header-stall.png' &&
+      err.timeoutMs === 30,
+  );
+  assert.equal(sawAbort, true);
+});
+
+test('fetchRemoteMedia rejects with timeout on stalled stream chunk and cancels reader', async () => {
+  let canceled = false;
+  let pulls = 0;
+  const stream = new ReadableStream({
+    pull(controller) {
+      pulls += 1;
+      if (pulls === 1) {
+        controller.enqueue(new Uint8Array([137, 80, 78, 71]));
+        return;
+      }
+      // Stall indefinitely on the second chunk
+      return new Promise(() => {});
+    },
+    cancel() {
+      canceled = true;
+    },
+  });
+
+  await assert.rejects(
+    () =>
+      fetchRemoteMedia('https://slow.example.com/stream-stall.png', {
+        timeoutMs: 40,
+        fetchImpl: async () =>
+          new Response(stream, {
+            status: 200,
+            headers: { 'content-type': 'image/png' },
+          }),
+      }),
+    (err) => err instanceof MediaUrlError && err.code === 'timeout',
+  );
+  assert.equal(canceled, true);
+});
+
+test('fetchRemoteMedia rejects with aborted when external AbortSignal aborts', async () => {
+  // Already-aborted signal rejects before calling fetchImpl
+  let fetchCalled = false;
+  const preAborted = new AbortController();
+  preAborted.abort();
+  await assert.rejects(
+    () =>
+      fetchRemoteMedia('https://example.com/pre-aborted.png', {
+        signal: preAborted.signal,
+        timeoutMs: 5000,
+        fetchImpl: async () => {
+          fetchCalled = true;
+          return new Response(new Uint8Array([1, 2, 3]), {
+            status: 200,
+            headers: { 'content-type': 'image/png' },
+          });
+        },
+      }),
+    (err) => err instanceof MediaUrlError && err.code === 'aborted',
+  );
+  assert.equal(fetchCalled, false);
+
+  // External abort during pending headers rejects with 'aborted' (not 'timeout')
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 20);
+  await assert.rejects(
+    () =>
+      fetchRemoteMedia('https://example.com/manual-cancel.png', {
+        signal: controller.signal,
+        timeoutMs: 5000,
+        fetchImpl: () => new Promise(() => {}),
+      }),
+    (err) => err instanceof MediaUrlError && err.code === 'aborted',
+  );
+
+  // External abort during stalled stream cancels stream and rejects with 'aborted'
+  let streamCanceled = false;
+  const streamController = new AbortController();
+  const stalledStream = new ReadableStream({
+    pull() {
+      return new Promise(() => {});
+    },
+    cancel() {
+      streamCanceled = true;
+    },
+  });
+  setTimeout(() => streamController.abort(), 20);
+  await assert.rejects(
+    () =>
+      fetchRemoteMedia('https://example.com/stream-cancel.png', {
+        signal: streamController.signal,
+        timeoutMs: 5000,
+        fetchImpl: async () =>
+          new Response(stalledStream, {
+            status: 200,
+            headers: { 'content-type': 'image/png' },
+          }),
+      }),
+    (err) => err instanceof MediaUrlError && err.code === 'aborted',
+  );
+  assert.equal(streamCanceled, true);
+});
+
+test('all supported locales provide non-empty cancel and URL timeout/cancelled labels', async () => {
+  const i18nSource = await fs.readFile(path.join(__dirname, '../public/scripts/i18n.js'), 'utf8');
+  const expectedI18nLocales = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'];
+
+  // Verify btn.cancel, status.url_timeout, and status.url_cancelled exist for all 9 locales
+  const cancelMatches = i18nSource.match(/'btn\.cancel':\s*'[^']+'/g) || [];
+  assert.ok(
+    cancelMatches.length >= expectedI18nLocales.length,
+    `Expected at least ${expectedI18nLocales.length} btn.cancel entries, found ${cancelMatches.length}`,
+  );
+  const timeoutMatches = i18nSource.match(/'status\.url_timeout':\s*\n?\s*'[^']+'/g) || [];
+  assert.equal(timeoutMatches.length, expectedI18nLocales.length);
+  const cancelledMatches = i18nSource.match(/'status\.url_cancelled':\s*\n?\s*'[^']+'/g) || [];
+  assert.equal(cancelledMatches.length, expectedI18nLocales.length);
+
+  // Verify all localized-tools/*.json files provide non-empty urlCancel, urlTimeout, urlCancelled
+  const localizedDir = path.join(__dirname, '../src/data/localized-tools');
+  const files = (await fs.readdir(localizedDir)).filter((name) => name.endsWith('.json'));
+  assert.ok(files.length >= 6);
+  for (const file of files) {
+    const data = JSON.parse(await fs.readFile(path.join(localizedDir, file), 'utf8'));
+    for (const key of ['urlCancel', 'urlTimeout', 'urlCancelled']) {
+      assert.equal(typeof data.ui?.[key], 'string', `Missing ui.${key} in localized-tools/${file}`);
+      assert.ok(data.ui[key].trim().length > 0, `Empty ui.${key} in localized-tools/${file}`);
+    }
+  }
 });

@@ -146,14 +146,15 @@
     "locale": "zh-CN",
     "pageType": "article",
     "topic": "c2pa",
-    "title": "C2PA 是什么？AI 图片/视频溯源标准完整解读 | AICheck365",
-    "description": "从 JUMBF 容器、manifest 结构、COSE 签名到 digitalSourceType 词表，拆解 C2PA 的技术实现，以及它在 JPEG APP11、PNG caBX chunk、MP4 中的存放方式。",
+    "title": "C2PA 是什么？AI 内容凭证标准详解与免费在线验证工具 | AICheck365",
+    "description": "C2PA 是什么？一文读懂 Content Credentials 数字签名、digitalSourceType 与支持平台，附免费浏览器本地 C2PA 在线验证工具，不上传文件直接检查图片与视频。",
     "canonical": "https://www.aicheck365.com/blog/what-is-c2pa/",
     "primaryKeyword": "C2PA 是什么",
     "draft": false,
-    "updatedAt": "2026-07-10",
+    "updatedAt": "2027-01-01",
     "internalLinks": [
       "/tools/c2pa-validator/",
+      "/tools/c2pa-viewer/",
       "/platforms/dall-e/",
       "/platforms/firefly/",
       "/methodology/"
@@ -175,7 +176,7 @@
     "internalLinks": [
       "/tools/mp4-metadata-inspector/",
       "/tools/c2pa-validator/",
-      "/de/platforms/sora/",
+      "/de/platforms/runway/",
       "/de/platforms/kling/"
     ]
   },
@@ -957,6 +958,73 @@
       "/tools/exif-xmp-reader/",
       "/de/blog/what-is-c2pa/",
       "/de/methodology/"
+    ]
+  },
+  {
+    "id": "metadata-vs-classifier-en",
+    "slug": "metadata-vs-ai-classifier-detection",
+    "route": "/en/blog/metadata-vs-ai-classifier-detection/",
+    "locale": "en",
+    "pageType": "article",
+    "topic": "detection-methods",
+    "title": "Metadata vs AI Classifier Detectors: C2PA, SynthID & Hive | AICheck365",
+    "description": "Why one AI detector shows a signed field and another says “87% AI”. How metadata checks, classifiers such as Hive and SynthID differ, and when to use each.",
+    "canonical": "https://www.aicheck365.com/en/blog/metadata-vs-ai-classifier-detection/",
+    "primaryKeyword": "metadata vs AI classifier",
+    "draft": false,
+    "updatedAt": "2027-01-01",
+    "internalLinks": [
+      "/en/",
+      "/en/ai-video-detector/",
+      "/en/blog/synthid-detector/",
+      "/en/blog/what-is-c2pa/",
+      "/en/tools/c2pa-validator/",
+      "/en/methodology/"
+    ]
+  },
+  {
+    "id": "metadata-vs-classifier-zh-tw",
+    "slug": "metadata-vs-ai-classifier-detection",
+    "route": "/zh-TW/blog/metadata-vs-ai-classifier-detection/",
+    "locale": "zh-TW",
+    "pageType": "article",
+    "topic": "detection-methods",
+    "title": "AI 檢測原理比較：元數據驗證 vs 機率分類器（Hive、SynthID）| AICheck365",
+    "description": "為什麼有的 AI 檢測工具顯示簽章欄位，有的只說「87% AI」？比較 C2PA 元數據驗證、Hive 這類機率分類器與 SynthID 浮水印的原理、盲點與使用順序。",
+    "canonical": "https://www.aicheck365.com/zh-TW/blog/metadata-vs-ai-classifier-detection/",
+    "primaryKeyword": "AI 檢測原理",
+    "draft": false,
+    "updatedAt": "2027-01-01",
+    "internalLinks": [
+      "/zh-TW/",
+      "/zh-TW/ai-image-checker/",
+      "/zh-TW/blog/what-is-c2pa/",
+      "/zh-TW/blog/how-to-detect-ai-images/",
+      "/zh-TW/tools/c2pa-validator/",
+      "/zh-TW/methodology/"
+    ]
+  },
+  {
+    "id": "metadata-vs-classifier-ja",
+    "slug": "metadata-vs-ai-classifier-detection",
+    "route": "/ja/blog/metadata-vs-ai-classifier-detection/",
+    "locale": "ja",
+    "pageType": "article",
+    "topic": "detection-methods",
+    "title": "AI判定の違い：メタデータ証拠 vs 確率スコア分類器（Hive・SynthID比較）| AICheck365",
+    "description": "AI判定ツールで「87% AI」と出るものと、署名やフィールドを示すものは何が違うのか。C2PAなどのメタデータ証拠、Hiveのような分類器、SynthIDの仕組みと弱点、使う順番を解説します。",
+    "canonical": "https://www.aicheck365.com/ja/blog/metadata-vs-ai-classifier-detection/",
+    "primaryKeyword": "AI判定 違い",
+    "draft": false,
+    "updatedAt": "2027-01-01",
+    "internalLinks": [
+      "/ja/ai-image-checker/",
+      "/ja/ai-illust-checker/",
+      "/ja/",
+      "/ja/blog/what-is-c2pa/",
+      "/ja/blog/how-to-detect-ai-images/",
+      "/ja/tools/c2pa-validator/",
+      "/ja/methodology/"
     ]
   }
 ]

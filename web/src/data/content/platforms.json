@@ -87,12 +87,12 @@
     "locale": "en",
     "pageType": "platform",
     "platform": "ComfyUI",
-    "title": "ComfyUI Workflow from Image: PNG Metadata Viewer (Free) | AICheck365",
-    "description": "Get the ComfyUI workflow from an image: view PNG metadata, prompt, full workflow JSON, seed, sampler and CFG. Free online extractor in your browser, no upload.",
+    "title": "ComfyUI Metadata Viewer: See Workflow & Prompt from PNG (Free)",
+    "description": "Free ComfyUI metadata viewer in your browser: drop a PNG to inspect workflow JSON, prompt, node graph, seed, sampler, CFG and model locally — no upload.",
     "canonical": "https://www.aicheck365.com/en/platforms/comfyui/",
-    "primaryKeyword": "ComfyUI EXIF",
+    "primaryKeyword": "ComfyUI metadata viewer",
     "draft": false,
-    "updatedAt": "2026-09-24",
+    "updatedAt": "2027-01-01",
     "internalLinks": [
       "/en/tools/png-parameter-extractor/",
       "/en/tools/exif-xmp-reader/",
@@ -554,7 +554,7 @@
     "draft": false,
     "updatedAt": "2026-07-23",
     "internalLinks": [
-      "/ko/platforms/dall-e/",
+      "/ko/platforms/firefly/",
       "/en/tools/exif-xmp-reader/",
       "/ko/blog/how-to-detect-ai-images/",
       "/ko/methodology/"

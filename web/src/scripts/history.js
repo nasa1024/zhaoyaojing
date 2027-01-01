@@ -21,16 +21,50 @@ export function setHistoryEnabled(enabled) {
   } catch {}
 }
 
+// Another tab can change the stored list at any time, so entries are looked up by
+// id and never by their position on screen.
+function findHistoryItem(id) {
+  return loadHistoryRaw().find((item) => item.id === id) || null;
+}
+
+// Entries saved before ids existed get one the first time they are read. Time,
+// size and name cannot tell them apart: files checked together may share all
+// three. The ids are not random, so a second read finds the same ones even if
+// the browser refused to store them. Returns whether anything changed.
+function assignMissingIds(items) {
+  const used = new Set();
+  const pending = [];
+  for (const item of items) {
+    if (typeof item.id === 'string' && item.id && !used.has(item.id)) used.add(item.id);
+    else pending.push(item);
+  }
+  for (const item of pending) {
+    let n = 0;
+    while (used.has(`legacy-${item.ts}-${n}`)) n += 1;
+    item.id = `legacy-${item.ts}-${n}`;
+    used.add(item.id);
+  }
+  return pending.length > 0;
+}
+
+export function isHistoryStorageKey(key) {
+  // localStorage.clear() reports a null key.
+  return key === null || key === HISTORY_KEY || key === HISTORY_ENABLED_KEY;
+}
+
 export function saveHistory(results) {
   if (!isHistoryEnabled()) return;
+  const validResults = (results || []).filter((entry) => entry && !entry.error && entry.report);
+  if (!validResults.length) return;
   const existing = loadHistoryRaw();
-  const newItems = results.map(({ file, report }) => ({
+  const newItems = validResults.map(({ file, report, checkedAt }) => ({
+    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`,
     name: file.name,
     size: file.size,
     confidence: report.overall_confidence || 'none',
     ai: report.ai_generated,
     signals: (report.signals || []).length,
-    ts: Date.now(),
+    ts: checkedAt ?? Date.now(),
     report,
   }));
   const merged = [...newItems, ...existing].slice(0, HISTORY_MAX);
@@ -40,16 +74,24 @@ export function saveHistory(results) {
 }
 
 export function loadHistoryRaw() {
+  let items;
   try {
-    return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-  } catch {
-    return [];
+    items = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+  } catch {}
+  if (!Array.isArray(items)) return [];
+  items = items.filter((item) => item && typeof item === 'object');
+  if (assignMissingIds(items)) {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(items));
+    } catch {}
   }
+  return items;
 }
 
-export function deleteHistoryItem(index) {
+function deleteHistoryItem(id) {
   const items = loadHistoryRaw();
-  if (!Number.isInteger(index) || index < 0 || index >= items.length) return;
+  const index = items.findIndex((item) => item.id === id);
+  if (index < 0) return;
   items.splice(index, 1);
   try {
     if (items.length) {
@@ -68,16 +110,22 @@ export function clearHistory() {
 
 // renderHistory needs t, emptyStateEl, reportEl, renderSingleReport from the
 // caller context — accept them as parameters so history.js stays side-effect free.
-export function renderHistory({
-  historyListEl,
-  emptyStateEl,
-  reportEl,
-  t,
-  locale = 'en',
-  renderSingleReport,
-  clearBtnEl = null,
-  announce = null,
-}) {
+// `rowActions` is a list of { act, content, labelKey, note }; `onRowAction` runs
+// them. `note` is optional text shown above the list and tied to those buttons.
+export function renderHistory(options) {
+  const {
+    historyListEl,
+    emptyStateEl,
+    reportEl,
+    t,
+    locale = 'en',
+    renderSingleReport,
+    clearBtnEl = null,
+    exportBtnEls = [],
+    announce = null,
+    rowActions = [],
+    onRowAction = null,
+  } = options;
   if (!historyListEl) return;
   const items = loadHistoryRaw();
   const enabled = isHistoryEnabled();
@@ -85,6 +133,9 @@ export function renderHistory({
   if (clearBtnEl) {
     clearBtnEl.disabled = items.length === 0;
   }
+  exportBtnEls.forEach((btn) => {
+    if (btn) btn.disabled = !items.some((item) => item?.report);
+  });
 
   if (!items.length) {
     if (!enabled) {
@@ -101,23 +152,41 @@ export function renderHistory({
 
   const deleteTitle = t?.('history.delete') || 'Delete';
   const deleteTemplate = t?.('history.delete_item') || 'Delete {name}';
+  const noteId = (act) => `history-note-${act}`;
+  const notesHtml = items.some((item) => item?.report)
+    ? rowActions
+        .filter(({ note }) => note)
+        .map(
+          ({ act, note }) =>
+            `<p class="history-note muted compact" id="${noteId(act)}">${escapeHtml(note)}</p>`,
+        )
+        .join('')
+    : '';
 
-  historyListEl.innerHTML = items
-    .map((item, idx) => {
+  const rowsHtml = items
+    .map((item) => {
+      const key = escapeHtml(item.id);
       const deleteLabel = deleteTemplate.includes('{name}')
         ? deleteTemplate.replace('{name}', item.name || '')
         : `${deleteTitle} ${item.name || ''}`.trim();
+      const actionsHtml = rowActions
+        .map(({ act, content, labelKey, note }) => {
+          const label = escapeHtml(t(labelKey).replace('{name}', () => item.name || ''));
+          return `<button type="button" class="history-action history-${act}" data-history-key="${key}" data-history-act="${act}" aria-label="${label}" title="${label}"${note ? ` aria-describedby="${noteId(act)}"` : ''}>${content}</button>`;
+        })
+        .join('');
       return `
       <div class="history-row">
-        <button type="button" class="history-item" data-idx="${idx}">
+        <button type="button" class="history-item" data-history-key="${key}">
           <span class="badge ${escapeHtml(item.confidence)}">${escapeHtml(labelForConfidence(item.confidence, t))}</span>
           <span class="history-name">${escapeHtml(item.name)}</span>
           <span class="history-time">${escapeHtml(timeAgo(item.ts, locale, t))}</span>
         </button>
+        ${actionsHtml && item.report ? `<div class="history-row-actions">${actionsHtml}</div>` : ''}
         <button
           type="button"
           class="history-delete"
-          data-idx="${idx}"
+          data-history-key="${key}"
           aria-label="${escapeHtml(deleteLabel)}"
           title="${escapeHtml(deleteTitle)}"
         >×</button>
@@ -125,15 +194,15 @@ export function renderHistory({
     `;
     })
     .join('');
+  historyListEl.innerHTML = notesHtml + rowsHtml;
 
   historyListEl.querySelectorAll('.history-item').forEach((el) => {
     const openHistoryItem = () => {
-      const idx = Number(el.dataset.idx);
-      const item = loadHistoryRaw()[idx];
+      const item = findHistoryItem(el.dataset.historyKey);
       if (!item?.report) return;
       emptyStateEl.classList.add('hidden');
       reportEl.classList.remove('hidden');
-      renderSingleReport(item.report, { mode: 'history' });
+      renderSingleReport(item.report, { mode: 'history', checkedAt: item.ts });
       reportEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       if (typeof announce === 'function') {
         const recalledTpl = t?.('history.recalled') || 'Loaded report for {name}.';
@@ -152,22 +221,21 @@ export function renderHistory({
     });
   });
 
+  historyListEl.querySelectorAll('[data-history-act]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const item = findHistoryItem(btn.dataset.historyKey);
+      if (item?.report) onRowAction?.(btn.dataset.historyAct, item);
+    });
+  });
+
   historyListEl.querySelectorAll('.history-delete').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const idx = Number(btn.dataset.idx);
-      const targetItem = loadHistoryRaw()[idx];
+      const key = btn.dataset.historyKey;
+      const targetItem = findHistoryItem(key);
+      const position = [...historyListEl.querySelectorAll('.history-delete')].indexOf(btn);
       const wasFocused = document.activeElement === btn;
-      deleteHistoryItem(idx);
-      renderHistory({
-        historyListEl,
-        emptyStateEl,
-        reportEl,
-        t,
-        locale,
-        renderSingleReport,
-        clearBtnEl,
-        announce,
-      });
+      deleteHistoryItem(key);
+      renderHistory(options);
       if (typeof announce === 'function' && targetItem) {
         const deletedTpl = t?.('history.deleted') || 'Deleted {name} from history.';
         const msg = deletedTpl.includes('{name}')
@@ -178,7 +246,7 @@ export function renderHistory({
       if (wasFocused) {
         const remainingDeletes = historyListEl.querySelectorAll('.history-delete');
         if (remainingDeletes.length) {
-          const nextIdx = Math.min(idx, remainingDeletes.length - 1);
+          const nextIdx = Math.min(position, remainingDeletes.length - 1);
           remainingDeletes[nextIdx]?.focus();
         } else {
           document.getElementById('history-toggle')?.focus();

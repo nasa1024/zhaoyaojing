@@ -29,7 +29,7 @@ test('English Gemini page targets scanner intent with sample-status honesty', as
   await expect(page.locator('a[href="/en/tools/c2pa-validator/"]')).toBeVisible();
 });
 
-test('English ComfyUI page owns the comfyui exif intent without pretending it is camera EXIF', async ({
+test('English ComfyUI page is a metadata viewer and does not pretend to read camera EXIF', async ({
   page,
 }) => {
   await page.goto('/en/platforms/comfyui/');
@@ -37,7 +37,7 @@ test('English ComfyUI page owns the comfyui exif intent without pretending it is
     'data-priority-page',
     'platforms/comfyui',
   );
-  await expect(page.locator('h1')).toContainText('ComfyUI EXIF');
+  await expect(page.locator('h1')).toContainText('ComfyUI Metadata Viewer');
   await expect(page.locator('.lead-text')).toContainText('not camera EXIF');
   await expect(page.getByText('ComfyUI / Stable Diffusion XL PNG')).toBeVisible();
   await expect(page.locator('a[href="/en/tools/png-parameter-extractor/"]').first()).toBeVisible();

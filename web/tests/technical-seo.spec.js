@@ -65,3 +65,32 @@ test('single-language English research pages keep their declared language after 
     '/en/platforms/',
   );
 });
+
+test('C2PA guides keep separate canonicals and the zh-CN guide opens with the validator', async ({
+  page,
+}) => {
+  const urls = {
+    'zh-CN': 'https://www.aicheck365.com/blog/what-is-c2pa/',
+    'zh-TW': 'https://www.aicheck365.com/zh-TW/blog/what-is-c2pa/',
+    'x-default': 'https://www.aicheck365.com/en/blog/what-is-c2pa/',
+  };
+  for (const [path, lang] of [
+    ['/zh-TW/blog/what-is-c2pa/', 'zh-TW'],
+    ['/blog/what-is-c2pa/', 'zh-CN'],
+  ]) {
+    await page.goto(path);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', urls[lang]);
+    for (const [hreflang, href] of Object.entries(urls)) {
+      await expect(page.locator(`link[rel="alternate"][hreflang="${hreflang}"]`)).toHaveAttribute(
+        'href',
+        href,
+      );
+    }
+    await expect(
+      page.locator(`a[href="${lang === 'zh-CN' ? '' : '/zh-TW'}/tools/c2pa-validator/"]`).first(),
+    ).toBeAttached();
+  }
+  await expect(page).toHaveTitle(/^C2PA 是什么？.*免费在线验证工具/);
+  const cta = page.locator('[data-c2pa-tools="top"]');
+  await expect(cta.locator('a[href="/tools/c2pa-validator/"]')).toBeInViewport();
+});

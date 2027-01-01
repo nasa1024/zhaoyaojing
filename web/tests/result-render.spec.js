@@ -137,8 +137,8 @@ test('an expired certificate is not presented as a failed signature', async ({ p
 });
 
 test('labels missing from an older cached i18n.js do not show up in Chinese', async ({ page }) => {
-  // /scripts/*.js are cached for a day or more, so render.js can be newer than i18n.js.
-  await page.route('**/scripts/i18n.js', async (route) => {
+  // While a deploy is spreading, render.js can be newer than i18n.js.
+  await page.route('**/scripts/i18n.js*', async (route) => {
     const response = await route.fetch();
     const body = (await response.text()).replaceAll(
       /result\.(origin|heuristic|expired|synthid\.hint)/g,

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { isNoindexPlatform, isRedirectedPlatform } from '../src/data/platform-indexing.js';
 
 test('AI Image Metadata Viewer runs sample inspection locally and carries unified schema', async ({
   page,
@@ -59,6 +60,48 @@ test('50 shell platform pages are marked noindex, follow and excluded from sitem
     expect(html, path).toContain('content="noindex, follow"');
     expect(html, path).not.toContain('rel="alternate" hreflang=');
     expect(sitemap).not.toContain(`https://www.aicheck365.com${path}`);
+  }
+});
+
+test('homepages and platform hubs never link to noindex or redirected platform guides', async ({
+  request,
+}) => {
+  for (const lang of ['zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR']) {
+    for (const path of [`/${lang}/`, `/${lang}/platforms/`]) {
+      const html = await (await request.get(path)).text();
+      const links = [...html.matchAll(/<a\b[^>]*href="(\/([\w-]+)\/platforms\/([a-z0-9-]+)\/)"/g)];
+      expect(links.length, path).toBeGreaterThan(0);
+      const unlisted = links
+        .filter(([, , l, slug]) => isNoindexPlatform(l, slug) || isRedirectedPlatform(l, slug))
+        .map(([, href]) => href);
+      expect(unlisted, path).toEqual([]);
+      expect(html, path).toContain(`href="/${lang}/platforms/comfyui/"`);
+    }
+  }
+  // Hidden guides stay reachable through their full English version.
+  const hub = await (await request.get('/zh-TW/platforms/')).text();
+  expect(hub).toContain('href="/en/platforms/sora/"');
+  expect(hub).toContain('href="/zh-TW/platforms/imagen/"');
+});
+
+test('tool pages and guides link to indexable platform guides in their body copy', async ({
+  request,
+}) => {
+  const paths = ['/de/blog/how-to-detect-ai-videos/', '/ko/platforms/midjourney/'];
+  for (const lang of ['zh-TW', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR']) {
+    for (const tool of ['exif-xmp-reader', 'mp4-metadata-inspector', 'png-parameter-extractor']) {
+      paths.push(`/${lang}/tools/${tool}/`);
+    }
+  }
+  for (const path of paths) {
+    const response = await request.get(path);
+    if (response.status() === 404) continue;
+    const main = (await response.text()).match(/<main[\s\S]*<\/main>/)?.[0] ?? '';
+    expect(main, path).not.toBe('');
+    const unlisted = [...main.matchAll(/href="(\/([\w-]+)\/platforms\/([a-z0-9-]+)\/)"/g)]
+      .filter(([, , l, slug]) => isNoindexPlatform(l, slug) || isRedirectedPlatform(l, slug))
+      .map(([, href]) => href);
+    expect(unlisted, path).toEqual([]);
   }
 });
 

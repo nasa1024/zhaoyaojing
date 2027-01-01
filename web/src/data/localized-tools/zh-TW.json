@@ -31,6 +31,11 @@
     "analysisFailed": "檔案解析未能完成，請重試或更換檔案。",
     "sampleLoadFailed": "樣本載入失敗，請檢查網路後重試。",
     "retry": "重試",
+    "chooseAnotherFile": "選擇其他檔案",
+    "unsupportedFile": "不支援的檔案格式（{names}）。支援格式：{formats}。",
+    "extraFilesIgnored": "此工具一次僅支援檢查 1 個檔案，已略過其餘 {count} 個檔案（{names}）。",
+    "skippedUnsupportedFiles": "已略過 {count} 個不支援的檔案（{names}）。",
+    "busyDrop": "目前正在解析檔案，請等待完成後再選擇其他檔案。",
     "noFile": "請選擇檔案",
     "empty": "選擇一個檔案開始",
     "filterPlaceholder": "搜尋欄位、值或來源…",
@@ -139,6 +144,7 @@
     "urlAria": "輸入 https:// 媒體連結",
     "urlButton": "載入連結",
     "urlLoading": "載入中…",
+    "urlCancel": "取消",
     "urlFetching": "正在瀏覽器本機取得遠端媒體…",
     "urlInvalid": "請輸入有效的 https:// 媒體連結。",
     "urlHttpsOnly": "出於隱私與安全考量，僅支援 https:// 連結。",
@@ -147,6 +153,8 @@
     "urlHttpError": "無法取得該連結（伺服器回傳錯誤狀態）。",
     "urlUnsupported": "該連結回傳的不是目前工具支援的媒體格式（請使用直連而非網頁位址）。",
     "urlTooLarge": "遠端媒體超出瀏覽器本機讀取大小限制，請下載後本機選取。",
+    "urlTimeout": "遠端連結請求逾時（超過 25 秒），請重試或下載後本機選取。",
+    "urlCancelled": "已取消連結載入。",
     "previewLabel": "媒體預覽",
     "filterMatches": "顯示 {visible} / {total} 項符合結果",
     "filterCleared": "已清除篩選，顯示全部 {total} 項",
@@ -331,8 +339,8 @@
           "提取 PNG 參數"
         ],
         [
-          "/platforms/gemini/",
-          "Gemini 平台指南"
+          "/blog/ai-image-metadata-guide/",
+          "AI 圖片 metadata 指南"
         ]
       ]
     },
@@ -392,8 +400,8 @@
           "ComfyUI 指南"
         ],
         [
-          "/platforms/stable-diffusion/",
-          "Stable Diffusion 指南"
+          "/blog/ai-image-metadata-guide/",
+          "AI 圖片 metadata 指南"
         ]
       ]
     },
@@ -449,8 +457,8 @@
           "驗證影片 C2PA"
         ],
         [
-          "/platforms/sora/",
-          "Sora 指南"
+          "/blog/how-to-verify-deepfake-video/",
+          "Deepfake 影片查證指南"
         ],
         [
           "/blog/how-to-detect-ai-videos/",

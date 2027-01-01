@@ -3,6 +3,7 @@ import sitemap from '@astrojs/sitemap';
 import { readFileSync } from 'node:fs';
 import { isNoindexPlatformPath } from './src/data/platform-indexing.js';
 import { SUPPORTED_LANGS } from './src/data/site-chrome-i18n.js';
+import { versionedPublicScripts } from './scripts/version-public-scripts.mjs';
 
 // Exact locale dates come from content registries. Shared template dates are
 // explicit fallbacks in sitemap-lastmod.json, so a localized page can override
@@ -67,6 +68,7 @@ export default defineConfig({
     plugins: [devPublicModuleFix],
   },
   integrations: [
+    versionedPublicScripts(),
     sitemap({
       filter: (page) => !page.endsWith('/404/') && !isNoindexPlatformPath(new URL(page).pathname),
       serialize(item) {

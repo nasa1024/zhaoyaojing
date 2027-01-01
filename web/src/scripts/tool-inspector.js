@@ -6,7 +6,7 @@ import { escapeHtml as esc } from './format.js';
 import { ga } from './analytics.js';
 import { downloadBlob } from './batch-export.js';
 import { ensureWasm, EngineLoadError } from './engine-loader.js';
-import { localizeInspectorReport } from './engine-messages.js';
+import { localizeInspectorReport, translateInspectorText } from './engine-messages.js';
 import {
   fetchRemoteMedia,
   extractClipboardUrl,
@@ -20,6 +20,7 @@ import {
   renderMediaThumbHtml,
 } from './preview-manager.js';
 import { parseC2paProvenance, renderProvenanceHtml } from '../../public/scripts/c2pa-provenance.js';
+import { publicScriptUrl } from '../config/public-scripts.js';
 
 function readLabels() {
   try {
@@ -46,6 +47,98 @@ function guessMime(name = '') {
     webm: 'video/webm',
   };
   return map[ext] || 'application/octet-stream';
+}
+
+const FORMAT_ERROR_RE =
+  /仅支持|只支持|未识别为|only supports|supports\s+jpeg|not recognized as|unsupported|invalid\s+format/i;
+
+function normalizeFileMime(mime) {
+  if (!mime || typeof mime !== 'string') return '';
+  const base = mime.split(';')[0].trim().toLowerCase();
+  if (base === 'image/jpg') return 'image/jpeg';
+  return base;
+}
+
+function fileExtension(name) {
+  if (!name || typeof name !== 'string') return '';
+  const match = name.trim().match(/\.([a-z0-9]{1,8})$/i);
+  return match ? match[1].toLowerCase() : '';
+}
+
+export function matchesAcceptRules(file, acceptRules) {
+  if (!file) return false;
+  if (!acceptRules) return true;
+  const { allowedMimes, allowedExtensions } = acceptRules;
+  const mime = normalizeFileMime(file.type || '');
+  const ext = fileExtension(file.name || '');
+
+  if (mime && mime !== 'application/octet-stream' && mime !== 'binary/octet-stream') {
+    if (allowedMimes?.has(mime)) return true;
+    return false;
+  }
+  if (ext && allowedExtensions?.has(ext)) return true;
+  return false;
+}
+
+export function formatAcceptedFormats(acceptRules) {
+  const exts = Array.from(acceptRules?.allowedExtensions || []);
+  const canonical = [];
+  const seen = new Set();
+  for (const rawExt of exts) {
+    let label = rawExt.toUpperCase();
+    if (label === 'JPG' || label === 'JPEG') label = 'JPEG';
+    if (label === 'TIF' || label === 'TIFF') label = 'TIFF';
+    if (!seen.has(label)) {
+      seen.add(label);
+      canonical.push(label);
+    }
+  }
+  return canonical.join(', ');
+}
+
+export function resolveInspectorError(err, lang = 'en', labels = {}) {
+  const isEngineError = err instanceof EngineLoadError || err?.name === 'EngineLoadError';
+  if (isEngineError) {
+    return {
+      message: labels.engineLoadFailed || '本地解析引擎加载失败，请检查网络后重试。',
+      isEngineError: true,
+      isFormatError: false,
+    };
+  }
+  const raw =
+    typeof err === 'string'
+      ? err.trim()
+      : typeof err?.message === 'string'
+        ? err.message.trim()
+        : '';
+  if (!raw || raw === 'WASM worker execution failed.') {
+    return {
+      message: labels.analysisFailed || '文件解析失败，请重试或更换文件。',
+      isEngineError: false,
+      isFormatError: false,
+    };
+  }
+  const localized = translateInspectorText(raw, lang || 'en');
+  const isFormatError = FORMAT_ERROR_RE.test(raw) || FORMAT_ERROR_RE.test(localized);
+  return {
+    message: localized,
+    isEngineError: false,
+    isFormatError,
+  };
+}
+
+function formatToolFileNames(files, maxNames = 3) {
+  const names = files.map((f) => f?.name || 'unnamed').filter(Boolean);
+  if (names.length <= maxNames) return names.join(', ');
+  return `${names.slice(0, maxNames).join(', ')} +${names.length - maxNames}`;
+}
+
+function fillToolTemplate(template, vars) {
+  let out = String(template || '');
+  for (const [key, value] of Object.entries(vars)) {
+    out = out.replaceAll(`{${key}}`, String(value ?? ''));
+  }
+  return out;
 }
 
 function cleanToken(value, fallback = 'unknown') {
@@ -753,6 +846,7 @@ function initToolInspector() {
   const urlForm = mount.querySelector('#tool-url-form');
   const urlInput = mount.querySelector('#tool-url-input');
   const urlBtn = mount.querySelector('#tool-url-btn');
+  const urlCancelBtn = mount.querySelector('#tool-url-cancel-btn');
   const statusEl = mount.querySelector('#tool-status');
   const outEl = mount.querySelector('#tool-output');
   const filterEl = mount.querySelector('#tool-filter');
@@ -782,10 +876,11 @@ function initToolInspector() {
   let lastFile = null;
   let isRunning = false;
   let isFetchingUrl = false;
+  let activeUrlAbortController = null;
   let announcerMod = null;
   let filterDebounceTimer = null;
 
-  const statusAnnouncerUrl = '/scripts/status-announcer.js';
+  const statusAnnouncerUrl = publicScriptUrl('status-announcer.js');
   const announcerPromise = import(/* @vite-ignore */ statusAnnouncerUrl)
     .then((mod) => {
       announcerMod = mod;
@@ -812,6 +907,11 @@ function initToolInspector() {
     if (urlBtn) {
       urlBtn.disabled = busy;
       urlBtn.textContent = isFetchingUrl ? L.urlLoading || 'Loading…' : L.urlButton || 'Load URL';
+    }
+    if (urlCancelBtn) {
+      urlCancelBtn.classList.toggle('hidden', !isFetchingUrl);
+      urlCancelBtn.disabled = !isFetchingUrl;
+      urlCancelBtn.textContent = L.urlCancel || 'Cancel';
     }
   }
 
@@ -956,7 +1056,13 @@ function initToolInspector() {
     if (exportBtn) exportBtn.disabled = false;
   }
 
-  async function run(file) {
+  function openFilePicker() {
+    if (!fileInput) return;
+    fileInput.value = '';
+    fileInput.click();
+  }
+
+  async function run(file, { postNotice = '' } = {}) {
     if (!file) {
       setStatus(L.noFile || '请选择文件');
       return;
@@ -984,20 +1090,26 @@ function initToolInspector() {
         duration_bucket: durationBucket(performance.now() - startedAt),
         file_category: category,
       });
-      setStatus(L.done || '完成');
+      const doneText = L.done || '完成';
+      setStatus(postNotice ? `${doneText} · ${postNotice}` : doneText);
     } catch (err) {
       console.error(err);
-      const isEngineError = err instanceof EngineLoadError || err?.name === 'EngineLoadError';
-      const msg = isEngineError
-        ? L.engineLoadFailed || '本地解析引擎加载失败，请检查网络后重试。'
-        : L.analysisFailed || '文件解析失败，请重试或更换文件。';
-      setStatus(msg, {
-        isError: true,
-        retryLabel: L.retry || '重试',
-        onRetry: () => {
-          if (lastFile) run(lastFile);
-        },
-      });
+      const resolved = resolveInspectorError(err, document.documentElement.lang || 'en', L);
+      if (resolved.isFormatError) {
+        setStatus(resolved.message, {
+          isError: true,
+          retryLabel: L.chooseAnotherFile || 'Choose another file',
+          onRetry: openFilePicker,
+        });
+      } else {
+        setStatus(resolved.message, {
+          isError: true,
+          retryLabel: L.retry || '重试',
+          onRetry: () => {
+            if (lastFile) run(lastFile);
+          },
+        });
+      }
       ga('analysis_error', {
         sanitized_error_code: sanitizedErrorCode(err),
         file_category: category,
@@ -1047,6 +1159,18 @@ function initToolInspector() {
               'This remote media exceeds the browser fetch size limit. Save it locally and select the file instead.',
             opts: { isError: true },
           };
+        case 'timeout':
+          return {
+            message:
+              L.urlTimeout ||
+              'Fetching this URL timed out. Check the link or download the file locally and retry.',
+            opts: { isError: true },
+          };
+        case 'aborted':
+          return {
+            message: L.urlCancelled || 'URL fetch cancelled.',
+            opts: { isError: false },
+          };
         default:
           break;
       }
@@ -1057,18 +1181,46 @@ function initToolInspector() {
     };
   }
 
+  function abortActiveUrlFetch(reason = 'superseded') {
+    const controller = activeUrlAbortController;
+    if (!controller) return false;
+    activeUrlAbortController = null;
+    isFetchingUrl = false;
+    controller.abort(reason);
+    syncUrlControls();
+    if (reason === 'user') {
+      const { message, opts } = statusForToolUrlError(
+        new MediaUrlError('aborted', 'Fetch aborted.'),
+      );
+      setStatus(message, opts);
+    }
+    return true;
+  }
+
   async function loadFromUrl(rawUrl) {
     if (isRunning || isFetchingUrl) return;
+    const controller = new AbortController();
+    activeUrlAbortController = controller;
     isFetchingUrl = true;
     syncUrlControls();
     setStatus(L.urlFetching || 'Fetching remote media directly in your browser…');
     let fetchedFile;
     try {
-      const { file } = await fetchRemoteMedia(rawUrl, acceptRules);
+      const { file } = await fetchRemoteMedia(rawUrl, {
+        ...acceptRules,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || activeUrlAbortController !== controller) return;
       fetchedFile = file;
       if (urlInput) urlInput.value = '';
     } catch (err) {
-      if (err?.code === 'aborted') return;
+      if (err?.code === 'aborted' || controller.signal.aborted) {
+        if (controller.signal.reason !== 'superseded' && controller.signal.reason !== 'user') {
+          const { message, opts } = statusForToolUrlError(err);
+          setStatus(message, opts);
+        }
+        return;
+      }
       const { message, opts } = statusForToolUrlError(err);
       setStatus(message, opts);
       ga('analysis_error', {
@@ -1077,8 +1229,11 @@ function initToolInspector() {
       });
       return;
     } finally {
-      isFetchingUrl = false;
-      syncUrlControls();
+      if (activeUrlAbortController === controller) {
+        activeUrlAbortController = null;
+        isFetchingUrl = false;
+        syncUrlControls();
+      }
     }
 
     if (fetchedFile) {
@@ -1096,34 +1251,107 @@ function initToolInspector() {
     loadFromUrl(urlInput?.value || '');
   });
 
-  function extractPastedFile(clipboardData) {
-    if (!clipboardData) return null;
+  urlCancelBtn?.addEventListener('click', () => {
+    if (!isFetchingUrl || !activeUrlAbortController) return;
+    abortActiveUrlFetch('user');
+  });
+
+  function extractPastedFiles(clipboardData) {
+    if (!clipboardData) return [];
+    const fromItems = [];
     if (clipboardData.items?.length) {
       for (const item of Array.from(clipboardData.items)) {
         if (item?.kind === 'file') {
           const f = item.getAsFile?.();
-          if (f) return f;
+          if (f) fromItems.push(f);
         }
       }
     }
-    return clipboardData.files?.[0] || null;
+    if (fromItems.length) return fromItems;
+    return Array.from(clipboardData.files || []).filter(Boolean);
+  }
+
+  function handleIncomingFiles(rawFiles) {
+    const files = Array.from(rawFiles || []).filter(Boolean);
+    if (!files.length) return;
+    if (isRunning) {
+      if (fileInput) fileInput.value = '';
+      setStatus(
+        L.busyDrop ||
+          'Inspection is already running. Wait for it to finish before selecting another file.',
+        { isError: true },
+      );
+      return;
+    }
+    if (isFetchingUrl) abortActiveUrlFetch('superseded');
+
+    const supported = [];
+    const unsupported = [];
+    for (const file of files) {
+      if (matchesAcceptRules(file, acceptRules)) {
+        supported.push(file);
+      } else {
+        unsupported.push(file);
+      }
+    }
+
+    if (fileInput) fileInput.value = '';
+
+    if (!supported.length) {
+      const tpl = L.unsupportedFile || 'Unsupported file ({names}). Accepted formats: {formats}.';
+      const msg = fillToolTemplate(tpl, {
+        names: formatToolFileNames(unsupported),
+        formats: formatAcceptedFormats(acceptRules),
+      });
+      setStatus(msg, {
+        isError: true,
+        retryLabel: L.chooseAnotherFile || 'Choose another file',
+        onRetry: openFilePicker,
+      });
+      return;
+    }
+
+    const selected = supported[0];
+    const extraSupported = supported.slice(1);
+    const notices = [];
+    if (unsupported.length) {
+      const tpl = L.skippedUnsupportedFiles || 'Skipped {count} unsupported file(s) ({names}).';
+      notices.push(
+        fillToolTemplate(tpl, {
+          count: unsupported.length,
+          names: formatToolFileNames(unsupported),
+        }),
+      );
+    }
+    if (extraSupported.length) {
+      const tpl =
+        L.extraFilesIgnored ||
+        'Only one file can be inspected at a time. Ignored {count} extra file(s) ({names}).';
+      notices.push(
+        fillToolTemplate(tpl, {
+          count: extraSupported.length,
+          names: formatToolFileNames(extraSupported),
+        }),
+      );
+    }
+
+    ga('file_select', {
+      file_category: fileCategory(selected),
+      mime_group: mimeGroup(selected.type || guessMime(selected.name)),
+      file_count_bucket: fileCountBucket(files.length),
+    });
+    run(selected, { postNotice: notices.join(' ') });
   }
 
   document.addEventListener('paste', (e) => {
-    if (isRunning || isFetchingUrl) return;
     if (isEditableElement(e.target) || isEditableElement(document.activeElement)) return;
-    const pastedFile = extractPastedFile(e.clipboardData);
-    if (pastedFile) {
+    const pastedFiles = extractPastedFiles(e.clipboardData);
+    if (pastedFiles.length) {
       e.preventDefault();
-      if (fileInput) fileInput.value = '';
-      ga('file_select', {
-        file_category: fileCategory(pastedFile),
-        mime_group: mimeGroup(pastedFile.type || guessMime(pastedFile.name)),
-        file_count_bucket: '1',
-      });
-      run(pastedFile);
+      handleIncomingFiles(pastedFiles);
       return;
     }
+    if (isRunning || isFetchingUrl) return;
     const pastedUrl = extractClipboardUrl(e.clipboardData);
     if (pastedUrl) {
       e.preventDefault();
@@ -1133,21 +1361,13 @@ function initToolInspector() {
   });
 
   fileInput?.addEventListener('change', (e) => {
-    const f = e.target.files?.[0];
-    if (f) {
-      ga('file_select', {
-        file_category: fileCategory(f),
-        mime_group: mimeGroup(f.type || guessMime(f.name)),
-        file_count_bucket: fileCountBucket(e.target.files?.length || 1),
-      });
-      run(f);
-    }
+    handleIncomingFiles(e.target.files);
   });
 
   ['dragenter', 'dragover'].forEach((n) =>
     dropZone?.addEventListener(n, (e) => {
       e.preventDefault();
-      dropZone.classList.add('drag-over');
+      if (!isRunning) dropZone.classList.add('drag-over');
     }),
   );
   ['dragleave', 'drop'].forEach((n) =>
@@ -1157,16 +1377,7 @@ function initToolInspector() {
     }),
   );
   dropZone?.addEventListener('drop', (e) => {
-    const f = e.dataTransfer?.files?.[0];
-    if (f) {
-      ga('file_select', {
-        file_category: fileCategory(f),
-        mime_group: mimeGroup(f.type || guessMime(f.name)),
-        file_count_bucket: fileCountBucket(e.dataTransfer?.files?.length || 1),
-      });
-      fileInput.value = '';
-      run(f);
-    }
+    handleIncomingFiles(e.dataTransfer?.files);
   });
 
   filterEl?.addEventListener('input', () => applyFilter());
@@ -1277,6 +1488,7 @@ function initToolInspector() {
   sampleBtns.forEach((btn) => {
     const loadSample = async () => {
       if (sampleRunning || isRunning) return;
+      if (isFetchingUrl) abortActiveUrlFetch('superseded');
       const sampleUrl = btn.getAttribute('data-sample-url');
       const sampleName =
         btn.getAttribute('data-sample-name') || sampleUrl?.split('/').pop() || 'sample.jpg';

@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import AdSlot from './AdSlot.astro';
 import Detector from './Detector.astro';
 import HeroVisual from './HeroVisual.astro';
 import EvidenceVanish from './EvidenceVanish.astro';
@@ -15,7 +16,7 @@ interface Props {
 const { lang } = Astro.props;
 const SITE_URL = 'https://www.aicheck365.com';
 const prefix = `/${lang}`;
-const dateModified = lang === 'de' ? '2026-12-30' : '2026-12-26';
+const dateModified = '2027-01-01';
 const copy = {
   en: {
     title: 'Free AI Image & Video Detector: C2PA & Metadata | AICheck365',
@@ -31,19 +32,24 @@ const copy = {
     originals: 'Best with original files',
     originalsDesc: 'Screenshots and social downloads often lose provenance',
     primary: 'Check a file now',
-    secondary: 'See high-intent tools',
+    secondary: 'Check an MP4/MOV video',
+    secondaryHref: '/en/ai-video-detector/',
     directTitle: 'What this detector can—and cannot—tell you',
     direct:
       'A valid C2PA manifest that declares trained algorithmic media is strong provenance evidence. EXIF/XMP software fields, PNG workflows, file names, and visual watermarks are supporting clues that can be edited or removed. An empty result means this copy has no readable evidence; it does not prove the media is human-made.',
     clusterTitle: 'Popular checks in the United States and English search',
     cluster: [
       ['/en/ai-video-detector/', 'Free AI video detector for MP4/MOV files'],
+      [
+        '/en/blog/metadata-vs-ai-classifier-detection/',
+        'Metadata evidence vs AI classifier scores',
+      ],
       ['/en/platforms/veo/', 'Google Veo video check'],
       ['/en/blog/how-to-verify-deepfake-video/', 'Verify a suspected deepfake video'],
       ['/en/tools/ai-image-metadata-viewer/', 'AI image metadata viewer'],
       ['/en/tools/png-parameter-extractor/', 'PNG Info online: read prompt, seed and workflow'],
       ['/en/platforms/stable-diffusion/', 'Stable Diffusion PNG info and parameters'],
-      ['/en/platforms/comfyui/', 'ComfyUI workflow and prompt metadata'],
+      ['/en/platforms/comfyui/', 'ComfyUI metadata viewer: workflow and prompt'],
       ['/en/platforms/firefly/', 'Adobe Firefly Content Credentials'],
       ['/en/platforms/gemini/', 'Gemini C2PA and SynthID clues'],
       ['/en/tools/', 'Open all forensic tools'],
@@ -89,6 +95,7 @@ const copy = {
     originalsDesc: 'Screenshots und Social-Downloads verlieren Herkunftsdaten',
     primary: 'Datei jetzt prüfen',
     secondary: 'Spezialwerkzeuge öffnen',
+    secondaryHref: '/de/tools/',
     directTitle: 'Was die AIGC-Erkennung aussagen kann',
     direct:
       'Ein gültiges C2PA-Manifest mit der Angabe trained algorithmic media ist ein starker Herkunftsnachweis. EXIF/XMP-Softwarefelder, PNG-Workflows, Dateinamen und Wasserzeichen sind ergänzende Hinweise, die verändert oder entfernt werden können. Ein leeres Ergebnis bedeutet nur, dass diese Kopie keine lesbaren Belege enthält.',
@@ -177,7 +184,7 @@ const jsonLd = [
               <a href="#upload-zone" class="btn-primary">
                 {copy.primary}
               </a>
-              <a href={`${prefix}/tools/`} class="btn-secondary">
+              <a href={copy.secondaryHref} class="btn-secondary">
                 {copy.secondary}
               </a>
             </div>
@@ -219,6 +226,7 @@ const jsonLd = [
     <FiveLayer />
     <PlatformFingerprint prefix={prefix} />
     <MethodologyBlock />
+    <AdSlot placement="after-methodology" lang={lang} />
     <SampleExperience />
     <LatestExperiments />
 
@@ -235,5 +243,3 @@ const jsonLd = [
     </section>
   </main>
 </Base>
-
-<script type="module" src="/scripts/market-analytics.js"></script>

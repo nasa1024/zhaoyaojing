@@ -35,6 +35,13 @@ jobs:
         run: npm ci
       - name: Build and run SEO QA
         working-directory: web
+        env:
+          # Unset variables arrive as empty strings, which keeps AdSense off.
+          PUBLIC_ADSENSE_CLIENT: ${{ vars.PUBLIC_ADSENSE_CLIENT }}
+          PUBLIC_ADSENSE_SLOT_AFTER_DETECTOR: ${{ vars.PUBLIC_ADSENSE_SLOT_AFTER_DETECTOR }}
+          PUBLIC_ADSENSE_SLOT_AFTER_METHODOLOGY: ${{ vars.PUBLIC_ADSENSE_SLOT_AFTER_METHODOLOGY }}
+          PUBLIC_ADSENSE_SLOT_ARTICLE_RAIL: ${{ vars.PUBLIC_ADSENSE_SLOT_ARTICLE_RAIL }}
+          PUBLIC_ADSENSE_SLOT_ARTICLE_INLINE: ${{ vars.PUBLIC_ADSENSE_SLOT_ARTICLE_INLINE }}
         run: npm run build
       - name: Test canonical-host Worker
         working-directory: web

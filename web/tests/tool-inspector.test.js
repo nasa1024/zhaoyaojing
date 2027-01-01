@@ -6,12 +6,23 @@ import { fileURLToPath } from 'node:url';
 
 import {
   filterToolOutput,
+  formatAcceptedFormats,
+  matchesAcceptRules,
   renderAllImageMetadata,
   renderC2paViewerRaw,
   renderInspectorRaw,
   renderProvenanceRaw,
+  resolveInspectorError,
   safeHttpUrl,
 } from '../src/scripts/tool-inspector.js';
+import { parseAcceptAttribute } from '../src/scripts/media-url.js';
+import { EngineLoadError } from '../src/scripts/engine-loader.js';
+import {
+  buildBatchCsv,
+  buildBatchJson,
+  matchesBatchFilter,
+  serializeBatchRecord,
+} from '../src/scripts/batch-export.js';
 import {
   SITE_CHROME_LANGS,
   SITE_CHROME_LOCALES,
@@ -246,6 +257,14 @@ test('localized-tools JSON files and site-chrome-i18n maintain full key parity',
     assert.ok(dicts[lang].ui.filterMatchCount, `missing ui.filterMatchCount for ${lang}`);
     assert.ok(dicts[lang].ui.filterNoMatches, `missing ui.filterNoMatches for ${lang}`);
     assert.ok(dicts[lang].ui.filterClear, `missing ui.filterClear for ${lang}`);
+    assert.ok(dicts[lang].ui.chooseAnotherFile, `missing ui.chooseAnotherFile for ${lang}`);
+    assert.ok(dicts[lang].ui.unsupportedFile, `missing ui.unsupportedFile for ${lang}`);
+    assert.ok(dicts[lang].ui.extraFilesIgnored, `missing ui.extraFilesIgnored for ${lang}`);
+    assert.ok(
+      dicts[lang].ui.skippedUnsupportedFiles,
+      `missing ui.skippedUnsupportedFiles for ${lang}`,
+    );
+    assert.ok(dicts[lang].ui.busyDrop, `missing ui.busyDrop for ${lang}`);
   }
 
   const baseChromeKeys = Object.keys(SITE_CHROME_LOCALES.en).sort();
@@ -593,4 +612,120 @@ test('filterToolOutput preserves file-level empty state when report has zero sea
   assert.equal(outEl.querySelector('.tool-filter-empty'), null);
   assert.equal(fileEmptyEl.style.display, '');
   assert.equal(countEl.hidden, true);
+});
+
+test('matchesAcceptRules validates file MIME and extension against tool accept attribute', () => {
+  const pngRules = parseAcceptAttribute('image/png,.png');
+  assert.equal(matchesAcceptRules({ name: 'ok.png', type: 'image/png' }, pngRules), true);
+  assert.equal(matchesAcceptRules({ name: 'ok.PNG', type: '' }, pngRules), true);
+  assert.equal(
+    matchesAcceptRules({ name: 'pasted.png', type: 'application/octet-stream' }, pngRules),
+    true,
+  );
+  assert.equal(matchesAcceptRules({ name: 'photo.jpg', type: 'image/jpeg' }, pngRules), false);
+  assert.equal(matchesAcceptRules({ name: 'spoof.png', type: 'image/jpeg' }, pngRules), false);
+  assert.equal(matchesAcceptRules({ name: 'notes.pdf', type: 'application/pdf' }, pngRules), false);
+  assert.equal(formatAcceptedFormats(pngRules), 'PNG');
+
+  const exifRules = parseAcceptAttribute(
+    'image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff',
+  );
+  assert.equal(matchesAcceptRules({ name: 'clip.mp4', type: 'video/mp4' }, exifRules), false);
+  assert.equal(matchesAcceptRules({ name: 'photo.jpg', type: 'image/jpg' }, exifRules), true);
+  assert.equal(formatAcceptedFormats(exifRules), 'JPEG, PNG, WEBP, GIF, BMP, TIFF');
+});
+
+test('resolveInspectorError localizes WASM format errors, passes through unknown raw messages, and falls back only when empty', () => {
+  const labels = {
+    engineLoadFailed: 'Engine load failed',
+    analysisFailed: 'Generic failure',
+  };
+
+  const pngErr = resolveInspectorError(
+    new Error('PNG 参数提取器只支持 PNG 文件。请上传包含 tEXt / iTXt / zTXt 文本块的原始 PNG。'),
+    'en',
+    labels,
+  );
+  assert.equal(pngErr.isEngineError, false);
+  assert.equal(pngErr.isFormatError, true);
+  assert.equal(
+    pngErr.message,
+    'The PNG parameter extractor only supports PNG files. Use an original PNG that contains tEXt, iTXt or zTXt chunks.',
+  );
+
+  const zhErr = resolveInspectorError(
+    new Error('EXIF/XMP 阅读器当前仅支持 JPEG / PNG / WebP / GIF / BMP / TIFF 图片。'),
+    'zh-CN',
+    labels,
+  );
+  assert.equal(zhErr.isFormatError, true);
+  assert.equal(
+    zhErr.message,
+    'EXIF/XMP 阅读器当前仅支持 JPEG / PNG / WebP / GIF / BMP / TIFF 图片。',
+  );
+
+  const rawErr = resolveInspectorError(
+    new Error('Custom <img src=x> parser failure'),
+    'en',
+    labels,
+  );
+  assert.equal(rawErr.isEngineError, false);
+  assert.equal(rawErr.isFormatError, false);
+  assert.equal(rawErr.message, 'Custom <img src=x> parser failure');
+
+  const emptyErr = resolveInspectorError(new Error('   '), 'en', labels);
+  assert.equal(emptyErr.isFormatError, false);
+  assert.equal(emptyErr.message, 'Generic failure');
+
+  const loadErr = resolveInspectorError(
+    new EngineLoadError('wasm_timeout', 'Timed out'),
+    'en',
+    labels,
+  );
+  assert.equal(loadErr.isEngineError, true);
+  assert.equal(loadErr.isFormatError, false);
+  assert.equal(loadErr.message, 'Engine load failed');
+});
+
+test('batch-export isolates error entries in filters, CSV, and JSON records', () => {
+  const errorEntry = {
+    file: { name: 'corrupt.jpg', type: 'image/jpeg' },
+    report: null,
+    error: 'The browser version supports common images.',
+  };
+  const okEntry = {
+    file: { name: 'good.png', type: 'image/png' },
+    report: {
+      file_name: 'good.png',
+      mime_type: 'image/png',
+      media_type: 'image',
+      ai_generated: false,
+      overall_confidence: 'none',
+      signals: [],
+    },
+  };
+
+  assert.equal(matchesBatchFilter(errorEntry, 'all'), true);
+  assert.equal(matchesBatchFilter(errorEntry, 'none'), false);
+  assert.equal(matchesBatchFilter(errorEntry, 'ai'), false);
+  assert.equal(matchesBatchFilter(errorEntry, 'high'), false);
+
+  const rec = serializeBatchRecord(errorEntry);
+  assert.equal(rec.status, 'error');
+  assert.equal(rec.error, 'The browser version supports common images.');
+  assert.equal(rec.ai_verdict, 'Analysis error');
+  assert.equal(rec.evidence_state, 'ERROR');
+
+  const csv = buildBatchCsv([okEntry, errorEntry]);
+  assert.match(csv, /,status,error\r\n/);
+  assert.match(
+    csv,
+    /corrupt\.jpg,image\/jpeg,image,Analysis error,error,ERROR,0,,.*,error,The browser version supports common images\./,
+  );
+
+  const json = JSON.parse(buildBatchJson([okEntry, errorEntry], [okEntry, errorEntry], 'all'));
+  assert.equal(json.error_count, 1);
+  assert.equal(json.reports[0].status, 'ok');
+  assert.equal(json.reports[1].status, 'error');
+  assert.equal(json.reports[1].error, 'The browser version supports common images.');
 });

@@ -95,3 +95,28 @@ test('ad slots stay hidden when empty, reserve space when active, and stay away 
   await page.goto('/tools/c2pa-validator/');
   await expect(page.locator('#tool-inspector .ad-slot')).toHaveCount(0);
 });
+
+test('no AdSense request, unit or placeholder ID ships while AdSense is unconfigured', async ({
+  page,
+  request,
+}) => {
+  const adRequests = [];
+  page.on('request', (req) => {
+    if (req.url().includes('googlesyndication.com')) adRequests.push(req.url());
+  });
+
+  for (const route of ['/', '/en/', '/en/blog/metadata-vs-ai-classifier-detection/']) {
+    const html = await (await request.get(route)).text();
+    expect(html, route).not.toContain('ca-pub-');
+    expect(html, route).not.toContain('adsbygoogle');
+    await page.goto(route, { waitUntil: 'load' });
+  }
+  expect(adRequests).toEqual([]);
+
+  await page.goto('/en/platforms/comfyui/');
+  await expect(page.locator('#tool-inspector')).toBeVisible();
+  await expect(page.locator('#tool-inspector .ad-slot')).toHaveCount(0);
+
+  await page.goto('/en/platforms/firefly/');
+  await expect(page.locator('a[href*="/go/"]')).toHaveCount(0);
+});

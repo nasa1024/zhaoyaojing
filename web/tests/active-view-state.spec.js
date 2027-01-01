@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { setPageLang } from './page-lang.js';
 
 test.use({ locale: 'en-US' });
 
@@ -309,10 +310,7 @@ test('opening a Recent Detections item after a batch run and firing langchange k
   });
 
   // 3. Switch language from zh-CN to en -> history report stays visible in English without flashing
-  await page.evaluate(async () => {
-    const i18n = await import('/scripts/i18n.js');
-    i18n.setLang('en');
-  });
+  await setPageLang(page, 'en');
 
   await expect(page.locator('.batch-summary')).toHaveCount(0);
   await expect(page.locator('#report .case-file-name')).toHaveText('saved-history-item.png');

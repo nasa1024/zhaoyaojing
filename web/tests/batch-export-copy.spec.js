@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs/promises';
+import { setPageLang } from './page-lang.js';
 
 test.use({ locale: 'en-US' });
 
@@ -314,10 +315,7 @@ test('switching language re-renders batch labels and preserves active filter and
   await expect(page.locator('.batch-item:not(.hidden)')).toHaveCount(2);
 
   // Trigger in-page language switch from zh-CN to en
-  await page.evaluate(async () => {
-    const i18n = await import('/scripts/i18n.js');
-    i18n.setLang('en');
-  });
+  await setPageLang(page, 'en');
 
   await expect(page.locator('#export-csv-btn')).toHaveText('Export CSV');
   await expect(page.locator('#export-json-btn')).toHaveText('Export JSON');
@@ -332,4 +330,192 @@ test('switching language re-renders batch labels and preserves active filter and
   await expect(
     page.locator('.batch-item').first().locator('.receipt-actions button[data-act="text"]'),
   ).toHaveText('Copy text summary');
+});
+
+test('mixed drop, duplicate skips, and busy-state drop show explicit rejection notices', async ({
+  page,
+}) => {
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          return { ...${JSON.stringify(MOCK_REPORTS['clean-photo.jpg'])}, file_name: name };
+        }
+      `,
+    });
+  });
+
+  await page.goto('/en/');
+
+  // 1. All-unsupported selection lists rejected filename and accepted formats
+  await page.setInputFiles('#file-input', {
+    name: 'notes.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4'),
+  });
+  const status = page.locator('#status');
+  await expect(status).toHaveClass(/error/);
+  await expect(status).toContainText('notes.pdf');
+  await expect(status).toContainText('JPEG');
+  await expect(page.locator('#analyze-btn')).toBeDisabled();
+
+  // 2. Mixed selection (valid + unsupported) adds valid file and reports skipped file
+  await page.setInputFiles('#file-input', [
+    { name: 'clean-photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([255, 216, 255, 224]) },
+    { name: 'archive.zip', mimeType: 'application/zip', buffer: Buffer.from('PK') },
+  ]);
+  await expect(page.locator('#file-meta .file-chip')).toHaveCount(1);
+  await expect(status).toHaveClass(/error/);
+  await expect(status).toContainText('Added 1 file(s)');
+  await expect(status).toContainText('archive.zip');
+  await expect(status).toContainText('Accepted formats:');
+
+  // 3. Re-adding duplicate file reports duplicate skip notice
+  await page.evaluate(() => {
+    const makeDt = () => {
+      const dt = new DataTransfer();
+      dt.items.add(
+        new File([new Uint8Array([255, 216, 255, 224])], 'dup-check.jpg', {
+          type: 'image/jpeg',
+          lastModified: 1700000000000,
+        }),
+      );
+      return dt;
+    };
+    const input = document.querySelector('#file-input');
+    input.files = makeDt().files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    // Select the exact same file metadata again
+    input.files = makeDt().files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(status).toContainText('Skipped 1 duplicate file(s)');
+  await expect(status).toContainText('dup-check.jpg');
+
+  // 4. Drop during active analysis shows busy notice instead of silently ignoring
+  await page.locator('#analyze-btn').click();
+  // The first progress message replaces whatever the status showed before it.
+  await expect(status).toContainText('(1/2)');
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'extra.png', { type: 'image/png' }));
+    const dropEvent = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+    document.querySelector('#upload-zone').dispatchEvent(dropEvent);
+  });
+  await expect(status).toContainText('Analysis is in progress');
+  await expect(page.locator('.batch-summary')).toBeVisible({ timeout: 10000 });
+});
+
+test('mid-batch WASM error isolates into an error row, preserves valid reports, skips history, and marks CSV/JSON error status', async ({
+  page,
+}) => {
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        const reports = ${JSON.stringify(MOCK_REPORTS)};
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          if (name === 'corrupt.jpg') {
+            throw new Error('当前浏览器版仅支持 JPEG / PNG / WebP / GIF / BMP / TIFF 图片。');
+          }
+          return reports[name] || { ...reports['clean-photo.jpg'], file_name: name };
+        }
+      `,
+    });
+  });
+
+  await page.goto('/en/');
+  await page.setInputFiles('#file-input', [
+    TEST_FILES[0],
+    { name: 'corrupt.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not-a-jpeg') },
+    TEST_FILES[2],
+  ]);
+  await page.locator('#analyze-btn').click();
+
+  await expect(page.locator('.batch-summary')).toBeVisible();
+  await expect(page.locator('.batch-item')).toHaveCount(3);
+  await expect(page.locator('[data-batch-error-count]')).toContainText('1 failed');
+
+  const errorItem = page.locator('.batch-item--error');
+  await expect(errorItem).toHaveCount(1);
+  await expect(errorItem.locator('.batch-item-name')).toHaveText('corrupt.jpg');
+  await expect(errorItem.locator('.batch-item-error-msg')).toContainText(
+    'The browser version supports JPEG, PNG, WebP, GIF, BMP and TIFF images.',
+  );
+
+  // Valid items still rendered
+  await expect(page.locator('.batch-item:not(.batch-item--error)')).toHaveCount(2);
+  await expect(page.locator('#status')).toContainText('Completed 2 of 3 files; 1 failed');
+
+  // Local history only recorded the 2 valid files, skipping corrupt.jpg
+  const historyNames = await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem('aicheck_history') || '[]');
+    return raw.map((item) => item.name);
+  });
+  expect(historyNames).toContain('=evil,quote"name.png');
+  expect(historyNames).toContain('clean-photo.jpg');
+  expect(historyNames).not.toContain('corrupt.jpg');
+
+  // JSON & CSV exports mark status: error
+  const [jsonDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#export-json-btn').click(),
+  ]);
+  const exportedJson = JSON.parse(await fs.readFile(await jsonDownload.path(), 'utf8'));
+  expect(exportedJson.error_count).toBe(1);
+  const failedRecord = exportedJson.reports.find((r) => r.file_name === 'corrupt.jpg');
+  expect(failedRecord).toMatchObject({
+    status: 'error',
+    ai_verdict: 'Analysis error',
+    evidence_state: 'ERROR',
+  });
+  expect(failedRecord.error).toContain('JPEG, PNG, WebP, GIF, BMP and TIFF');
+
+  const [csvDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#export-csv-btn').click(),
+  ]);
+  const exportedCsv = (await fs.readFile(await csvDownload.path(), 'utf8')).slice(1);
+  expect(exportedCsv).toContain('corrupt.jpg,image/jpeg,image,Analysis error,error,ERROR');
+});
+
+test('all-failed batch shows batch error summary and individual error rows instead of empty state', async ({
+  page,
+}) => {
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          throw new Error('Corrupt payload <img src=x onerror=alert(1)> in ' + name);
+        }
+      `,
+    });
+  });
+
+  await page.goto('/en/');
+  await page.setInputFiles('#file-input', [
+    { name: 'bad-1.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('bad1') },
+    { name: 'bad-2.png', mimeType: 'image/png', buffer: Buffer.from('bad2') },
+  ]);
+  await page.locator('#analyze-btn').click();
+
+  await expect(page.locator('#empty-state')).toHaveClass(/hidden/);
+  await expect(page.locator('.batch-summary')).toBeVisible();
+  await expect(page.locator('[data-batch-error-count]')).toContainText('2 failed');
+  await expect(page.locator('.batch-item--error')).toHaveCount(2);
+  await expect(page.locator('#status')).toContainText('All 2 files failed to analyze');
+  // Raw error rendered safely via textContent (zero injected <img> elements)
+  await expect(page.locator('.batch-item-error-msg img')).toHaveCount(0);
+  await expect(page.locator('.batch-item-error-msg').first()).toContainText(
+    'Corrupt payload <img src=x onerror=alert(1)> in bad-1.jpg',
+  );
 });

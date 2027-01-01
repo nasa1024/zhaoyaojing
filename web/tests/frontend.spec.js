@@ -369,7 +369,7 @@ test('pastes an unnamed clipboard image, auto-runs on empty queue, ignores edita
 });
 
 test('ready status survives a language script that loads after the detector', async ({ page }) => {
-  await page.route('**/scripts/lang-init.js', async (route) => {
+  await page.route('**/scripts/lang-init.js*', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 400));
     await route.continue();
   });

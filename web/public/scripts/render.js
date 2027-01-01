@@ -160,7 +160,13 @@ function renderReportPreview(preview, fileName) {
   </div>`;
 }
 
-export function renderResult(container, report, { expert = false, preview = null } = {}) {
+// `checkedAt` is when the file was analyzed. Receipts carry that date even if the
+// report is reopened from the history later.
+export function renderResult(
+  container,
+  report,
+  { expert = false, preview = null, checkedAt = Date.now() } = {},
+) {
   const d = deriveEvidenceState(report);
   if (expert) ga('expert_mode_enabled', {});
   const sc = STATE_COPY[d.state];
@@ -325,7 +331,33 @@ export function renderResult(container, report, { expert = false, preview = null
   });
 
   import('./receipt.js')
-    .then((m) => m.mountReceipt(container.querySelector('[data-receipt-mount]'), report, tt))
+    .then((m) =>
+      m.mountReceipt(container.querySelector('[data-receipt-mount]'), report, tt, checkedAt),
+    )
+    .catch(() => {});
+}
+
+// Read-only view of a summary that came from a #receipt= link. Nothing in it was
+// checked on this page, so it never looks like a normal result.
+export function renderSharedReceipt(container, model) {
+  if (!container || !model) return;
+  const rows = model.lines
+    .map((line) => `<dt>${esc(line.label)}</dt><dd>${esc(line.value)}</dd>`)
+    .join('');
+  // Same wording as a normal report, including heuristic-only and expired results.
+  const stateCopy = specialCopy(model)?.state || STATE_COPY[model.state];
+  const stateLabel = tt(stateCopy.key, model.conclusion);
+  container.innerHTML = `<div class="shared-receipt" data-shared-receipt>
+    <p class="notice warning shared-receipt-banner">${esc(tt('receipt.share_banner', 'Shared summary read from the link. No media file was uploaded, and this page has not checked the file. Anyone can edit such a link, so check the original file yourself.'))}</p>
+    <h3>${esc(stateLabel)}</h3>
+    <dl class="origin-list" lang="en">${rows}</dl>
+    <p lang="en">${esc(model.conclusion)}</p>
+    <p class="muted" lang="en">${esc(model.disclaimer)}</p>
+    <div data-receipt-mount></div>
+    <a class="btn-primary shared-receipt-cta" href="#upload-zone">${esc(tt('receipt.share_verify_cta', 'Check a file now'))}</a>
+  </div>`;
+  import('./receipt.js')
+    .then((m) => m.mountSharedReceipt?.(container.querySelector('[data-receipt-mount]'), model, tt))
     .catch(() => {});
 }
 

@@ -186,13 +186,13 @@
     "locale": "en",
     "pageType": "tool",
     "toolType": "ai-video-detector",
-    "title": "Free AI Video Detector: Check MP4 & MOV Files Online | AICheck365",
-    "description": "Is this video AI? Free online AI video checker for MP4 and MOV files: reads C2PA credentials, Sora, Veo, Kling and Runway metadata and watermarks. No upload.",
+    "title": "Free AI Video Detector Online: Check if a Video Is AI (No Upload) | AICheck365",
+    "description": "Free AI video detector online with no upload: checks MP4/MOV/WebM for C2PA, Sora/Veo/Kling/Runway metadata, SEI markers, and local video frame watermarks.",
     "canonical": "https://www.aicheck365.com/en/ai-video-detector/",
     "primaryKeyword": "ai video detector",
     "draft": false,
-    "updatedAt": "2026-12-26",
-    "internalLinks": ["/en/blog/how-to-detect-ai-videos/", "/en/tools/mp4-metadata-inspector/", "/en/tools/c2pa-validator/", "/en/platforms/sora/", "/en/platforms/kling/", "/en/platforms/runway/"]
+    "updatedAt": "2027-01-01",
+    "internalLinks": ["/en/blog/how-to-detect-ai-videos/", "/en/tools/mp4-metadata-inspector/", "/en/tools/c2pa-validator/", "/en/platforms/sora/", "/en/platforms/kling/", "/en/platforms/runway/", "/en/blog/metadata-vs-ai-classifier-detection/"]
   },
   {
     "id": "ai-illust-checker-ja",
@@ -251,8 +251,8 @@
     "canonical": "https://www.aicheck365.com/es/detector-de-videos-ia/",
     "primaryKeyword": "detector de videos ia gratis",
     "draft": false,
-    "updatedAt": "2026-12-26",
-    "internalLinks": ["/es/blog/how-to-detect-ai-videos/", "/es/platforms/sora/", "/es/platforms/kling/", "/es/platforms/runway/", "/es/"]
+    "updatedAt": "2027-01-01",
+    "internalLinks": ["/es/blog/how-to-detect-ai-videos/", "/es/blog/how-to-verify-deepfake-video/", "/es/detector-de-imagenes-ia/", "/es/platforms/", "/es/"]
   },
   {
     "id": "ai-image-metadata-viewer-en",

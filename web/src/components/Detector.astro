@@ -28,6 +28,8 @@ const detectorCopy = {
     historySubtitle: '点击可重新查看结果（仅保存在本地浏览器）。',
     historySave: '保存本地历史',
     historyClear: '清空全部',
+    historyExportCsv: '导出 CSV',
+    historyExportJson: '导出 JSON',
     urlLabel: '或输入公开图片/视频链接（仅浏览器本地获取）',
     urlPlaceholder: '粘贴 https:// 图片或视频直链…',
     urlAria: '输入 https:// 图片或视频链接',
@@ -57,6 +59,8 @@ const detectorCopy = {
     historySubtitle: 'Click to review results stored only in this browser.',
     historySave: 'Save local history',
     historyClear: 'Clear all',
+    historyExportCsv: 'Export CSV',
+    historyExportJson: 'Export JSON',
     urlLabel: 'Or load a public image/video URL (fetched locally in your browser)',
     urlPlaceholder: 'Paste an https:// image or video URL…',
     urlAria: 'Enter an https:// image or video URL',
@@ -86,6 +90,8 @@ const detectorCopy = {
     historySubtitle: 'このブラウザにのみ保存された結果を再表示できます。',
     historySave: 'ローカル履歴を保存',
     historyClear: 'すべて消去',
+    historyExportCsv: 'CSVで書き出す',
+    historyExportJson: 'JSONで書き出す',
     urlLabel: 'または公開画像/動画 URL を読み込み（ブラウザ内で直接取得）',
     urlPlaceholder: 'https:// の画像または動画 URL を貼り付け…',
     urlAria: 'https:// の画像または動画 URL を入力',
@@ -115,6 +121,8 @@ const detectorCopy = {
     historySubtitle: '이 브라우저에만 저장된 결과를 다시 볼 수 있습니다.',
     historySave: '로컬 기록 저장',
     historyClear: '모두 지우기',
+    historyExportCsv: 'CSV 내보내기',
+    historyExportJson: 'JSON 내보내기',
     urlLabel: '또는 공개 이미지/비디오 URL 불러오기 (브라우저에서 로컬로 직접 가져옴)',
     urlPlaceholder: 'https:// 이미지 또는 비디오 URL 붙여넣기…',
     urlAria: 'https:// 이미지 또는 비디오 URL 입력',
@@ -144,6 +152,8 @@ const detectorCopy = {
     historySubtitle: 'Ergebnisse werden nur in diesem Browser gespeichert.',
     historySave: 'Lokalen Verlauf speichern',
     historyClear: 'Alle löschen',
+    historyExportCsv: 'CSV exportieren',
+    historyExportJson: 'JSON exportieren',
     urlLabel: 'Oder öffentliche Bild-/Video-URL laden (direkt lokal im Browser)',
     urlPlaceholder: 'https:// Bild- oder Video-URL einfügen…',
     urlAria: 'https:// Bild- oder Video-URL eingeben',
@@ -173,6 +183,8 @@ const detectorCopy = {
     historySubtitle: 'Résultats stockés uniquement dans ce navigateur.',
     historySave: 'Enregistrer l’historique local',
     historyClear: 'Tout effacer',
+    historyExportCsv: 'Exporter en CSV',
+    historyExportJson: 'Exporter en JSON',
     urlLabel: 'Ou charger une URL image/vidéo publique (récupérée localement)',
     urlPlaceholder: 'Coller une URL image ou vidéo https://…',
     urlAria: 'Saisir une URL image ou vidéo https://',
@@ -202,6 +214,8 @@ const detectorCopy = {
     historySubtitle: 'Resultados guardados solo en este navegador.',
     historySave: 'Guardar historial local',
     historyClear: 'Borrar todo',
+    historyExportCsv: 'Exportar CSV',
+    historyExportJson: 'Exportar JSON',
     urlLabel: 'O cargar una URL pública de imagen/video (descarga local en el navegador)',
     urlPlaceholder: 'Pega una URL https:// de imagen o video…',
     urlAria: 'Introduce una URL https:// de imagen o video',
@@ -231,6 +245,8 @@ const detectorCopy = {
     historySubtitle: 'Resultados salvos apenas neste navegador.',
     historySave: 'Salvar histórico local',
     historyClear: 'Limpar tudo',
+    historyExportCsv: 'Exportar CSV',
+    historyExportJson: 'Exportar JSON',
     urlLabel: 'Ou carregar uma URL pública de imagem/vídeo (busca local no navegador)',
     urlPlaceholder: 'Cole uma URL https:// de imagem ou vídeo…',
     urlAria: 'Digite uma URL https:// de imagem ou vídeo',
@@ -258,6 +274,8 @@ detectorCopy['zh-TW'] = {
   historySubtitle: '點擊可重新查看結果（僅保存在本地瀏覽器）。',
   historySave: '保存本機歷史',
   historyClear: '清空全部',
+  historyExportCsv: '匯出 CSV',
+  historyExportJson: '匯出 JSON',
   urlLabel: '或輸入公開圖片/影片連結（僅瀏覽器本機取得）',
   urlPlaceholder: '貼上 https:// 圖片或影片直連…',
   urlAria: '輸入 https:// 圖片或影片連結',
@@ -637,6 +655,13 @@ const platformNames = [
           <span class="history-switch-thumb" aria-hidden="true"></span>
         </button>
       </label>
+      <!-- No data-i18n: an older cached i18n.js would replace the text with the key. -->
+      <button type="button" id="history-export-csv" class="history-clear-btn" disabled>
+        {copy.historyExportCsv}
+      </button>
+      <button type="button" id="history-export-json" class="history-clear-btn" disabled>
+        {copy.historyExportJson}
+      </button>
       <button
         type="button"
         id="history-clear"
@@ -650,6 +675,23 @@ const platformNames = [
   </div>
   <div id="history-list" class="history-list"></div>
 </section>
+
+<!-- Inline on purpose: style.css has a fixed address, so for days after a deploy a
+     browser may still use an older copy. A printed report must never contain the
+     names of other files checked in this browser. -->
+<style is:inline>
+  @media print {
+    .history-section,
+    .upload-card {
+      display: none !important;
+    }
+    /* Printing a report leaves only the result card. */
+    body:has(#report:not(.hidden)) main > *:not(:has(#result-card)),
+    body:has(#report:not(.hidden)) #empty-state {
+      display: none !important;
+    }
+  }
+</style>
 
 <!-- 检测器 JS -->
 <script>

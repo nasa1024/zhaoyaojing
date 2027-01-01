@@ -1,7 +1,10 @@
 ---
-import samples from '../../public/data/samples.json';
+import sampleRecords from '../../public/data/samples.json';
+import { SAMPLE_COPY } from '../data/sample-copy-i18n.js';
 import { homeStrings, resolveLang } from '../i18n/home.js';
-const h = homeStrings(resolveLang(Astro.url.pathname)).sample;
+const lang = resolveLang(Astro.url.pathname);
+const h = homeStrings(lang).sample;
+const samples = sampleRecords.map((s: any) => ({ ...s, ...SAMPLE_COPY[lang]?.[s.id] }));
 ---
 
 <section class="sample-experience card content-section" id="sample-experience">
