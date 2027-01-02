@@ -107,6 +107,7 @@
     "provTruncated": "已達巢狀深度上限，後續素材已截斷",
     "provActionsCount": "項動作",
     "provIngredientsCount": "個素材",
+    "provUnknown": "未驗證",
     "provRelationships": {
       "parentOf": "父素材",
       "componentOf": "組成素材",

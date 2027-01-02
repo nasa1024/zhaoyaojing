@@ -266,6 +266,7 @@ test('localized-tools JSON files and site-chrome-i18n maintain full key parity',
       dicts[lang].ui.skippedUnsupportedFiles,
       `missing ui.skippedUnsupportedFiles for ${lang}`,
     );
+    assert.ok(dicts[lang].ui.provUnknown, `missing ui.provUnknown for ${lang}`);
     assert.ok(dicts[lang].ui.busyDrop, `missing ui.busyDrop for ${lang}`);
   }
 
@@ -381,6 +382,13 @@ function createMockDocument() {
       this.children = [];
       this.childNodes = val === '' ? [] : [new MockText(val)];
     }
+    get open() {
+      return this.attributes.has('open');
+    }
+    set open(val) {
+      if (val) this.attributes.set('open', '');
+      else this.attributes.delete('open');
+    }
     setAttribute(name, value) {
       const str = String(value);
       this.attributes.set(name, str);
@@ -391,6 +399,13 @@ function createMockDocument() {
     }
     getAttribute(name) {
       return this.attributes.has(name) ? this.attributes.get(name) : null;
+    }
+    removeAttribute(name) {
+      this.attributes.delete(name);
+      if (name.startsWith('data-')) {
+        const key = name.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+        delete this.dataset[key];
+      }
     }
     appendChild(node) {
       node.parentNode = this;
@@ -448,6 +463,7 @@ function createMockDocument() {
     const node = doc.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
       if (k === 'class') node.className = v;
+      else if (k === 'open') node.open = v !== false && v !== null && v !== undefined;
       else node.setAttribute(k, v);
     }
     for (const child of children) {
@@ -614,6 +630,156 @@ test('filterToolOutput preserves file-level empty state when report has zero sea
   assert.equal(outEl.querySelector('.tool-filter-empty'), null);
   assert.equal(fileEmptyEl.style.display, '');
   assert.equal(countEl.hidden, true);
+});
+
+test('filterToolOutput auto-expands collapsed .tool-blob panels and restores open states on clear', () => {
+  const { doc, el } = createMockDocument();
+  const blob0 = el('details', {
+    class: 'tool-blob',
+    open: true,
+    'data-search': 'prompt json {"seed":100}',
+  });
+  const blob1 = el('details', {
+    class: 'tool-blob',
+    'data-search': 'workflow json {"sampler":"euler_a","seed":200}',
+  });
+  const blob2 = el('details', {
+    class: 'tool-blob',
+    'data-search': 'xmp xml {"camera":"leica"}',
+  });
+  const rawSec = el('section', { class: 'tool-raw-section' }, [blob0, blob1, blob2]);
+  const outEl = el('div', { id: 'tool-output' }, [rawSec]);
+  const countEl = doc.createElement('p');
+
+  assert.equal(blob0.open, true);
+  assert.equal(blob1.open, false);
+  assert.equal(blob2.open, false);
+
+  // Match collapsed blob1: opens blob1 without clobbering pre-filter snapshots.
+  const first = filterToolOutput(outEl, 'euler_a', { countEl });
+  assert.equal(first.matched, 1);
+  assert.equal(blob0.style.display, 'none');
+  assert.equal(blob1.style.display, '');
+  assert.equal(blob1.open, true);
+  assert.equal(blob2.style.display, 'none');
+  assert.equal(blob2.open, false);
+  assert.equal(blob0.getAttribute('data-filter-was-open'), 'true');
+  assert.equal(blob1.getAttribute('data-filter-was-open'), 'false');
+  assert.equal(blob2.getAttribute('data-filter-was-open'), 'false');
+
+  // Refining query to blob2 collapses blob1 back to its snapshot and opens blob2.
+  const refined = filterToolOutput(outEl, 'leica', { countEl });
+  assert.equal(refined.matched, 1);
+  assert.equal(blob1.open, false);
+  assert.equal(blob2.open, true);
+  assert.equal(blob1.getAttribute('data-filter-was-open'), 'false');
+
+  // Clearing filter restores original open states and removes snapshot attributes.
+  const cleared = filterToolOutput(outEl, '', { countEl });
+  assert.equal(cleared.matched, 3);
+  assert.equal(blob0.open, true);
+  assert.equal(blob1.open, false);
+  assert.equal(blob2.open, false);
+  assert.equal(blob0.getAttribute('data-filter-was-open'), null);
+  assert.equal(blob1.getAttribute('data-filter-was-open'), null);
+  assert.equal(blob2.getAttribute('data-filter-was-open'), null);
+});
+
+test('filterToolOutput auto-expands nested .c2pa-node ingredient panels and ancestor details', () => {
+  const { doc, el } = createMockDocument();
+  const grandchildNode = el('details', {
+    class: 'c2pa-node c2pa-node--depth-2',
+    'data-search': 'raw-capture.dng nikon z8 unverified',
+  });
+  const childNode = el(
+    'details',
+    {
+      class: 'c2pa-node c2pa-node--depth-1',
+      'data-search': 'source-ai.png firefly 4 raw-capture.dng nikon z8 unverified',
+    },
+    [
+      el('div', { class: 'c2pa-node-body' }, [
+        el('div', { class: 'c2pa-node-children' }, [grandchildNode]),
+      ]),
+    ],
+  );
+  const rootNode = el(
+    'details',
+    {
+      class: 'c2pa-node c2pa-node--depth-0',
+      'data-search':
+        'edited-photo.jpg photoshop source-ai.png firefly 4 raw-capture.dng nikon z8 unverified',
+    },
+    [
+      el('div', { class: 'c2pa-node-body' }, [
+        el('div', { class: 'c2pa-node-children' }, [childNode]),
+      ]),
+    ],
+  );
+  const treeSec = el('section', { class: 'tool-raw-section' }, [rootNode]);
+  const outEl = el('div', { id: 'tool-output' }, [treeSec]);
+  const countEl = doc.createElement('p');
+
+  // Even when rootNode was collapsed by the user, matching grandchild opens all ancestors inside outEl.
+  assert.equal(rootNode.open, false);
+  assert.equal(childNode.open, false);
+  assert.equal(grandchildNode.open, false);
+
+  const match = filterToolOutput(outEl, 'nikon z8', { countEl });
+  assert.equal(match.matched, 3);
+  assert.equal(rootNode.open, true);
+  assert.equal(childNode.open, true);
+  assert.equal(grandchildNode.open, true);
+
+  // Clearing filter restores all three panels to their pre-filter closed state.
+  filterToolOutput(outEl, '   ', { countEl });
+  assert.equal(rootNode.open, false);
+  assert.equal(childNode.open, false);
+  assert.equal(grandchildNode.open, false);
+  assert.equal(rootNode.getAttribute('data-filter-was-open'), null);
+  assert.equal(childNode.getAttribute('data-filter-was-open'), null);
+  assert.equal(grandchildNode.getAttribute('data-filter-was-open'), null);
+});
+
+test('renderProvenanceRaw localizes provUnknown status badge and preserves English fallback when omitted', () => {
+  const raw_json = JSON.stringify({
+    active_manifest: 'urn:root',
+    manifests: {
+      'urn:root': {
+        title: 'edited-photo.jpg',
+        format: 'image/jpeg',
+        claim_generator: 'Photoshop 26',
+        ingredients: [
+          {
+            title: 'unembedded-source.png',
+            format: 'image/png',
+            relationship: 'parentOf',
+          },
+        ],
+      },
+    },
+  });
+
+  const localizedHtml = renderProvenanceRaw(
+    { state: 'valid', raw_json },
+    {
+      states: { trusted: '受信任', valid: '签名有效', invalid: '无效', unsigned: '未签名' },
+      problemExpired: '证书已过期',
+      provUnknown: '未验证',
+    },
+  );
+  assert.match(localizedHtml, /<span class="c2pa-pill c2pa-pill--neutral">未验证<\/span>/);
+  assert.equal(localizedHtml.includes('>Unverified<'), false);
+
+  // Omitting provUnknown (or passing empty string) retains DEFAULT_LABELS.nodeStatus.unknown ('Unverified').
+  const fallbackWithStates = renderProvenanceRaw(
+    { state: 'valid', raw_json },
+    {
+      states: { trusted: 'Trusted', valid: 'Valid', invalid: 'Invalid', unsigned: 'Unsigned' },
+      provUnknown: '',
+    },
+  );
+  assert.match(fallbackWithStates, /<span class="c2pa-pill c2pa-pill--neutral">Unverified<\/span>/);
 });
 
 test('matchesAcceptRules validates file MIME and extension against tool accept attribute', () => {

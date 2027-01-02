@@ -107,6 +107,7 @@
     "provTruncated": "Nested ingredients truncated at depth limit",
     "provActionsCount": "actions",
     "provIngredientsCount": "ingredients",
+    "provUnknown": "Unverified",
     "provRelationships": {
       "parentOf": "Parent of",
       "componentOf": "Component of",

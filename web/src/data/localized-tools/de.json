@@ -107,6 +107,7 @@
     "provTruncated": "Verschachtelte Ingredients am Tiefenlimit gekürzt",
     "provActionsCount": "Aktionen",
     "provIngredientsCount": "Ingredients",
+    "provUnknown": "Ungeprüft",
     "provRelationships": {
       "parentOf": "Vorgänger von",
       "componentOf": "Bestandteil von",

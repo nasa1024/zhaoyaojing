@@ -445,6 +445,16 @@ export function safeHttpUrl(raw) {
 
 function provenanceToolLabels(L = {}) {
   const pick = (v) => (v ? v : undefined);
+  const nodeStatus = {};
+  if (L.states) {
+    if (L.states.trusted) nodeStatus.trusted = L.states.trusted;
+    if (L.states.valid) nodeStatus.valid = L.states.valid;
+    if (L.states.invalid) nodeStatus.invalid = L.states.invalid;
+    if (L.problemExpired) nodeStatus.expired = L.problemExpired;
+  }
+  if (L.provUnknown) {
+    nodeStatus.unknown = L.provUnknown;
+  }
   return {
     sectionTitle: pick(L.provenanceTree),
     signerTitle: pick(L.signerTrust),
@@ -466,14 +476,7 @@ function provenanceToolLabels(L = {}) {
     depthTruncated: pick(L.provTruncated),
     actionsCount: pick(L.provActionsCount),
     ingredientsCount: pick(L.provIngredientsCount),
-    nodeStatus: L.states
-      ? {
-          trusted: L.states.trusted,
-          valid: L.states.valid,
-          invalid: L.states.invalid,
-          expired: L.problemExpired,
-        }
-      : undefined,
+    nodeStatus: Object.keys(nodeStatus).length ? nodeStatus : undefined,
     relationships: L.provRelationships,
     actions: L.provActions,
     sourceTypes: L.provSourceTypes,
@@ -788,13 +791,42 @@ export function filterToolOutput(outEl, query = '', options = {}) {
 
   outEl.querySelectorAll('.tool-filter-empty').forEach((el) => el.remove());
 
+  const detailsEls = [...outEl.querySelectorAll('details')];
+  if (q) {
+    for (const details of detailsEls) {
+      if (details.getAttribute('data-filter-was-open') === null) {
+        details.setAttribute('data-filter-was-open', details.open ? 'true' : 'false');
+      }
+      details.open = details.getAttribute('data-filter-was-open') === 'true';
+    }
+  } else {
+    for (const details of detailsEls) {
+      const wasOpen = details.getAttribute('data-filter-was-open');
+      if (wasOpen !== null) {
+        details.open = wasOpen === 'true';
+        details.removeAttribute('data-filter-was-open');
+      }
+    }
+  }
+
   const items = [...outEl.querySelectorAll('[data-search]')];
   let matched = 0;
   for (const el of items) {
     const haystack = (el.dataset?.search ?? el.getAttribute?.('data-search') ?? '').toLowerCase();
     const isMatch = !q || haystack.includes(q);
     el.style.display = isMatch ? '' : 'none';
-    if (isMatch) matched += 1;
+    if (isMatch) {
+      matched += 1;
+      if (q) {
+        let cur = el;
+        while (cur && cur !== outEl) {
+          if (String(cur.tagName || '').toUpperCase() === 'DETAILS') {
+            cur.open = true;
+          }
+          cur = cur.parentNode;
+        }
+      }
+    }
   }
 
   // Collapse empty sections from deepest child to outermost parent so nested

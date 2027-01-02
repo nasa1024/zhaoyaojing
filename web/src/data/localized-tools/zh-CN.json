@@ -107,6 +107,7 @@
     "provTruncated": "已达到嵌套深度上限，后续素材已截断",
     "provActionsCount": "条动作",
     "provIngredientsCount": "个素材",
+    "provUnknown": "未验证",
     "provRelationships": {
       "parentOf": "父素材",
       "componentOf": "组成素材",
