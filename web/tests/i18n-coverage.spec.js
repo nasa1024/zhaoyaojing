@@ -382,3 +382,236 @@ test('setLang loads target locale on demand, updates DOM, and dispatches langcha
   expect(footerText).toContain(String(new Date().getFullYear()));
   expect(footerText).not.toContain('{year}');
 });
+
+test('keeps SSR copy with zero raw keys and no retry loop when initial locale JSON fails', async ({
+  page,
+}) => {
+  const cases = [
+    { path: '/', lang: 'zh-CN', mode: 'http500' },
+    { path: '/en/', lang: 'en', mode: 'abort' },
+    { path: '/ja/', lang: 'ja', mode: 'http500' },
+  ];
+
+  for (const { path: routePath, lang, mode } of cases) {
+    let requestCount = 0;
+    const pattern = `**/scripts/i18n/${lang}.json*`;
+    await page.route(pattern, async (route) => {
+      requestCount += 1;
+      if (mode === 'abort') {
+        await route.abort('failed');
+      } else {
+        await route.fulfill({ status: 500, contentType: 'text/plain', body: 'Server Error' });
+      }
+    });
+
+    try {
+      await page.goto(routePath, { waitUntil: 'load' });
+      // Allow any async on-demand applyI18n() attempt triggered on startup to settle.
+      await page.waitForTimeout(200);
+
+      const rawKeyLeaks = await page.evaluate(() => {
+        const leaks = [];
+        document.querySelectorAll('[data-i18n]').forEach((el) => {
+          const key = el.dataset.i18n;
+          const text = el.textContent?.trim() ?? '';
+          if (key && text === key) leaks.push({ attr: 'data-i18n', key, value: text });
+        });
+        document.querySelectorAll('[data-i18n-html]').forEach((el) => {
+          const key = el.dataset.i18nHtml;
+          const html = el.innerHTML?.trim() ?? '';
+          if (key && html === key) leaks.push({ attr: 'data-i18n-html', key, value: html });
+        });
+        document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+          const key = el.dataset.i18nPlaceholder;
+          const placeholder = el.getAttribute('placeholder')?.trim() ?? '';
+          if (key && placeholder === key) {
+            leaks.push({ attr: 'data-i18n-placeholder', key, value: placeholder });
+          }
+        });
+        document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+          const key = el.dataset.i18nAriaLabel;
+          const ariaLabel = el.getAttribute('aria-label')?.trim() ?? '';
+          if (key && ariaLabel === key) {
+            leaks.push({ attr: 'data-i18n-aria-label', key, value: ariaLabel });
+          }
+        });
+        return leaks;
+      });
+
+      expect(rawKeyLeaks, `${routePath} leaked raw keys`).toEqual([]);
+      await expect(page.locator('h1')).not.toHaveText('');
+      await expect(page.locator('h1')).not.toHaveText('hero.h1');
+      await expect(page.locator('#analyze-btn')).not.toHaveText('');
+      await expect(page.locator('#analyze-btn')).not.toHaveText('btn.idle');
+      await expect(page.locator('#analyze-btn')).not.toHaveText('upload.button');
+
+      const countAfterLoad = requestCount;
+      expect(countAfterLoad, `${routePath} should have attempted locale fetch`).toBeGreaterThan(0);
+      await page.waitForTimeout(300);
+      expect(requestCount, `${routePath} must not loop failed locale fetches`).toBe(countAfterLoad);
+    } finally {
+      await page.unroute(pattern);
+    }
+  }
+});
+
+test('recovers on retry via applyI18n and setLang after locale JSON is unblocked', async ({
+  page,
+}) => {
+  let failEn = true;
+  let enRequests = 0;
+  const pattern = '**/scripts/i18n/en.json*';
+  await page.route(pattern, async (route) => {
+    enRequests += 1;
+    if (failEn) {
+      await route.fulfill({ status: 500, contentType: 'text/plain', body: 'Transient Error' });
+    } else {
+      await route.continue();
+    }
+  });
+
+  try {
+    await page.goto('/en/', { waitUntil: 'networkidle' });
+    const countWhileBlocked = enRequests;
+    expect(countWhileBlocked).toBeGreaterThan(0);
+
+    // Unblock en.json and verify applyI18n fetches, caches, and updates DOM without raw keys.
+    failEn = false;
+    await page.evaluate(async () => {
+      const { name } = performance
+        .getEntriesByType('resource')
+        .find((entry) => new URL(entry.name).pathname === '/scripts/i18n.js');
+      const i18n = await import(name);
+
+      const uploadBtn = document.querySelector('[data-i18n="upload.button"]');
+      if (uploadBtn) uploadBtn.textContent = 'STALE_PLACEHOLDER';
+
+      // Synthetic unknown key must remain intact once dictionary loads.
+      const probe = document.createElement('span');
+      probe.id = 'missing-key-probe';
+      probe.dataset.i18n = 'nonexistent.test.key';
+      probe.textContent = 'Keep SSR text';
+      document.body.appendChild(probe);
+
+      i18n.applyI18n();
+    });
+
+    await expect(page.locator('[data-i18n="upload.button"]')).not.toHaveText('STALE_PLACEHOLDER');
+    await expect(page.locator('[data-i18n="upload.button"]')).not.toHaveText('upload.button');
+    await expect(page.locator('#missing-key-probe')).toHaveText('Keep SSR text');
+    expect(enRequests).toBe(countWhileBlocked + 1);
+
+    // Second applyI18n should use the cached dictionary without another fetch.
+    await page.evaluate(async () => {
+      const { name } = performance
+        .getEntriesByType('resource')
+        .find((entry) => new URL(entry.name).pathname === '/scripts/i18n.js');
+      const i18n = await import(name);
+      i18n.applyI18n();
+    });
+    expect(enRequests).toBe(countWhileBlocked + 1);
+
+    // Subsequent setLang also succeeds and dispatches langchange without refetching en.json.
+    const switched = await page.evaluate(async () => {
+      const { name } = performance
+        .getEntriesByType('resource')
+        .find((entry) => new URL(entry.name).pathname === '/scripts/i18n.js');
+      const i18n = await import(name);
+      let eventLang = null;
+      document.addEventListener(
+        'langchange',
+        (event) => {
+          eventLang = event.detail?.lang ?? null;
+        },
+        { once: true },
+      );
+      await i18n.setLang('en');
+      return { lang: i18n.getCurrentLang(), eventLang };
+    });
+
+    expect(switched).toEqual({ lang: 'en', eventLang: 'en' });
+    expect(enRequests).toBe(countWhileBlocked + 1);
+  } finally {
+    await page.unroute(pattern);
+  }
+});
+
+test('aborts in-place setLang on locale fetch failure and recovers when unblocked', async ({
+  page,
+}) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  const zhUploadText = await page.locator('[data-i18n="upload.button"]').textContent();
+  expect(zhUploadText?.trim()).not.toBe('');
+  expect(zhUploadText?.trim()).not.toBe('upload.button');
+
+  let failJa = true;
+  const pattern = '**/scripts/i18n/ja.json*';
+  await page.route(pattern, async (route) => {
+    if (failJa) {
+      await route.fulfill({ status: 500, contentType: 'text/plain', body: 'Error' });
+    } else {
+      await route.continue();
+    }
+  });
+
+  try {
+    const failedResult = await page.evaluate(async () => {
+      const { name } = performance
+        .getEntriesByType('resource')
+        .find((entry) => new URL(entry.name).pathname === '/scripts/i18n.js');
+      const i18n = await import(name);
+      const beforeStorage = localStorage.getItem('lang');
+      let fired = false;
+      const listener = () => {
+        fired = true;
+      };
+      document.addEventListener('langchange', listener);
+      await i18n.setLang('ja');
+      document.removeEventListener('langchange', listener);
+      return {
+        currentLang: i18n.getCurrentLang(),
+        storageUnchanged: localStorage.getItem('lang') === beforeStorage,
+        fired,
+      };
+    });
+
+    expect(failedResult).toEqual({
+      currentLang: 'zh-CN',
+      storageUnchanged: true,
+      fired: false,
+    });
+    await expect(page.locator('[data-i18n="upload.button"]')).toHaveText(zhUploadText);
+
+    // Unblock ja.json and retry setLang('ja')
+    failJa = false;
+    const recoveredResult = await page.evaluate(async () => {
+      const { name } = performance
+        .getEntriesByType('resource')
+        .find((entry) => new URL(entry.name).pathname === '/scripts/i18n.js');
+      const i18n = await import(name);
+      let eventLang = null;
+      document.addEventListener(
+        'langchange',
+        (event) => {
+          eventLang = event.detail?.lang ?? null;
+        },
+        { once: true },
+      );
+      await i18n.setLang('ja');
+      return {
+        currentLang: i18n.getCurrentLang(),
+        storedLang: localStorage.getItem('lang'),
+        eventLang,
+      };
+    });
+
+    expect(recoveredResult).toEqual({
+      currentLang: 'ja',
+      storedLang: 'ja',
+      eventLang: 'ja',
+    });
+    await expect(page.locator('[data-i18n="upload.button"]')).toHaveText('検出開始');
+  } finally {
+    await page.unroute(pattern);
+  }
+});

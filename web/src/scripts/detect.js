@@ -430,9 +430,13 @@ export function initDetector() {
     if (urlInputEl) urlInputEl.disabled = busy;
     if (urlLoadBtn) {
       urlLoadBtn.disabled = busy;
-      urlLoadBtn.textContent = isFetchingUrl
-        ? t('upload.url.loading') || 'Loading…'
-        : t('upload.url.button') || 'Load URL';
+      const labelKey = isFetchingUrl ? 'upload.url.loading' : 'upload.url.button';
+      const label = t(labelKey);
+      if (label && label !== labelKey) {
+        urlLoadBtn.textContent = label;
+      } else if (isFetchingUrl) {
+        urlLoadBtn.textContent = 'Loading…';
+      }
     }
   }
 
@@ -2254,11 +2258,18 @@ export function initDetector() {
       fallbacks,
       update: () => {
         analyzeBtn.disabled = !selectedFiles.length || busy;
-        analyzeBtn.textContent = isAnalyzing ? t('btn.running') : t('btn.idle');
+        const analyzeKey = isAnalyzing ? 'btn.running' : 'btn.idle';
+        const analyzeLabel = t(analyzeKey);
+        if (analyzeLabel && analyzeLabel !== analyzeKey) {
+          analyzeBtn.textContent = analyzeLabel;
+        }
         if (cancelBtn) {
           cancelBtn.classList.toggle('hidden', !busy);
           cancelBtn.disabled = !busy;
-          cancelBtn.textContent = t('btn.cancel');
+          const cancelLabel = t('btn.cancel');
+          if (cancelLabel && cancelLabel !== 'btn.cancel') {
+            cancelBtn.textContent = cancelLabel;
+          }
         }
         syncQueueControls();
         syncUrlControls();
