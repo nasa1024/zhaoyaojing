@@ -50,6 +50,10 @@
   --on-warn: #3a2e00;            /* 黄底上的文字 */
   --fail: #ff8b84;
   --fail-strong: #ffb3b3;
+  --on-fail: var(--fp-ink);
+  --border-fail: var(--fail);
+  --border-info: var(--info);
+  --border-warn: var(--warn);
 
   --shadow: 0 18px 60px rgba(0,0,0,0.35);
   --focus-ring: 0 0 0 3px #C8FF3D;
@@ -98,6 +102,10 @@
   --warn: #784c07;
   --fail: #991b1b;
   --fail-strong: #991b1b;
+  --on-fail: var(--fp-white);
+  --border-fail: var(--fail);
+  --border-info: var(--info);
+  --border-warn: var(--warn);
 
   --shadow: 0 16px 44px rgba(21,21,21,0.10);
   --focus-ring: 0 0 0 3px #3a5f0a;

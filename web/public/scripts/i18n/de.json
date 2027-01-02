@@ -331,6 +331,7 @@
   "video.timeline.status.flagged": "Auffällig",
   "video.timeline.status.skipped": "Übersprungen",
   "video.timeline.seek_aria": "Zu {time} springen ({status})",
+  "video.timeline.seek_context": "Zu diesem Frame springen",
   "video.timeline.history_note": "Gespeicherter Verlauf — öffnen Sie die Videodatei erneut, um per Klick zu springen.",
   "video.timeline.skipped_notice": "Die Frame-Analyse wurde standardmäßig übersprungen, da Container-Metadaten bereits Signale geliefert haben.",
   "video.timeline.run_frames": "Frame-Prüfung starten",

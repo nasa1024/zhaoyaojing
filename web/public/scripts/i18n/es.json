@@ -331,6 +331,7 @@
   "video.timeline.status.flagged": "Marcado",
   "video.timeline.status.skipped": "Omitido",
   "video.timeline.seek_aria": "Ir a {time} ({status})",
+  "video.timeline.seek_context": "Ir a este fotograma",
   "video.timeline.history_note": "Informe del historial — vuelve a abrir el vídeo para activar el salto con clic.",
   "video.timeline.skipped_notice": "El muestreo de fotogramas se omitió por defecto porque los metadatos del contenedor ya detectaron señales.",
   "video.timeline.run_frames": "Analizar fotogramas",

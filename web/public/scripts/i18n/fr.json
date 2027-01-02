@@ -331,6 +331,7 @@
   "video.timeline.status.flagged": "Signalé",
   "video.timeline.status.skipped": "Ignoré",
   "video.timeline.seek_aria": "Aller à {time} ({status})",
+  "video.timeline.seek_context": "Aller à cette image",
   "video.timeline.history_note": "Rapport enregistré — rouvrez la vidéo pour activer la lecture par clic.",
   "video.timeline.skipped_notice": "L’échantillonnage des images a été ignoré par défaut car les métadonnées du conteneur ont déjà produit des signaux.",
   "video.timeline.run_frames": "Lancer l’analyse des images",

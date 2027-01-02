@@ -331,6 +331,7 @@
   "video.timeline.status.flagged": "検出",
   "video.timeline.status.skipped": "スキップ",
   "video.timeline.seek_aria": "{time} へ移動（{status}）",
+  "video.timeline.seek_context": "このフレームへ移動",
   "video.timeline.history_note": "履歴レポートには動画本体が含まれません。クリックシークには元ファイルを再読み込みしてください。",
   "video.timeline.skipped_notice": "コンテナメタデータで既にシグナルが検出されたため、フレーム抽出は既定でスキップされました。",
   "video.timeline.run_frames": "フレーム検査を実行",
