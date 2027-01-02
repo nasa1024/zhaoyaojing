@@ -3,6 +3,7 @@
 // AICheck365 server or Worker route.
 
 export const DEFAULT_MAX_IMAGE_BYTES = 50 * 1024 * 1024; // 50 MB
+export const DEFAULT_MAX_DOCUMENT_BYTES = 50 * 1024 * 1024; // 50 MB
 export const DEFAULT_MAX_AUDIO_BYTES = 100 * 1024 * 1024; // 100 MB
 export const DEFAULT_MAX_VIDEO_BYTES = 200 * 1024 * 1024; // 200 MB
 export const DEFAULT_FETCH_TIMEOUT_MS = 25 * 1000; // 25 seconds
@@ -11,10 +12,15 @@ export const SUPPORTED_IMAGE_MIMES = new Set([
   'image/jpeg',
   'image/png',
   'image/webp',
+  'image/avif',
+  'image/heif',
+  'image/heic',
   'image/gif',
   'image/bmp',
   'image/tiff',
 ]);
+
+export const SUPPORTED_DOCUMENT_MIMES = new Set(['application/pdf']);
 
 export const SUPPORTED_VIDEO_MIMES = new Set([
   'video/mp4',
@@ -40,9 +46,13 @@ export const MIME_TO_EXT = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',
+  'image/avif': 'avif',
+  'image/heif': 'heif',
+  'image/heic': 'heic',
   'image/gif': 'gif',
   'image/bmp': 'bmp',
   'image/tiff': 'tiff',
+  'application/pdf': 'pdf',
   'video/mp4': 'mp4',
   'video/quicktime': 'mov',
   'video/x-m4v': 'm4v',
@@ -64,10 +74,14 @@ export const EXT_TO_MIME = {
   jpeg: 'image/jpeg',
   png: 'image/png',
   webp: 'image/webp',
+  avif: 'image/avif',
+  heif: 'image/heif',
+  heic: 'image/heic',
   gif: 'image/gif',
   bmp: 'image/bmp',
   tif: 'image/tiff',
   tiff: 'image/tiff',
+  pdf: 'application/pdf',
   mp4: 'video/mp4',
   mov: 'video/quicktime',
   m4v: 'video/x-m4v',
@@ -146,6 +160,7 @@ export function parseAcceptAttribute(accept) {
     return {
       allowedMimes: new Set([
         ...SUPPORTED_IMAGE_MIMES,
+        ...SUPPORTED_DOCUMENT_MIMES,
         ...SUPPORTED_VIDEO_MIMES,
         ...SUPPORTED_AUDIO_MIMES,
       ]),
@@ -161,8 +176,18 @@ export function parseAcceptAttribute(accept) {
       const ext = clean.slice(1);
       allowedExtensions.add(ext);
       if (EXT_TO_MIME[ext]) allowedMimes.add(EXT_TO_MIME[ext]);
+      if (ext === 'heic' || ext === 'heif') {
+        allowedMimes.add('image/heif');
+        allowedMimes.add('image/heic');
+      }
     } else if (clean.includes('/')) {
       allowedMimes.add(clean);
+      if (clean === 'image/heif' || clean === 'image/heic') {
+        allowedMimes.add('image/heif');
+        allowedMimes.add('image/heic');
+        allowedExtensions.add('heif');
+        allowedExtensions.add('heic');
+      }
       if (clean === 'video/x-msvideo') allowedMimes.add('video/avi');
       if (clean === 'video/avi') allowedMimes.add('video/x-msvideo');
       if (clean === 'audio/mpeg') allowedMimes.add('audio/mp3');
@@ -185,6 +210,7 @@ export function parseAcceptAttribute(accept) {
     return {
       allowedMimes: new Set([
         ...SUPPORTED_IMAGE_MIMES,
+        ...SUPPORTED_DOCUMENT_MIMES,
         ...SUPPORTED_VIDEO_MIMES,
         ...SUPPORTED_AUDIO_MIMES,
       ]),
@@ -252,11 +278,14 @@ function resolveFileName(urlHref, disposition, resolvedMime) {
     return `${fromPath}.${ext}`;
   }
 
-  const prefix = resolvedMime.startsWith('audio/')
-    ? 'remote-audio'
-    : resolvedMime.startsWith('video/')
-      ? 'remote-video'
-      : 'remote-image';
+  const prefix =
+    resolvedMime === 'application/pdf'
+      ? 'remote-document'
+      : resolvedMime.startsWith('audio/')
+        ? 'remote-audio'
+        : resolvedMime.startsWith('video/')
+          ? 'remote-video'
+          : 'remote-image';
   return `${prefix}.${ext}`;
 }
 
@@ -388,11 +417,13 @@ export async function fetchRemoteMedia(rawUrl, options = {}) {
   const {
     allowedMimes = new Set([
       ...SUPPORTED_IMAGE_MIMES,
+      ...SUPPORTED_DOCUMENT_MIMES,
       ...SUPPORTED_VIDEO_MIMES,
       ...SUPPORTED_AUDIO_MIMES,
     ]),
     allowedExtensions = new Set(Object.keys(EXT_TO_MIME)),
     maxImageBytes = DEFAULT_MAX_IMAGE_BYTES,
+    maxDocumentBytes = DEFAULT_MAX_DOCUMENT_BYTES,
     maxAudioBytes = DEFAULT_MAX_AUDIO_BYTES,
     maxVideoBytes = DEFAULT_MAX_VIDEO_BYTES,
     signal,
@@ -516,9 +547,16 @@ export async function fetchRemoteMedia(rawUrl, options = {}) {
       );
     }
 
+    const isDocument = resolvedMime === 'application/pdf';
     const isAudio = resolvedMime.startsWith('audio/');
     const isVideo = resolvedMime.startsWith('video/');
-    const maxBytes = isVideo ? maxVideoBytes : isAudio ? maxAudioBytes : maxImageBytes;
+    const maxBytes = isVideo
+      ? maxVideoBytes
+      : isAudio
+        ? maxAudioBytes
+        : isDocument
+          ? maxDocumentBytes
+          : maxImageBytes;
     const rawBlob = await readResponseWithLimit(response, maxBytes, internalController.signal, {
       isTimedOut: () => timedOut,
       url,

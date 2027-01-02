@@ -635,6 +635,14 @@ test('matchesAcceptRules validates file MIME and extension against tool accept a
   assert.equal(matchesAcceptRules({ name: 'clip.mp4', type: 'video/mp4' }, exifRules), false);
   assert.equal(matchesAcceptRules({ name: 'photo.jpg', type: 'image/jpg' }, exifRules), true);
   assert.equal(formatAcceptedFormats(exifRules), 'JPEG, PNG, WEBP, GIF, BMP, TIFF');
+
+  const c2paRules = parseAcceptAttribute(
+    'image/jpeg,image/png,image/webp,image/avif,image/heif,image/heic,application/pdf,.avif,.heif,.heic,.pdf',
+  );
+  assert.equal(matchesAcceptRules({ name: 'hero.avif', type: 'image/avif' }, c2paRules), true);
+  assert.equal(matchesAcceptRules({ name: 'IMG_1.HEIC', type: 'image/heic' }, c2paRules), true);
+  assert.equal(matchesAcceptRules({ name: 'IMG_2.heif', type: 'image/heif' }, c2paRules), true);
+  assert.equal(matchesAcceptRules({ name: 'doc.pdf', type: 'application/pdf' }, c2paRules), true);
 });
 
 test('resolveInspectorError localizes WASM format errors, passes through unknown raw messages, and falls back only when empty', () => {

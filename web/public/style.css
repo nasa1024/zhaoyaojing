@@ -3726,6 +3726,26 @@ body[data-theme="light"] .theme-btn .icon-moon { display: block; }
   line-height: 1;
   color: var(--accent, var(--text));
 }
+.media-thumb--doc-badge,
+.media-thumb--format-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.media-thumb--batch.media-thumb--doc-badge,
+.media-thumb--batch.media-thumb--format-badge {
+  font-size: 10px;
+}
+.media-thumb--tool.media-thumb--doc-badge,
+.media-thumb--tool.media-thumb--format-badge {
+  font-size: 13px;
+}
 .file-chip:has(.media-thumb--chip) {
   padding-left: 6px;
 }
@@ -3769,6 +3789,18 @@ body[data-theme="light"] .theme-btn .icon-moon { display: block; }
 .report-preview-audio {
   height: 40px;
   background: transparent;
+}
+.report-preview-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 76px;
+  padding: 12px 8px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text);
 }
 
 .frame-timeline {

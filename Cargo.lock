@@ -583,6 +583,7 @@ dependencies = [
  "js-sys",
  "lazy_static",
  "log",
+ "lopdf",
  "memchr",
  "mp4",
  "nom 7.1.3",

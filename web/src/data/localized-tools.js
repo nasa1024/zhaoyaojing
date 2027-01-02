@@ -15,7 +15,7 @@ export const TOOL_SLUGS = [
 ];
 
 const MEDIA_ACCEPT =
-  'image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff,video/mp4,video/quicktime,video/webm,video/x-m4v,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff,.mp4,.mov,.m4v,.webm';
+  'image/jpeg,image/png,image/webp,image/avif,image/heif,image/heic,image/gif,image/bmp,image/tiff,application/pdf,video/mp4,video/quicktime,video/webm,video/x-m4v,.jpg,.jpeg,.png,.webp,.avif,.heif,.heic,.gif,.bmp,.tif,.tiff,.pdf,.mp4,.mov,.m4v,.webm';
 
 export const TOOL_TECH = {
   'c2pa-validator': {
@@ -50,7 +50,7 @@ export const TOOL_TECH = {
   },
   'exif-xmp-reader': {
     accept:
-      'image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff',
+      'image/jpeg,image/png,image/webp,image/avif,image/heif,image/heic,image/gif,image/bmp,image/tiff,.jpg,.jpeg,.png,.webp,.avif,.heif,.heic,.gif,.bmp,.tif,.tiff',
     samples: [
       {
         key: 'exifJpeg',

@@ -17,6 +17,7 @@ import {
 import {
   createPreviewManager,
   bindPageHideCleanup,
+  bindImageFallback,
   renderMediaThumbHtml,
 } from './preview-manager.js';
 import { focusFirstFallback, isControlFocused, runWithFocusHandoff } from './focus-handoff.js';
@@ -38,10 +39,14 @@ function guessMime(name = '') {
     jpeg: 'image/jpeg',
     png: 'image/png',
     webp: 'image/webp',
+    avif: 'image/avif',
+    heif: 'image/heif',
+    heic: 'image/heic',
     gif: 'image/gif',
     bmp: 'image/bmp',
     tif: 'image/tiff',
     tiff: 'image/tiff',
+    pdf: 'application/pdf',
     mp4: 'video/mp4',
     mov: 'video/quicktime',
     m4v: 'video/x-m4v',
@@ -872,6 +877,7 @@ function initToolInspector() {
   const acceptRules = parseAcceptAttribute(fileInput?.getAttribute('accept') || '');
   const previewManager = createPreviewManager();
   bindPageHideCleanup(previewManager);
+  bindImageFallback(outEl);
 
   let lastReport = null;
   let lastFile = null;

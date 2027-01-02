@@ -460,7 +460,7 @@ const platformNames = [
         id="file-input"
         type="file"
         multiple
-        accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff,video/mp4,video/quicktime,video/webm,video/x-msvideo,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/m4a,audio/x-m4a,.mp4,.mov,.m4v,.webm,.avi,.mp3,.wav,.m4a"
+        accept="image/jpeg,image/png,image/webp,image/avif,image/heif,image/heic,image/gif,image/bmp,image/tiff,application/pdf,video/mp4,video/quicktime,video/webm,video/x-msvideo,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/m4a,audio/x-m4a,.avif,.heif,.heic,.pdf,.mp4,.mov,.m4v,.webm,.avi,.mp3,.wav,.m4a"
         aria-labelledby="upload-zone-title"
         aria-describedby="upload-zone-formats upload-zone-paste-hint"
       />
@@ -611,9 +611,13 @@ const platformNames = [
       <li>image/jpeg</li>
       <li>image/png</li>
       <li>image/webp</li>
+      <li>image/avif</li>
+      <li>image/heif</li>
+      <li>image/heic</li>
       <li>image/gif</li>
       <li>image/bmp</li>
       <li>image/tiff</li>
+      <li>application/pdf</li>
       <li>video/mp4</li>
       <li>video/quicktime</li>
       <li>video/x-m4v</li>

@@ -86,10 +86,15 @@ const SUPPORTED_IMAGE_FORMATS: &[&str] = &[
     "image/jpeg",
     "image/png",
     "image/webp",
+    "image/avif",
+    "image/heif",
+    "image/heic",
     "image/gif",
     "image/bmp",
     "image/tiff",
 ];
+
+const SUPPORTED_DOCUMENT_FORMATS: &[&str] = &["application/pdf"];
 
 const SUPPORTED_VIDEO_FORMATS: &[&str] = &[
     "video/mp4",
@@ -311,6 +316,7 @@ pub fn supported_media_capabilities() -> Result<JsValue, JsValue> {
         .iter()
         .map(|s| s.to_string())
         .collect();
+    formats.extend(SUPPORTED_DOCUMENT_FORMATS.iter().map(|s| s.to_string()));
     formats.extend(SUPPORTED_VIDEO_FORMATS.iter().map(|s| s.to_string()));
     formats.extend(SUPPORTED_AUDIO_FORMATS.iter().map(|s| s.to_string()));
 
@@ -321,6 +327,7 @@ pub fn supported_media_capabilities() -> Result<JsValue, JsValue> {
         disclaimer: browser_disclaimer(),
         media_types: vec![
             "image".to_string(),
+            "document".to_string(),
             "video".to_string(),
             "audio".to_string(),
         ],
@@ -340,13 +347,15 @@ pub fn analyze_image(bytes: &[u8], file_name: Option<String>) -> Result<JsValue,
 pub fn analyze_media(bytes: &[u8], file_name: Option<String>) -> Result<JsValue, JsValue> {
     let report = if detect_image_mime(bytes).is_some() {
         analyze_image_report(bytes, file_name)?
+    } else if let Some(mime_type) = detect_document_mime(bytes) {
+        analyze_document_report(bytes, file_name, mime_type)
     } else if let Some(mime_type) = detect_audio_mime(bytes, file_name.as_deref()) {
         analyze_audio_report(bytes, file_name, mime_type)
     } else if let Some(mime_type) = detect_video_mime(bytes, file_name.as_deref()) {
         analyze_video_report(bytes, file_name, mime_type)
     } else {
         return Err(JsValue::from_str(
-            "当前浏览器版仅支持常见图片、MP4 / MOV / M4V / WebM / AVI 视频和 MP3 / WAV / M4A 音频文件。",
+            "当前浏览器版仅支持常见图片、PDF 文档、MP4 / MOV / M4V / WebM / AVI 视频和 MP3 / WAV / M4A 音频文件。",
         ));
     };
     serde_wasm_bindgen::to_value(&report).map_err(js_err)
@@ -357,6 +366,7 @@ pub fn verify_c2pa(bytes: &[u8], mime: &str) -> Result<JsValue, JsValue> {
     // The declared type comes from the file name, so trust the content first: a
     // JPEG saved as `.png` would otherwise fail to parse.
     let mime = detect_image_mime(bytes)
+        .or_else(|| detect_document_mime(bytes))
         .or_else(|| detect_audio_mime(bytes, None))
         .or_else(|| detect_video_mime(bytes, None))
         .unwrap_or(mime);
@@ -434,7 +444,7 @@ pub fn analyze_video_frame_rgba(
 fn analyze_image_report(bytes: &[u8], file_name: Option<String>) -> Result<BrowserReport, JsValue> {
     let Some(mime_type) = detect_image_mime(bytes) else {
         return Err(JsValue::from_str(
-            "当前浏览器版仅支持 JPEG / PNG / WebP / GIF / BMP / TIFF 图片。",
+            "当前浏览器版仅支持 JPEG / PNG / WebP / AVIF / HEIC / HEIF / GIF / BMP / TIFF 图片。",
         ));
     };
 
@@ -471,6 +481,41 @@ fn analyze_image_report(bytes: &[u8], file_name: Option<String>) -> Result<Brows
         limitations: media_limitations("image"),
         provenance,
     })
+}
+
+fn analyze_document_report(
+    bytes: &[u8],
+    file_name: Option<String>,
+    mime_type: &'static str,
+) -> BrowserReport {
+    let (provenance, mut signals) = detect_c2pa(bytes, mime_type);
+    signals.extend(detect_xmp(bytes));
+
+    if let Some(name) = file_name.as_deref() {
+        signals.extend(detect_filename(name));
+    }
+    let findings = Findings::new(signals);
+
+    BrowserReport {
+        mode: "browser-document-alpha".to_string(),
+        file_name,
+        mime_type: mime_type.to_string(),
+        media_type: "document".to_string(),
+        supported: true,
+        ai_generated: findings.overall_confidence != "none",
+        overall_confidence: findings.overall_confidence,
+        evidence_level: findings.evidence_level,
+        attribution: findings.attribution,
+        signals: findings.signals,
+        supported_platforms: IMAGE_PLATFORMS.iter().map(|s| s.to_string()).collect(),
+        supported_formats: SUPPORTED_DOCUMENT_FORMATS
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+        supported_signal_types: supported_signal_types(),
+        limitations: media_limitations("document"),
+        provenance,
+    }
 }
 
 fn analyze_video_report(
@@ -562,7 +607,7 @@ fn analyze_audio_report(
 fn inspect_exif_xmp_report(bytes: &[u8]) -> Result<InspectorReport, JsValue> {
     let Some(mime_type) = detect_image_mime(bytes) else {
         return Err(JsValue::from_str(
-            "EXIF/XMP 阅读器当前仅支持 JPEG / PNG / WebP / GIF / BMP / TIFF 图片。",
+            "EXIF/XMP 阅读器当前仅支持 JPEG / PNG / WebP / AVIF / HEIC / HEIF / GIF / BMP / TIFF 图片。",
         ));
     };
 
@@ -965,6 +1010,60 @@ fn dedupe_signals(signals: &mut Vec<BrowserSignal>) {
     });
 }
 
+fn detect_iso_bmff_image_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() < 12 || &bytes[4..8] != b"ftyp" {
+        return None;
+    }
+    let major = &bytes[8..12];
+    let box_size = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize;
+    let box_end = if box_size >= 16 {
+        box_size.min(bytes.len()).min(128)
+    } else {
+        bytes.len().min(128)
+    };
+
+    let has_compat_brand = |targets: &[&[u8; 4]]| {
+        let mut offset = 16;
+        while offset + 4 <= box_end {
+            let brand = &bytes[offset..offset + 4];
+            if targets.iter().any(|t| brand == *t) {
+                return true;
+            }
+            offset += 4;
+        }
+        false
+    };
+
+    if matches!(major, b"avif" | b"avis") {
+        return Some("image/avif");
+    }
+    if matches!(major, b"heic" | b"heix" | b"hevc" | b"hevx") {
+        return Some("image/heif");
+    }
+    if matches!(major, b"mif1" | b"msf1") {
+        if has_compat_brand(&[b"avif", b"avis"]) {
+            return Some("image/avif");
+        }
+        return Some("image/heif");
+    }
+
+    // Fallback when major brand is generic (e.g. iso8) without video/audio major brand.
+    let has_video_brand = matches!(
+        major,
+        b"mp41" | b"mp42" | b"isom" | b"avc1" | b"M4V " | b"qt  "
+    ) || has_compat_brand(&[b"mp41", b"mp42", b"avc1", b"M4V ", b"qt  "]);
+    if !has_video_brand {
+        if has_compat_brand(&[b"avif", b"avis"]) {
+            return Some("image/avif");
+        }
+        if has_compat_brand(&[b"heic", b"heix", b"hevc", b"hevx"]) {
+            return Some("image/heif");
+        }
+    }
+
+    None
+}
+
 fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
         Some("image/jpeg")
@@ -980,6 +1079,14 @@ fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
         || bytes.starts_with(&[0x4D, 0x4D, 0x00, 0x2A])
     {
         Some("image/tiff")
+    } else {
+        detect_iso_bmff_image_mime(bytes)
+    }
+}
+
+fn detect_document_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"%PDF-") {
+        Some("application/pdf")
     } else {
         None
     }
@@ -1041,7 +1148,7 @@ fn detect_audio_mime(bytes: &[u8], file_name: Option<&str>) -> Option<&'static s
 
 fn detect_video_mime(bytes: &[u8], file_name: Option<&str>) -> Option<&'static str> {
     let lower_name = file_name.unwrap_or_default().to_lowercase();
-    if mp4_metadata_core::is_mp4_like(bytes) {
+    if detect_image_mime(bytes).is_none() && mp4_metadata_core::is_mp4_like(bytes) {
         if lower_name.ends_with(".mov") {
             Some("video/quicktime")
         } else if lower_name.ends_with(".m4v") {
@@ -2313,5 +2420,137 @@ mod tests {
             .details
             .iter()
             .any(|d| d.key == "frame_timestamp"));
+    }
+
+    fn build_ftyp_box(major: &[u8; 4], compat: &[&[u8; 4]]) -> Vec<u8> {
+        let mut payload = Vec::new();
+        payload.extend_from_slice(major);
+        payload.extend_from_slice(&0u32.to_be_bytes());
+        for brand in compat {
+            payload.extend_from_slice(*brand);
+        }
+        build_mp4_box(b"ftyp", &payload)
+    }
+
+    #[wasm_bindgen_test]
+    fn detect_image_mime_sniffs_avif_and_heif_without_routing_to_video() {
+        for avif in [
+            build_ftyp_box(b"avif", &[b"mif1", b"miaf"]),
+            build_ftyp_box(b"avis", &[b"avif", b"mif1"]),
+            build_ftyp_box(b"mif1", &[b"avif", b"miaf"]),
+        ] {
+            assert_eq!(detect_image_mime(&avif), Some("image/avif"));
+            assert_eq!(detect_video_mime(&avif, Some("photo.avif")), None);
+            assert_eq!(detect_video_mime(&avif, None), None);
+        }
+
+        for heif in [
+            build_ftyp_box(b"heic", &[b"mif1", b"heic"]),
+            build_ftyp_box(b"heix", &[b"mif1", b"heix"]),
+            build_ftyp_box(b"hevc", &[b"msf1", b"hevc"]),
+            build_ftyp_box(b"hevx", &[b"msf1", b"hevx"]),
+            build_ftyp_box(b"mif1", &[b"heic"]),
+            build_ftyp_box(b"msf1", &[b"hevc"]),
+        ] {
+            assert_eq!(detect_image_mime(&heif), Some("image/heif"));
+            assert_eq!(detect_video_mime(&heif, Some("photo.heic")), None);
+            assert_eq!(detect_video_mime(&heif, None), None);
+        }
+
+        let mp4 = build_ftyp_box(b"isom", &[b"isom", b"avc1"]);
+        assert_eq!(detect_image_mime(&mp4), None);
+        assert_eq!(detect_video_mime(&mp4, Some("clip.mp4")), Some("video/mp4"));
+    }
+
+    #[wasm_bindgen_test]
+    fn analyze_avif_and_heif_extract_xmp_and_c2pa_signals() {
+        const MP4_C2PA_UUID: [u8; 16] = [
+            0xD8, 0xFE, 0xC3, 0xD6, 0x1B, 0x0E, 0x48, 0x3C, 0x92, 0x97, 0x58, 0x28, 0x87, 0x7E,
+            0xC4, 0x81,
+        ];
+        let xmp = br#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmp:CreatorTool="Adobe Firefly" iptcExt:DigitalSourceType="http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"/></rdf:RDF></x:xmpmeta>"#;
+
+        let mut avif = build_ftyp_box(b"avif", &[b"avif", b"mif1"]);
+        let mut uuid_payload = MP4_C2PA_UUID.to_vec();
+        uuid_payload.extend_from_slice(
+            b"digitalSourceType http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia",
+        );
+        avif.extend_from_slice(&build_mp4_box(b"uuid", &uuid_payload));
+        avif.extend_from_slice(&build_mp4_box(b"free", xmp));
+
+        let avif_report =
+            analyze_image_report(&avif, Some("firefly.avif".to_string())).expect("avif report");
+        assert_eq!(avif_report.media_type, "image");
+        assert_eq!(avif_report.mime_type, "image/avif");
+        assert!(avif_report.ai_generated);
+        assert!(avif_report.signals.iter().any(|s| s.source == "XMP"));
+        assert!(avif_report.signals.iter().any(|s| s.source == "C2PA"));
+
+        let mut heic = build_ftyp_box(b"heic", &[b"mif1", b"heic"]);
+        heic.extend_from_slice(&build_mp4_box(b"free", xmp));
+
+        let heic_report =
+            analyze_image_report(&heic, Some("iphone.heic".to_string())).expect("heic report");
+        assert_eq!(heic_report.media_type, "image");
+        assert_eq!(heic_report.mime_type, "image/heif");
+        assert!(heic_report.ai_generated);
+        assert!(heic_report.signals.iter().any(|s| s.source == "XMP"));
+        assert!(verify_c2pa(&heic, "image/heic").is_ok());
+    }
+
+    fn build_minimal_pdf_with_xmp(xmp: &[u8]) -> Vec<u8> {
+        let mut pdf = b"%PDF-1.7\n".to_vec();
+        let off1 = pdf.len();
+        pdf.extend_from_slice(
+            b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Metadata 3 0 R >>\nendobj\n",
+        );
+        let off2 = pdf.len();
+        pdf.extend_from_slice(b"2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
+        let off3 = pdf.len();
+        pdf.extend_from_slice(
+            format!(
+                "3 0 obj\n<< /Type /Metadata /Subtype /XML /Length {} >>\nstream\n",
+                xmp.len()
+            )
+            .as_bytes(),
+        );
+        pdf.extend_from_slice(xmp);
+        pdf.extend_from_slice(b"\nendstream\nendobj\n");
+        let xref_offset = pdf.len();
+        pdf.extend_from_slice(b"xref\n0 4\n0000000000 65535 f \n");
+        pdf.extend_from_slice(format!("{off1:010} 00000 n \n").as_bytes());
+        pdf.extend_from_slice(format!("{off2:010} 00000 n \n").as_bytes());
+        pdf.extend_from_slice(format!("{off3:010} 00000 n \n").as_bytes());
+        pdf.extend_from_slice(
+            format!("trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n")
+                .as_bytes(),
+        );
+        pdf
+    }
+
+    #[wasm_bindgen_test]
+    fn analyze_pdf_document_extracts_xmp_and_filename_signals() {
+        let xmp = br#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmp:CreatorTool="Adobe Firefly" iptcExt:DigitalSourceType="http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"/></rdf:RDF></x:xmpmeta>"#;
+        let pdf = build_minimal_pdf_with_xmp(xmp);
+
+        assert_eq!(detect_document_mime(&pdf), Some("application/pdf"));
+        assert_eq!(detect_image_mime(&pdf), None);
+        assert_eq!(detect_video_mime(&pdf, Some("doc.pdf")), None);
+
+        let report = analyze_document_report(
+            &pdf,
+            Some("midjourney_deck.pdf".to_string()),
+            "application/pdf",
+        );
+        assert_eq!(report.media_type, "document");
+        assert_eq!(report.mime_type, "application/pdf");
+        assert!(report.ai_generated);
+        assert_eq!(report.provenance.state, "unsigned");
+        assert!(report.signals.iter().any(|s| s.source == "XMP"));
+        assert!(report
+            .signals
+            .iter()
+            .any(|s| s.source == "FILE" && s.tool.as_deref() == Some("midjourney")));
+        assert!(verify_c2pa(&pdf, "application/pdf").is_ok());
     }
 }
