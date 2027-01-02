@@ -16,7 +16,7 @@ git config core.hooksPath .githooks
 cargo build
 
 # Run non-LFS tests
-cargo test --lib --bins --test attribution --test audio_detection --test audio_id3
+cargo test
 
 # Run the CLI
 cargo run -- check photo.jpg
@@ -40,11 +40,17 @@ Please make sure all local checks pass before pushing (matching `.github/workflo
 # Formatting check (CI: lint job)
 cargo fmt -- --check
 
-# Strict Clippy lint across library, binary, and test targets (CI: lint job)
-cargo clippy --all-targets -- -D warnings
+# Strict Clippy lint across library, binary, and all test targets (CI: lint job)
+cargo clippy --all-targets --all-features -- -D warnings
 
 # Non-LFS test suite (CI: test job)
-cargo test --lib --bins --test attribution --test audio_detection --test audio_id3
+cargo test
+
+# Full test suite including LFS-dependent tests (requires local Git LFS fixtures)
+cargo test --features lfs-tests
+
+# Slow deep watermark tests (requires local Git LFS fixtures)
+cargo test --features lfs-tests -- --ignored
 
 # Release build verification (CI: test job)
 cargo build --release
