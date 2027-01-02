@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 import {
   ensureWasm,
@@ -7,6 +11,12 @@ import {
   getEngineLoaderState,
   EngineLoadError,
 } from '../src/scripts/engine-loader.js';
+import {
+  EngineLoadError as RuntimeEngineLoadError,
+  buildWasmModuleUrl,
+  loadWasmWithRetries,
+  resolveWasmModuleUrl,
+} from '../src/scripts/wasm-runtime.js';
 
 function createFakeWorkerClass(handler) {
   const instances = [];
@@ -130,5 +140,101 @@ test('ensureWasm surfaces EngineLoadError from worker init failure and clears ca
   } finally {
     terminateWasmWorker();
     globalThis.Worker = originalWorker;
+  }
+});
+
+test('engine-loader re-exports EngineLoadError from wasm-runtime and URL helpers work without DOM globals', () => {
+  assert.equal(EngineLoadError, RuntimeEngineLoadError);
+  assert.equal(resolveWasmModuleUrl('/pkg/aicheck.js'), '/pkg/aicheck.js');
+  assert.equal(buildWasmModuleUrl('/pkg/aicheck.js', 0), '/pkg/aicheck.js');
+  assert.equal(buildWasmModuleUrl('/pkg/aicheck.js', 2), '/pkg/aicheck.js?retry=2');
+  assert.equal(
+    buildWasmModuleUrl('/pkg/aicheck.js?v=1#frag', 3),
+    '/pkg/aicheck.js?v=1&retry=3#frag',
+  );
+});
+
+test('loadWasmWithRetries exhausts retries and attaches attemptsUsed to EngineLoadError', async () => {
+  const missingUrl = pathToFileURL(
+    path.join(os.tmpdir(), `missing-wasm-${Date.now()}-${Math.random().toString(16).slice(2)}.mjs`),
+  ).href;
+
+  await assert.rejects(
+    loadWasmWithRetries({
+      moduleUrl: missingUrl,
+      timeoutMs: 500,
+      retryDelayMs: 1,
+      maxRetries: 2,
+      initialAttempt: 0,
+    }),
+    (err) =>
+      err instanceof EngineLoadError &&
+      err.code === 'wasm_load_failed' &&
+      err.attemptsUsed === 3 &&
+      Boolean(err.cause),
+  );
+});
+
+test('loadWasmWithRetries surfaces wasm_timeout EngineLoadError with attemptsUsed', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'wasm-runtime-timeout-'));
+  const modPath = path.join(tmpDir, 'hang.mjs');
+  await fs.writeFile(
+    modPath,
+    'export default function init() { return new Promise(() => {}); }\n',
+    'utf8',
+  );
+
+  try {
+    await assert.rejects(
+      loadWasmWithRetries({
+        moduleUrl: pathToFileURL(modPath).href,
+        timeoutMs: 25,
+        retryDelayMs: 5,
+        maxRetries: 1,
+      }),
+      (err) =>
+        err instanceof EngineLoadError && err.code === 'wasm_timeout' && err.attemptsUsed === 2,
+    );
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('loadWasmWithRetries recovers on retry and increments attempt index from initialAttempt', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'wasm-runtime-retry-'));
+  const modPath = path.join(tmpDir, 'flaky.mjs');
+  await fs.writeFile(
+    modPath,
+    `
+      export let panicHookCalls = 0;
+      const retry = Number(new URL(import.meta.url).searchParams.get('retry') || '0');
+      export default async function init() {
+        if (retry < 2) {
+          throw new Error('transient failure on retry=' + retry);
+        }
+      }
+      export function initPanicHook() {
+        panicHookCalls += 1;
+      }
+      export function analyzeMedia() {
+        return { ok: true, retry };
+      }
+    `,
+    'utf8',
+  );
+
+  try {
+    const { pkg, attemptsUsed } = await loadWasmWithRetries({
+      moduleUrl: pathToFileURL(modPath).href,
+      timeoutMs: 500,
+      retryDelayMs: 1,
+      maxRetries: 2,
+      initialAttempt: 1,
+    });
+    assert.equal(attemptsUsed, 2);
+    assert.equal(pkg.panicHookCalls, 1);
+    assert.deepEqual(pkg.analyzeMedia(), { ok: true, retry: 2 });
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });

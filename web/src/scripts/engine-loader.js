@@ -1,3 +1,7 @@
+import { EngineLoadError, resolveWasmModuleUrl, loadWasmWithRetries } from './wasm-runtime.js';
+
+export { EngineLoadError };
+
 const DEFAULT_WASM_MODULE_URL = '/pkg/aicheck.js';
 const DEFAULT_WASM_TIMEOUT_MS = 30_000;
 const DEFAULT_WASM_RETRY_DELAY_MS = 250;
@@ -17,14 +21,6 @@ let wasmRpcSeq = 0;
 let ffmpegLoader = null;
 let ffmpegCoreAssetUrls = null;
 
-export class EngineLoadError extends Error {
-  constructor(code, message, options = {}) {
-    super(message, options.cause ? { cause: options.cause } : undefined);
-    this.name = 'EngineLoadError';
-    this.code = code;
-  }
-}
-
 function createAbortError(message = 'Analysis cancelled') {
   const err = new Error(message);
   err.name = 'AbortError';
@@ -36,47 +32,6 @@ function readRuntimeConfig() {
     return window.__AICHECK_LOADER_CONFIG__;
   }
   return {};
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function withTimeout(promise, timeoutMs, code, message) {
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return promise;
-  let timerId = null;
-  const timeoutPromise = new Promise((_, reject) => {
-    timerId = setTimeout(() => {
-      reject(new EngineLoadError(code, message));
-    }, timeoutMs);
-  });
-  return Promise.race([promise, timeoutPromise]).finally(() => {
-    if (timerId !== null) clearTimeout(timerId);
-  });
-}
-
-function buildWasmModuleUrl(moduleUrl, attemptIndex) {
-  if (attemptIndex <= 0) return moduleUrl;
-  const hashIndex = moduleUrl.indexOf('#');
-  const base = hashIndex >= 0 ? moduleUrl.slice(0, hashIndex) : moduleUrl;
-  const hash = hashIndex >= 0 ? moduleUrl.slice(hashIndex) : '';
-  const separator = base.includes('?') ? '&' : '?';
-  return `${base}${separator}retry=${attemptIndex}${hash}`;
-}
-
-function resolveWasmModuleUrl(moduleUrl) {
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : typeof self !== 'undefined' && self.location?.origin
-        ? self.location.origin
-        : null;
-  if (!origin) return moduleUrl;
-  try {
-    return new URL(moduleUrl, origin).href;
-  } catch {
-    return moduleUrl;
-  }
 }
 
 function reconstructWorkerError(serialized) {
@@ -215,24 +170,6 @@ function createWorkerProxy(session, availableMethods) {
   return proxy;
 }
 
-async function loadWasmOnce(moduleUrl, timeoutMs, attemptIndex = 0) {
-  const requestUrl = buildWasmModuleUrl(moduleUrl, attemptIndex);
-  const attempt = (async () => {
-    const pkg = await import(/* @vite-ignore */ requestUrl);
-    if (typeof pkg.default === 'function') {
-      await pkg.default();
-    }
-    pkg.initPanicHook?.();
-    return pkg;
-  })();
-  return withTimeout(
-    attempt,
-    timeoutMs,
-    'wasm_timeout',
-    'Timed out while loading the local analysis engine.',
-  );
-}
-
 /**
  * Lazily loads and initializes the WebAssembly analysis engine inside a dedicated
  * module Web Worker (falling back to main-thread import only when Worker is unavailable).
@@ -250,23 +187,21 @@ export function ensureWasm(options = {}) {
 
     const promise = (async () => {
       if (typeof Worker === 'undefined') {
-        let lastError = null;
-        for (let attempt = 0; attempt <= maxRetries; attempt++) {
-          const attemptIndex = wasmLoadAttempt++;
-          try {
-            return await loadWasmOnce(moduleUrl, timeoutMs, attemptIndex);
-          } catch (error) {
-            lastError = error;
-            if (attempt < maxRetries && retryDelayMs > 0) {
-              await sleep(retryDelayMs);
-            }
-          }
+        const initialAttempt = wasmLoadAttempt;
+        try {
+          const { pkg, attemptsUsed } = await loadWasmWithRetries({
+            moduleUrl,
+            timeoutMs,
+            retryDelayMs,
+            maxRetries,
+            initialAttempt,
+          });
+          wasmLoadAttempt += attemptsUsed;
+          return pkg;
+        } catch (error) {
+          wasmLoadAttempt += error?.attemptsUsed || 1;
+          throw error;
         }
-        throw lastError instanceof EngineLoadError
-          ? lastError
-          : new EngineLoadError('wasm_load_failed', 'Failed to load the local analysis engine.', {
-              cause: lastError,
-            });
       }
 
       const session = createWasmWorkerSession();

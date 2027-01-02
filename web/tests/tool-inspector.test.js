@@ -17,6 +17,7 @@ import {
 } from '../src/scripts/tool-inspector.js';
 import { parseAcceptAttribute } from '../src/scripts/media-url.js';
 import { EngineLoadError } from '../src/scripts/engine-loader.js';
+import { aggregateImageMetadata, isPngBytes, unique } from '../src/scripts/image-metadata.js';
 import {
   BATCH_FILTERS,
   buildBatchCsv,
@@ -735,4 +736,124 @@ test('batch-export isolates error entries in filters, CSV, and JSON records', ()
   assert.equal(json.reports[0].status, 'ok');
   assert.equal(json.reports[1].status, 'error');
   assert.equal(json.reports[1].error, 'The browser version supports common images.');
+});
+
+test('isPngBytes and unique handle PNG signatures and falsy/duplicate values', () => {
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const shortPng = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+
+  assert.equal(isPngBytes(pngBytes), true);
+  assert.equal(isPngBytes(shortPng), false);
+  assert.equal(isPngBytes(jpegBytes), false);
+  assert.equal(isPngBytes(null), false);
+
+  assert.deepEqual(unique(['a', '', null, 'b', 'a', undefined, 'c']), ['a', 'b', 'c']);
+});
+
+test('aggregateImageMetadata combines EXIF, C2PA, and PNG layers for PNG inputs', async () => {
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  let pngCalled = 0;
+  const api = {
+    inspectExifXmp: () => ({
+      parser_version: '0.3.1',
+      supported: true,
+      summary: ['EXIF present', 'Shared summary'],
+      warnings: ['exif-warn', 'dup-warn'],
+      signals: [{ source: 'EXIF', description: 'Software tag' }],
+      fields: [{ key: 'Software', value: 'Photoshop' }],
+      blobs: [{ title: 'XMP', value: '<xmp/>' }],
+    }),
+    verifyC2pa: () => ({
+      state: 'valid',
+      warnings: ['c2pa-warn', 'dup-warn'],
+      manifest: { title: 'sample.png' },
+    }),
+    inspectPngMetadata: () => {
+      pngCalled += 1;
+      return {
+        parser_version: '0.3.0',
+        supported: true,
+        summary: ['PNG chunks', 'Shared summary'],
+        warnings: ['png-warn', 'dup-warn'],
+        signals: [{ source: 'PNG', description: 'SD parameters' }],
+        fields: [{ key: 'parameters', value: 'Steps: 20' }],
+        blobs: [{ title: 'parameters', value: 'prompt' }],
+      };
+    },
+  };
+
+  const report = await aggregateImageMetadata(api, pngBytes, 'image/png');
+  assert.equal(pngCalled, 1);
+  assert.equal(report.tool, 'ai-image-metadata-viewer');
+  assert.equal(report.parser_version, '0.3.1');
+  assert.equal(report.mime_type, 'image/png');
+  assert.equal(report.media_type, 'image');
+  assert.equal(report.supported, true);
+  assert.deepEqual(report.summary, ['C2PA: valid', 'PNG chunks', 'Shared summary', 'EXIF present']);
+  assert.deepEqual(report.warnings, ['c2pa-warn', 'dup-warn', 'png-warn', 'exif-warn']);
+  assert.deepEqual(
+    report.signals.map((s) => s.source),
+    ['PNG', 'EXIF'],
+  );
+  assert.deepEqual(
+    report.fields.map((f) => f.key),
+    ['parameters', 'Software'],
+  );
+  assert.deepEqual(
+    report.blobs.map((b) => b.title),
+    ['parameters', 'XMP'],
+  );
+  assert.equal(report.c2pa.state, 'valid');
+});
+
+test('aggregateImageMetadata skips PNG inspection for non-PNG inputs and falls back to parser_version 0.2.0', async () => {
+  const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+  let pngCalled = 0;
+  const api = {
+    inspectExifXmp: () => ({
+      supported: true,
+      summary: ['JPEG EXIF'],
+      fields: [{ key: 'Make', value: 'Canon' }],
+    }),
+    verifyC2pa: () => ({ state: 'unsigned' }),
+    inspectPngMetadata: () => {
+      pngCalled += 1;
+      return {};
+    },
+  };
+
+  const report = await aggregateImageMetadata(api, jpegBytes, 'image/jpeg');
+  assert.equal(pngCalled, 0);
+  assert.equal(report.parser_version, '0.2.0');
+  assert.equal(report.mime_type, 'image/jpeg');
+  assert.equal(report.supported, true);
+  assert.deepEqual(report.summary, ['JPEG EXIF']);
+  assert.deepEqual(report.warnings, []);
+  assert.equal(report.c2pa.state, 'unsigned');
+});
+
+test('aggregateImageMetadata captures partial sub-call errors without failing the report', async () => {
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const api = {
+    inspectExifXmp: () => {
+      throw new Error('exif boom');
+    },
+    verifyC2pa: () => {
+      throw new Error('c2pa boom');
+    },
+    inspectPngMetadata: () => {
+      throw new Error('png boom');
+    },
+  };
+
+  const report = await aggregateImageMetadata(api, pngBytes, 'image/png');
+  assert.equal(report.parser_version, '0.2.0');
+  assert.equal(report.supported, true);
+  assert.deepEqual(report.summary, ['C2PA: invalid']);
+  assert.deepEqual(report.warnings, ['png boom', 'exif boom']);
+  assert.deepEqual(report.c2pa, {
+    state: 'invalid',
+    validation_status: [{ code: 'c2pa_error', explanation: 'c2pa boom' }],
+  });
 });
