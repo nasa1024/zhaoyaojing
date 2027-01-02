@@ -82,59 +82,7 @@ mod tests {
     use super::*;
     use std::fs;
 
-    fn make_wav(
-        channels: u16,
-        sample_rate: u32,
-        bits_per_sample: u16,
-        info_chunks: &[(&str, &str)],
-    ) -> Vec<u8> {
-        let byte_rate = sample_rate * channels as u32 * bits_per_sample as u32 / 8;
-        let block_align = channels * bits_per_sample / 8;
-        let data_size = 100u32 * block_align as u32;
-        let mut buf = Vec::new();
-        let mut info_buf = Vec::new();
-        if !info_chunks.is_empty() {
-            info_buf.extend_from_slice(b"INFO");
-            for &(key, value) in info_chunks {
-                let val_bytes = value.as_bytes();
-                let padded_len = ((val_bytes.len() + 1 + 1) & !1) as u32;
-                info_buf.extend_from_slice(key.as_bytes());
-                info_buf.extend_from_slice(&padded_len.to_le_bytes());
-                info_buf.extend_from_slice(val_bytes);
-                info_buf.push(0);
-                if (val_bytes.len() + 1) % 2 != 0 {
-                    info_buf.push(0);
-                }
-            }
-        }
-        let fmt_size = 16u32;
-        let list_chunk_size = if info_buf.is_empty() {
-            0
-        } else {
-            8 + info_buf.len() as u32
-        };
-        let riff_size = 4 + 8 + fmt_size + 8 + data_size + list_chunk_size;
-        buf.extend_from_slice(b"RIFF");
-        buf.extend_from_slice(&riff_size.to_le_bytes());
-        buf.extend_from_slice(b"WAVE");
-        buf.extend_from_slice(b"fmt ");
-        buf.extend_from_slice(&fmt_size.to_le_bytes());
-        buf.extend_from_slice(&1u16.to_le_bytes());
-        buf.extend_from_slice(&channels.to_le_bytes());
-        buf.extend_from_slice(&sample_rate.to_le_bytes());
-        buf.extend_from_slice(&byte_rate.to_le_bytes());
-        buf.extend_from_slice(&block_align.to_le_bytes());
-        buf.extend_from_slice(&bits_per_sample.to_le_bytes());
-        if !info_buf.is_empty() {
-            buf.extend_from_slice(b"LIST");
-            buf.extend_from_slice(&(info_buf.len() as u32).to_le_bytes());
-            buf.extend_from_slice(&info_buf);
-        }
-        buf.extend_from_slice(b"data");
-        buf.extend_from_slice(&data_size.to_le_bytes());
-        buf.extend_from_slice(&vec![0u8; data_size as usize]);
-        buf
-    }
+    use crate::test_fixtures::build_silent_wav as make_wav;
 
     #[test]
     fn test_parse_wav_basic() {

@@ -13,9 +13,7 @@ pub mod xmp;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-use crate::attribution_core::{
-    self, Evidence, SignalView, DETAIL_C2PA_VALIDATION, DETAIL_PRODUCT_ALIAS,
-};
+use crate::attribution_core::{self, Evidence, SignalView};
 pub use crate::attribution_core::{Attribution, AttributionScope, EvidenceKind, EvidenceLevel};
 use crate::i18n;
 use crate::mp4_metadata_core::CoreConfidence;
@@ -147,24 +145,22 @@ impl Signal {
             .collect();
         i18n::t(&self.msg_key, &params)
     }
+}
 
-    fn view(&self) -> SignalView<'_> {
-        let detail = |name: &str| {
-            self.details
+impl<'a> From<&'a Signal> for SignalView<'a> {
+    fn from(signal: &'a Signal) -> Self {
+        SignalView::from_parts(
+            signal.evidence,
+            signal.scope,
+            signal.tool.as_deref(),
+            signal.model.as_deref(),
+            signal.evidence_field.as_deref(),
+            signal.raw_value.as_deref(),
+            signal
+                .details
                 .iter()
-                .find(|(key, _)| key == name)
-                .map(|(_, value)| value.as_str())
-        };
-        SignalView {
-            kind: self.evidence,
-            scope: self.scope,
-            tool: self.tool.as_deref(),
-            model: self.model.as_deref(),
-            field: self.evidence_field.as_deref(),
-            raw_value: self.raw_value.as_deref(),
-            validation: detail(DETAIL_C2PA_VALIDATION),
-            product_alias: detail(DETAIL_PRODUCT_ALIAS),
-        }
+                .map(|(key, value)| (key.as_str(), value.as_str())),
+        )
     }
 }
 
@@ -301,7 +297,7 @@ impl FileReport {
             .unwrap_or(Confidence::None);
         self.ai_generated = self.overall_confidence > Confidence::None;
         (self.evidence_level, self.attribution) =
-            attribution_core::summarize(self.signals.iter().map(Signal::view));
+            attribution_core::summarize(self.signals.iter().map(SignalView::from));
     }
 
     #[deprecated(note = "use `FileReport::new` instead")]

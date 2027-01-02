@@ -1,9 +1,23 @@
+use std::io::{Read, Seek, SeekFrom};
+
 use crate::{
     aigc_core::{self, AigcLabel, MediaKind},
     attribution_core::{AttributionScope, Evidence},
     known_tools,
     metadata_core::find_subsequence,
 };
+
+const MAX_MDAT_SCAN_BYTES: u64 = 1_048_576;
+#[allow(dead_code)]
+const MAX_MOOV_BYTES: u64 = 64 * 1_048_576;
+
+#[derive(Default)]
+#[allow(dead_code)]
+pub(crate) struct ParsedMp4 {
+    pub has_ftyp: bool,
+    pub ilst_entries: Vec<(String, String)>,
+    pub mdat_prefix: Option<Vec<u8>>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)]
@@ -165,6 +179,101 @@ fn read_u32_be(data: &[u8], offset: usize) -> Option<u32> {
     Some(u32::from_be_bytes(bytes))
 }
 
+fn decode_box_bounds(pos: u64, size: u64, ext_size: Option<u64>, end: u64) -> Option<(u64, u64)> {
+    let (content_start, actual_size) = if size == 1 {
+        let ext = ext_size?;
+        if ext < 16 {
+            return None;
+        }
+        (pos.checked_add(16)?, ext)
+    } else if size == 0 {
+        (pos.checked_add(8)?, end.checked_sub(pos)?)
+    } else {
+        if size < 8 {
+            return None;
+        }
+        (pos.checked_add(8)?, size)
+    };
+    let box_end = pos.saturating_add(actual_size).min(end);
+    if box_end <= pos || content_start > box_end {
+        return None;
+    }
+    Some((content_start, box_end))
+}
+
+#[allow(dead_code)]
+pub(crate) fn parse_mp4_reader<R: Read + Seek>(
+    reader: &mut R,
+    read_mdat: bool,
+) -> std::io::Result<ParsedMp4> {
+    let file_len = reader.seek(SeekFrom::End(0))?;
+    reader.seek(SeekFrom::Start(0))?;
+
+    let mut parsed = ParsedMp4::default();
+    let mut found_moov = false;
+    let mut pos: u64 = 0;
+
+    while pos + 8 <= file_len {
+        if !parsed.has_ftyp && pos + 8 > 64 {
+            return Ok(ParsedMp4::default());
+        }
+
+        reader.seek(SeekFrom::Start(pos))?;
+        let mut header = [0u8; 8];
+        reader.read_exact(&mut header)?;
+
+        let size = u32::from_be_bytes([header[0], header[1], header[2], header[3]]) as u64;
+        let box_type = [header[4], header[5], header[6], header[7]];
+
+        let ext_size = if size == 1 {
+            if pos + 16 > file_len {
+                break;
+            }
+            let mut ext_buf = [0u8; 8];
+            reader.read_exact(&mut ext_buf)?;
+            Some(u64::from_be_bytes(ext_buf))
+        } else {
+            None
+        };
+
+        let Some((content_start, box_end)) = decode_box_bounds(pos, size, ext_size, file_len)
+        else {
+            break;
+        };
+
+        if &box_type == b"ftyp" && pos + 8 <= 64 {
+            parsed.has_ftyp = true;
+        } else if &box_type == b"moov" && !found_moov && content_start < box_end {
+            let moov_len = (box_end - content_start).min(MAX_MOOV_BYTES) as usize;
+            let mut moov_buf = vec![0u8; moov_len];
+            reader.read_exact(&mut moov_buf)?;
+            parsed.ilst_entries = extract_ilst_entries_from_moov(&moov_buf);
+            found_moov = true;
+        } else if &box_type == b"mdat"
+            && read_mdat
+            && parsed.mdat_prefix.is_none()
+            && content_start < box_end
+        {
+            let to_read = (box_end - content_start).min(MAX_MDAT_SCAN_BYTES) as usize;
+            let mut mdat_buf = vec![0u8; to_read];
+            reader.read_exact(&mut mdat_buf)?;
+            parsed.mdat_prefix = Some(mdat_buf);
+        }
+
+        if parsed.has_ftyp && found_moov && (!read_mdat || parsed.mdat_prefix.is_some()) {
+            break;
+        }
+
+        pos = box_end;
+    }
+
+    if !parsed.has_ftyp {
+        return Ok(ParsedMp4::default());
+    }
+
+    Ok(parsed)
+}
+
 fn find_boxes(data: &[u8], start: usize, end: usize) -> Vec<BoxInfo> {
     let end = end.min(data.len());
     let mut boxes = Vec::new();
@@ -179,14 +288,14 @@ fn find_boxes(data: &[u8], start: usize, end: usize) -> Vec<BoxInfo> {
         };
         let mut box_type = [0u8; 4];
         box_type.copy_from_slice(&data[pos + 4..header_end]);
-        let (content_start, actual_size) = if size == 1 {
+        let ext_size = if size == 1 {
             let Some(ext_end) = pos.checked_add(16) else {
                 break;
             };
             if ext_end > end {
                 break;
             }
-            let ext = u64::from_be_bytes([
+            Some(u64::from_be_bytes([
                 data[pos + 8],
                 data[pos + 9],
                 data[pos + 10],
@@ -195,30 +304,22 @@ fn find_boxes(data: &[u8], start: usize, end: usize) -> Vec<BoxInfo> {
                 data[pos + 13],
                 data[pos + 14],
                 data[pos + 15],
-            ]);
-            if ext < 16 {
-                break;
-            }
-            (ext_end, ext)
-        } else if size == 0 {
-            (header_end, (end - pos) as u64)
+            ]))
         } else {
-            if size < 8 {
-                break;
-            }
-            (header_end, size)
+            None
         };
-        let box_end = (pos as u64).saturating_add(actual_size).min(end as u64) as usize;
-        if box_end <= pos || content_start > box_end {
+        let Some((content_start, box_end)) =
+            decode_box_bounds(pos as u64, size, ext_size, end as u64)
+        else {
             break;
-        }
+        };
         boxes.push(BoxInfo {
             box_start: pos,
             box_type,
-            content_start,
-            box_end,
+            content_start: content_start as usize,
+            box_end: box_end as usize,
         });
-        pos = box_end;
+        pos = box_end as usize;
     }
     boxes
 }
@@ -245,7 +346,7 @@ fn box_type_to_string(box_type: &[u8; 4]) -> String {
 }
 
 #[allow(dead_code)]
-fn parse_ftyp(data: &[u8]) -> (Option<String>, Option<u32>, Vec<String>) {
+pub(crate) fn parse_ftyp(data: &[u8]) -> (Option<String>, Option<u32>, Vec<String>) {
     let Some((start, end)) = get_box(data, 0, data.len().min(512), b"ftyp") else {
         return (None, None, Vec::new());
     };
@@ -265,6 +366,27 @@ fn parse_ftyp(data: &[u8]) -> (Option<String>, Option<u32>, Vec<String>) {
         pos += 4;
     }
     (major_brand, minor_version, compatible_brands)
+}
+
+#[allow(dead_code)]
+pub(crate) fn is_m4a_ftyp(data: &[u8]) -> bool {
+    let (major_brand, _, compatible_brands) = parse_ftyp(data);
+    let Some(major) = major_brand else {
+        return false;
+    };
+    if matches!(major.as_str(), "M4A " | "M4B " | "M4P ") {
+        return true;
+    }
+    let mut has_m4a = false;
+    let mut has_video_brand = false;
+    for brand in &compatible_brands {
+        if matches!(brand.as_str(), "M4A " | "M4B " | "M4P ") {
+            has_m4a = true;
+        } else if matches!(brand.as_str(), "mp41" | "avc1" | "hev1" | "M4V " | "qt  ") {
+            has_video_brand = true;
+        }
+    }
+    has_m4a && !has_video_brand
 }
 
 #[allow(dead_code)]
@@ -774,14 +896,7 @@ mod tests {
         assert_eq!(marker_in(&[b"\xFF\xF1", b"\x06\x05"]), unverified); // not NAL data
     }
 
-    fn build_mp4_box(box_type: &[u8; 4], payload: &[u8]) -> Vec<u8> {
-        let size = (8 + payload.len()) as u32;
-        let mut out = Vec::with_capacity(8 + payload.len());
-        out.extend_from_slice(&size.to_be_bytes());
-        out.extend_from_slice(box_type);
-        out.extend_from_slice(payload);
-        out
-    }
+    use crate::test_fixtures::build_mp4_box;
 
     #[test]
     fn test_parse_keys_malformed_huge_count_does_not_oom() {
@@ -1124,5 +1239,22 @@ mod tests {
             "[perf] 50 MiB synthetic MP4 mp4_metadata_core::inspect completed in {:?}",
             elapsed
         );
+    }
+
+    #[test]
+    fn test_is_m4a_ftyp_classifies_audio_and_video_brands() {
+        let m4a_major = build_mp4_box(b"ftyp", b"M4A \0\0\0\0M4A isom");
+        assert!(is_m4a_ftyp(&m4a_major));
+
+        let m4a_compat = build_mp4_box(b"ftyp", b"isom\0\0\0\0isomM4A ");
+        assert!(is_m4a_ftyp(&m4a_compat));
+
+        let mp4_with_video_and_m4a = build_mp4_box(b"ftyp", b"isom\0\0\0\0avc1M4A ");
+        assert!(!is_m4a_ftyp(&mp4_with_video_and_m4a));
+
+        let mp4_video = build_mp4_box(b"ftyp", b"isom\0\0\0\0isomavc1");
+        assert!(!is_m4a_ftyp(&mp4_video));
+
+        assert!(!is_m4a_ftyp(b"not an mp4"));
     }
 }

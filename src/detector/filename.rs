@@ -2,22 +2,7 @@ use anyhow::Result;
 use std::path::Path;
 
 use super::{Confidence, Signal, SignalBuilder, SignalSource};
-
-/// Known filename patterns from AI audio/media generation tools.
-const FILENAME_PATTERNS: &[(&str, &str)] = &[
-    ("elevenlabs_", "elevenlabs"),
-    ("suno_", "suno"),
-    ("soundraw_", "soundraw"),
-    ("aiva_", "aiva"),
-    ("mubert_", "mubert"),
-    ("boomy_", "boomy"),
-    ("beatoven_", "beatoven"),
-    ("dall-e", "dall-e"),
-    ("dalle", "dall-e"),
-    ("midjourney", "midjourney"),
-    ("comfyui", "comfyui"),
-    ("stability_", "stable diffusion"),
-];
+use crate::filename_core;
 
 /// Detect AI signals from the filename itself.
 pub fn detect(path: &Path) -> Result<Vec<Signal>> {
@@ -26,27 +11,19 @@ pub fn detect(path: &Path) -> Result<Vec<Signal>> {
         None => return Ok(vec![]),
     };
 
-    let lower = filename.to_lowercase();
-    let mut signals = Vec::new();
+    let Some(matched) = filename_core::detect(filename) else {
+        return Ok(vec![]);
+    };
 
-    for &(pattern, tool_name) in FILENAME_PATTERNS {
-        if lower.contains(pattern) {
-            signals.push(
-                SignalBuilder::new(
-                    SignalSource::Filename,
-                    Confidence::Low,
-                    "signal_filename_pattern",
-                )
-                .param("pattern", pattern)
-                .tool(tool_name)
-                .detail("filename", filename)
-                .build(),
-            );
-            break;
-        }
-    }
-
-    Ok(signals)
+    Ok(vec![SignalBuilder::new(
+        SignalSource::Filename,
+        Confidence::Low,
+        "signal_filename_pattern",
+    )
+    .param("pattern", matched.pattern)
+    .tool(matched.tool)
+    .detail("filename", filename)
+    .build()])
 }
 
 #[cfg(test)]
@@ -84,5 +61,26 @@ mod tests {
         let signals = detect(&path).unwrap();
         assert_eq!(signals.len(), 1);
         assert_eq!(signals[0].tool, Some("midjourney".to_string()));
+    }
+
+    #[test]
+    fn test_whole_word_ai_compounds_and_false_positive_exclusions() {
+        let kling_ai = detect(&PathBuf::from("/tmp/KlingAI_scene_01.mp4")).unwrap();
+        assert_eq!(kling_ai.len(), 1);
+        assert_eq!(kling_ai[0].tool.as_deref(), Some("kling"));
+
+        let sora = detect(&PathBuf::from("/tmp/sora_2026_clip.mp4")).unwrap();
+        assert_eq!(sora.len(), 1);
+        assert_eq!(sora[0].tool.as_deref(), Some("sora"));
+
+        for benign in [
+            "/tmp/taiwan_trip.mp4",
+            "/tmp/sparkling_water.jpg",
+            "/tmp/individual_track.mp3",
+            "/tmp/audio_clip.wav",
+        ] {
+            let signals = detect(&PathBuf::from(benign)).unwrap();
+            assert!(signals.is_empty(), "expected no match for {benign}");
+        }
     }
 }
