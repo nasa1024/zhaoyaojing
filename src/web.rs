@@ -909,7 +909,7 @@ fn media_limitations(media_type: &str) -> Vec<String> {
     let mut limitations = vec![
         "这不是万能 AI 鉴定器，只基于元数据、水印和启发式信号判断。".to_string(),
         "如果文件经过平台压缩、截图、转存、转码或清洗元数据，很多信号会消失。".to_string(),
-        "浏览器版会校验 C2PA 签名，但没有内置信任列表，无法确认签发者身份；声明内容由签发者自己填写。".to_string(),
+        "浏览器版会基于内置的 C2PA Trust List 快照（2026-12-21）在本地离线校验签名与签发者信任链（不联网查 OCSP/吊销状态）；声明内容由签发者自己填写。".to_string(),
         "未检测到 AI 信号，不等于文件一定不是 AI 生成。".to_string(),
         "当前仅支持检测上方列出的平台/工具相关来源信号，不应外推到所有生成模型。".to_string(),
     ];

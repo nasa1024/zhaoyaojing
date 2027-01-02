@@ -13,7 +13,7 @@ const faq = [
   },
   {
     q: '如何查看一个文件的 C2PA 信息？',
-    a: '完整验证用 Adobe 的 contentcredentials.org/verify 或官方命令行工具 c2patool，它们会解析整个 manifest store 并校验签名链。AICheck365 的浏览器版在本地解析 manifest，并校验签名和内容哈希，不上传文件；但它没有内置信任列表，不能确认签发者身份，定位是快速筛查而非法证审计。',
+    a: '完整在线/法证验证可用 Adobe 的 contentcredentials.org/verify 或官方命令行工具 c2patool，它们会解析整个 manifest store、校验签名链并可联网查询 OCSP 吊销状态。AICheck365 的浏览器版和命令行版都已内置官方 C2PA Trust List 快照（2026-12-21），在本地离线解析 manifest、校验签名与签发者信任链且不上传文件；但它不联网查 OCSP/实时吊销，也只覆盖快照内的受信任机构，定位是快速隐私筛查而非法证审计。',
   },
   {
     q: 'C2PA 只用于 AI 图片吗？',
@@ -307,12 +307,13 @@ const jsonLd = [
         和 contentcredentials.org/verify 做的是这个。
       </p>
       <p>
-        <strong>浏览器内校验</strong>（AICheck365 的做法）同样解析 manifest store，读取{' '}
-        <code>digitalSourceType</code> 的六个 AI 取值、生成工具和写明的模型，并校验签名和内容哈希。
-        它能回答"这文件有没有 AI
-        来源声明、签发后有没有被改动"。区别在于它没有内置信任列表：签名没问题也只显示
-        valid，不会显示
-        trusted，因此不能证明签发者的真实身份——如果你需要法律或新闻场景的可信结论，请走完整验证。
+        <strong>浏览器内离线校验</strong>（AICheck365 的做法）同样解析 manifest store，读取{' '}
+        <code>digitalSourceType</code> 的六个 AI 取值、生成工具和写明的模型，并基于内置的 C2PA Trust
+        List
+        快照（2026-12-21）在本地离线校验签名、内容哈希和证书信任链。只有证书链锚定到官方信任列表的签名才会进入
+        trusted / 状态 A；自签名或不在快照内的证书即使签名完好也只显示
+        valid（未受信任），并降级为状态 B。与在线完整验证的区别在于它全程零网络请求、不查 OCSP
+        实时吊销状态——如果你需要法律或新闻场景的实时吊销与法证级结论，请走完整验证。
       </p>
 
       <h2>局限性：C2PA 不能做什么</h2>

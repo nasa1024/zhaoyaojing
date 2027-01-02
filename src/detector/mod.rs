@@ -391,6 +391,15 @@ fn last_call_counts() -> DetectorCallCounts {
 /// Run all detectors on a file and return a combined report.
 /// When `deep` is true, also runs pixel-level watermark analysis.
 pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
+    run_all_detectors_with_trust(path, deep, &crate::c2pa_trust::C2paTrustOptions::default())
+}
+
+/// Run all detectors on a file with explicit C2PA trust-anchor options.
+pub fn run_all_detectors_with_trust(
+    path: &Path,
+    deep: bool,
+    c2pa_trust: &crate::c2pa_trust::C2paTrustOptions,
+) -> FileReport {
     #[cfg(test)]
     reset_call_counts();
 
@@ -404,7 +413,7 @@ pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
     let mut mp4_software = Vec::new();
 
     // C2PA detector — highest confidence
-    match c2pa_detector::detect(path) {
+    match c2pa_detector::detect_with_trust(path, c2pa_trust) {
         Ok(sigs) => signals.extend(sigs),
         Err(e) => {
             if std::env::var("AIC_DEBUG").is_ok() {

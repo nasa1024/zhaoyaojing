@@ -20,6 +20,7 @@ export const CSV_COLUMNS = [
   'declared_model',
   'attribution_scope',
   'evidence_field',
+  'signature_trust',
   'status',
   'error',
 ];
@@ -88,6 +89,7 @@ export function serializeBatchRecord(entry, deriveEvidenceState) {
       declared_model: '',
       attribution_scope: '',
       evidence_field: '',
+      signature_trust: '',
     };
   }
 
@@ -100,6 +102,15 @@ export function serializeBatchRecord(entry, deriveEvidenceState) {
   const attribution = report.attribution || {};
   const derived =
     typeof deriveEvidenceState === 'function' ? deriveEvidenceState(report) : { state: 'C' };
+  const provState = report.provenance?.state || '';
+  const signatureTrust =
+    derived?.certificateExpired || attribution.c2pa_validation === 'expired'
+      ? 'expired'
+      : provState === 'valid'
+        ? 'valid_untrusted'
+        : provState === 'trusted' || provState === 'invalid' || provState === 'unsigned'
+          ? provState
+          : '';
 
   return {
     file_name: report.file_name || file?.name || '—',
@@ -118,6 +129,7 @@ export function serializeBatchRecord(entry, deriveEvidenceState) {
     declared_model: attribution.model || '',
     attribution_scope: attribution.scope || '',
     evidence_field: attribution.evidence_field || '',
+    signature_trust: signatureTrust,
   };
 }
 

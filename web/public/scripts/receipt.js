@@ -24,6 +24,8 @@ const CONCLUSION_KEY = {
   C: 'receipt.conclusion.c',
   D: 'receipt.conclusion.d',
 };
+const UNTRUSTED_CONCLUSION =
+  'The C2PA signature matches the file, but the signer is not in the bundled C2PA Trust List. Signer identity cannot be confirmed.';
 const HEURISTIC_CONCLUSION =
   'Only heuristic clues were found (file name, missing camera fields or image statistics). The file itself does not declare an AI origin.';
 const EXPIRED_CONCLUSION =
@@ -78,7 +80,9 @@ function receiptFields(report, checkedAt) {
 
 function modelFromFields(f, shared = false, translate) {
   const tr = shared ? (_key, fallback) => fallback : makeTranslator(translate);
+  const untrusted = f.state === 'B' && f.sig === 'valid';
   let conclusion = tr(CONCLUSION_KEY[f.state], CONCLUSION[f.state]);
+  if (untrusted) conclusion = tr('receipt.conclusion.untrusted', UNTRUSTED_CONCLUSION);
   if (f.heuristic) conclusion = tr('receipt.conclusion.heuristic', HEURISTIC_CONCLUSION);
   if (f.expired) conclusion = tr('receipt.conclusion.expired', EXPIRED_CONCLUSION);
   if (shared) conclusion = `According to the link: ${conclusion}`;
@@ -87,7 +91,9 @@ function modelFromFields(f, shared = false, translate) {
     : tr('receipt.processing.local', 'Local browser only');
   const signatureValue = f.expired
     ? tr('receipt.sig.expired', 'certificate expired')
-    : tr(`receipt.sig.${f.sig}`, f.sig);
+    : f.sig === 'valid'
+      ? tr('receipt.sig.valid', 'valid (untrusted)')
+      : tr(`receipt.sig.${f.sig}`, f.sig);
   const disclaimer = shared
     ? `${SHARED_NOTICE} ${DISCLAIMER}`
     : tr('receipt.disclaimer', DISCLAIMER);
@@ -106,7 +112,7 @@ function modelFromFields(f, shared = false, translate) {
     { label: tr('receipt.field.declared_origin', 'Declared Origin'), value: f.origin || '—' },
     { label: tr('receipt.field.signals', 'Signals'), value: String(f.signals) },
   ];
-  return {
+  const model = {
     file: f.file || '—',
     checked: f.checked,
     processing,
@@ -118,6 +124,8 @@ function modelFromFields(f, shared = false, translate) {
     conclusion,
     disclaimer,
   };
+  Object.defineProperty(model, 'untrustedSignature', { value: untrusted, enumerable: false });
+  return model;
 }
 
 export function buildReceiptModel(report, second, third) {
@@ -189,7 +197,7 @@ function hasShareForm(p) {
 // may have none.
 function isShareConsistent(p) {
   const { state, sig } = p;
-  const signed = sig === 'trusted' || sig === 'valid';
+  const trusted = sig === 'trusted';
   // A file without C2PA data has no manifest to read these from.
   if (sig === 'unsigned' && (p.gen || p.dst)) return false;
   if (sig === 'invalid' && state !== 'D') return false;
@@ -202,10 +210,12 @@ function isShareConsistent(p) {
   const manifestCut =
     p.dst === SHARE_CUT ||
     (p.gen.endsWith(SHARE_CUT) && Array.from(p.gen).length === SHARE_TEXT_LIMITS.gen);
-  if (signed && pointsToAi && state !== 'A' && state !== 'D') return false;
-  if (state === 'A' && !(signed && (pointsToAi || manifestCut))) return false;
+  if (trusted && pointsToAi && state !== 'A' && state !== 'D') return false;
+  if (state === 'A' && !(trusted && (pointsToAi || manifestCut))) return false;
+  if (sig === 'valid' && pointsToAi && state !== 'B' && state !== 'D') return false;
 
-  if (state === 'B' && p.signals < 1) return false;
+  if (state === 'B' && p.signals < 1 && !(sig === 'valid' && (pointsToAi || manifestCut)))
+    return false;
   // Without a bad signature, D needs a camera signal and an AI tool signal.
   if (state === 'D' && sig !== 'invalid' && p.signals < 2) return false;
   if (p.heuristic && state !== 'B') return false;

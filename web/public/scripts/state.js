@@ -73,8 +73,8 @@ export function hasFieldConflict(report) {
 }
 
 // The signing certificate has expired and nothing else failed, so the signature
-// still matches the file. The engine has no trust list, which makes "untrusted"
-// normal here.
+// still matches the file. An expired certificate may also be reported as
+// untrusted if its root is not in the trust list.
 function onlyCertificateExpired(prov) {
   const EXPIRED = 'signingCredential.expired';
   const codes = (prov.validation_status || []).map((issue) => issue.code);
@@ -96,9 +96,11 @@ function originText(attribution) {
 export function deriveEvidenceState(report) {
   const prov = report.provenance || { state: 'unsigned', manifest: null };
   const ai = aiSignals(report);
+  const provAi = manifestPointsToAi(prov.manifest);
   const conflicts = [];
   let state,
     signature = null,
+    untrustedSignature = false,
     level;
 
   if (prov.state === 'invalid') {
@@ -109,13 +111,15 @@ export function deriveEvidenceState(report) {
     state = EVIDENCE_STATE.D;
     conflicts.push('field-conflict');
     level = 'fail';
-  } else if (
-    (prov.state === 'trusted' || prov.state === 'valid') &&
-    manifestPointsToAi(prov.manifest)
-  ) {
+  } else if (prov.state === 'trusted' && provAi) {
     state = EVIDENCE_STATE.A;
-    signature = prov.state; // 'trusted' | 'valid'
+    signature = 'trusted';
     level = 'verified';
+  } else if (prov.state === 'valid' && (provAi || ai.length > 0)) {
+    state = EVIDENCE_STATE.B;
+    signature = 'valid';
+    untrustedSignature = true;
+    level = 'weak';
   } else if (ai.length > 0) {
     state = EVIDENCE_STATE.B;
     level = 'weak';
@@ -128,6 +132,7 @@ export function deriveEvidenceState(report) {
     state,
     level,
     signature,
+    untrustedSignature,
     conflicts,
     aiSignals: ai,
     origin: originText(report.attribution),
@@ -136,6 +141,6 @@ export function deriveEvidenceState(report) {
     heuristicOnly: report.evidence_level === 'heuristic',
     // Still state D, but without a broken signature or conflicting fields.
     certificateExpired: onlyCertificateExpired(prov) && !hasFieldConflict(report),
-    hasProvenanceAi: manifestPointsToAi(prov.manifest),
+    hasProvenanceAi: provAi,
   };
 }

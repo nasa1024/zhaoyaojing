@@ -421,7 +421,7 @@ test('malformed or forged share links are rejected without errors', async ({ pag
       file: 'a.png',
       checked: '2027-01-01',
       state: 'A',
-      sig: 'valid',
+      sig: 'trusted',
       gen: '',
       dst: 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia',
       origin: '',
@@ -435,6 +435,7 @@ test('malformed or forged share links are rejected without errors', async ({ pag
     const plain = { ...ok, state: 'C', sig: 'unsigned', dst: '', signals: 0 };
     const good = {
       ok,
+      untrustedValidAi: { ...ok, state: 'B', sig: 'valid' },
       plain,
       signedCamera: { ...plain, sig: 'valid', gen: 'Leica' },
       // Evidence that was cut off while encoding must not look like a contradiction.
@@ -461,6 +462,7 @@ test('malformed or forged share links are rejected without errors', async ({ pag
       protoState: enc({ ...ok, state: 'constructor' }),
       signature: enc({ ...ok, sig: 'verified' }),
       unsignedA: enc({ ...ok, sig: 'unsigned' }),
+      untrustedA: enc({ ...ok, sig: 'valid' }),
       objectFile: enc({ ...ok, file: { toString: 1 } }),
       markupSource: enc({ ...ok, dst: '<img src=x onerror=alert(1)>' }),
       date: enc({ ...ok, checked: 'today' }),
@@ -739,13 +741,13 @@ test('invisible characters cannot hide a contradiction in a share link', async (
       name,
       asC: open({ gen: `Open${ch}AI` }),
       // The same text is fine when the level fits what is displayed.
-      asA: open({ gen: `Open${ch}AI`, state: 'A' })?.['Claim Generator'],
+      asA: open({ sig: 'trusted', gen: `Open${ch}AI`, state: 'A' })?.['Claim Generator'],
     }));
     return {
       byCharacter,
       // Exactly at the limit before cleaning, so it looks cut off but is not.
-      fakeCut: open({ state: 'A', gen: `${'x'.repeat(98)}\u200b…` }),
-      realCut: open({ state: 'A', gen: `${'x'.repeat(99)}…` })?.['Evidence State'],
+      fakeCut: open({ sig: 'trusted', state: 'A', gen: `${'x'.repeat(98)}\u200b…` }),
+      realCut: open({ sig: 'trusted', state: 'A', gen: `${'x'.repeat(99)}…` })?.['Evidence State'],
       blankManifest: open({ sig: 'unsigned', gen: '\u200b' })?.['Claim Generator'],
       file: open({ file: 'gnp\u202e.\u2066photo\u200b.jpg' })?.File,
     };
@@ -895,7 +897,11 @@ test.describe('shared summary and browser history', () => {
 });
 
 const STATE_REPORTS = {
-  A: SENSITIVE_REPORT,
+  A: {
+    ...SENSITIVE_REPORT,
+    provenance: { ...SENSITIVE_REPORT.provenance, state: 'trusted' },
+  },
+  untrusted: SENSITIVE_REPORT,
   B: { ...SENSITIVE_REPORT, provenance: { state: 'unsigned', manifest: null } },
   heuristic: {
     file_name: 'sora.mp4',
@@ -965,7 +971,7 @@ test('shared summaries use the same headline as the report in all nine languages
       expect(shared, `${lang}${name}`).toBe(normal);
       expect(note).not.toBe('receipt.share_name_note');
     }
-    expect(new Set(headlines.map(([, normal]) => normal)).size, lang).toBe(6);
+    expect(new Set(headlines.map(([, normal]) => normal)).size, lang).toBe(7);
   }
 });
 

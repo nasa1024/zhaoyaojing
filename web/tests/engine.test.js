@@ -35,8 +35,23 @@ test('reports the model a signed file declares, whatever its extension', async (
 
   const openai = analyzeMedia(await fixture('attr_gpt_image_2.png'), 'a.png');
   assert.equal(openai.attribution.model, 'gpt-image-2');
+  assert.equal(openai.attribution.c2pa_validation, 'trusted');
+  assert.equal(openai.provenance.state, 'trusted');
   assert.equal(openai.provenance.manifest.model, 'gpt-image-2');
   assert.equal(openai.provenance.manifest.claim_generator, 'OpenAI Media Service API');
+  assert.equal(deriveEvidenceState(openai).state, 'A');
+  assert.equal(deriveEvidenceState(openai).signature, 'trusted');
+
+  // Seedream is not in the bundled C2PA Trust List, so strict State A downgrades it to State B.
+  assert.equal(report.provenance.state, 'valid');
+  const seedreamState = deriveEvidenceState(report);
+  assert.equal(seedreamState.state, 'B');
+  assert.equal(seedreamState.untrustedSignature, true);
+
+  // Google Veo sample chains to the bundled C2PA Trust List -> trusted / State A.
+  const veo = analyzeMedia(await sample('unboxing-video.mp4'), 'unboxing-video.mp4');
+  assert.equal(veo.provenance.state, 'trusted');
+  assert.equal(deriveEvidenceState(veo).state, 'A');
 });
 
 test('names the vendor behind an AIGC label', async () => {
