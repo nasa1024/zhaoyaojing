@@ -1,20 +1,12 @@
 use anyhow::Result;
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::Read;
+#[cfg(test)]
+use std::io::{Seek, SeekFrom};
 use std::path::Path;
 
 use super::{Signal, SignalBuilder, SignalSource};
-use crate::mp4_metadata_core::{self, Mp4HitKind, Mp4MetadataHit};
-
-const MAX_MDAT_SCAN_BYTES: u64 = 1_048_576;
-const MAX_MOOV_BYTES: u64 = 64 * 1_048_576;
-
-#[derive(Default)]
-struct ParsedMp4 {
-    has_ftyp: bool,
-    ilst_entries: Vec<(String, String)>,
-    mdat_prefix: Option<Vec<u8>>,
-}
+use crate::mp4_metadata_core::{self, parse_mp4_reader, Mp4HitKind, Mp4MetadataHit};
 
 /// Fast check for an `ftyp` box within the first 64 bytes of a file.
 pub fn has_ftyp_header(path: &Path) -> bool {
@@ -26,84 +18,6 @@ pub fn has_ftyp_header(path: &Path) -> bool {
         return false;
     }
     mp4_metadata_core::is_mp4_like(&header)
-}
-
-fn parse_mp4_reader<R: Read + Seek>(reader: &mut R, read_mdat: bool) -> Result<ParsedMp4> {
-    let file_len = reader.seek(SeekFrom::End(0))?;
-    reader.seek(SeekFrom::Start(0))?;
-
-    let mut parsed = ParsedMp4::default();
-    let mut found_moov = false;
-    let mut pos: u64 = 0;
-
-    while pos + 8 <= file_len {
-        if !parsed.has_ftyp && pos + 8 > 64 {
-            return Ok(ParsedMp4::default());
-        }
-
-        reader.seek(SeekFrom::Start(pos))?;
-        let mut header = [0u8; 8];
-        reader.read_exact(&mut header)?;
-
-        let size = u32::from_be_bytes([header[0], header[1], header[2], header[3]]) as u64;
-        let box_type = [header[4], header[5], header[6], header[7]];
-
-        let (content_start, actual_size) = if size == 1 {
-            if pos + 16 > file_len {
-                break;
-            }
-            let mut ext_buf = [0u8; 8];
-            reader.read_exact(&mut ext_buf)?;
-            let ext = u64::from_be_bytes(ext_buf);
-            if ext < 16 {
-                break;
-            }
-            (pos + 16, ext)
-        } else if size == 0 {
-            (pos + 8, file_len - pos)
-        } else {
-            if size < 8 {
-                break;
-            }
-            (pos + 8, size)
-        };
-
-        let box_end = pos.saturating_add(actual_size).min(file_len);
-        if box_end <= pos {
-            break;
-        }
-
-        if &box_type == b"ftyp" && pos + 8 <= 64 {
-            parsed.has_ftyp = true;
-        } else if &box_type == b"moov" && !found_moov && content_start < box_end {
-            let moov_len = (box_end - content_start).min(MAX_MOOV_BYTES) as usize;
-            let mut moov_buf = vec![0u8; moov_len];
-            reader.read_exact(&mut moov_buf)?;
-            parsed.ilst_entries = mp4_metadata_core::extract_ilst_entries_from_moov(&moov_buf);
-            found_moov = true;
-        } else if &box_type == b"mdat"
-            && read_mdat
-            && parsed.mdat_prefix.is_none()
-            && content_start < box_end
-        {
-            let to_read = (box_end - content_start).min(MAX_MDAT_SCAN_BYTES) as usize;
-            let mut mdat_buf = vec![0u8; to_read];
-            reader.read_exact(&mut mdat_buf)?;
-            parsed.mdat_prefix = Some(mdat_buf);
-        }
-
-        if parsed.has_ftyp && found_moov && (!read_mdat || parsed.mdat_prefix.is_some()) {
-            break;
-        }
-
-        pos = box_end;
-    }
-
-    if !parsed.has_ftyp {
-        return Ok(ParsedMp4::default());
-    }
-
-    Ok(parsed)
 }
 
 pub fn detect_bytes(data: &[u8]) -> Vec<Signal> {
@@ -284,14 +198,7 @@ mod tests {
         assert_eq!(entries[0].1, "Google");
     }
 
-    fn mp4_with_box(box_type: &[u8; 4], payload: &[u8]) -> Vec<u8> {
-        let mut out = Vec::new();
-        let size = (8 + payload.len()) as u32;
-        out.extend_from_slice(&size.to_be_bytes());
-        out.extend_from_slice(box_type);
-        out.extend_from_slice(payload);
-        out
-    }
+    use crate::test_fixtures::build_mp4_box as mp4_with_box;
 
     fn minimal_mp4_with_mdat(payload: &[u8]) -> Vec<u8> {
         let mut out = mp4_with_box(b"ftyp", b"isom\0\0\0\0isommp42");

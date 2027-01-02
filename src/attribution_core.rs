@@ -142,6 +142,41 @@ pub(crate) struct SignalView<'a> {
     pub product_alias: Option<&'a str>,
 }
 
+impl<'a> SignalView<'a> {
+    pub(crate) fn from_parts<'d>(
+        kind: EvidenceKind,
+        scope: Option<AttributionScope>,
+        tool: Option<&'a str>,
+        model: Option<&'a str>,
+        field: Option<&'a str>,
+        raw_value: Option<&'a str>,
+        details: impl Iterator<Item = (&'d str, &'a str)>,
+    ) -> Self {
+        let mut validation = None;
+        let mut product_alias = None;
+        for (key, value) in details {
+            if validation.is_none() && key == DETAIL_C2PA_VALIDATION {
+                validation = Some(value);
+            } else if product_alias.is_none() && key == DETAIL_PRODUCT_ALIAS {
+                product_alias = Some(value);
+            }
+            if validation.is_some() && product_alias.is_some() {
+                break;
+            }
+        }
+        Self {
+            kind,
+            scope,
+            tool,
+            model,
+            field,
+            raw_value,
+            validation,
+            product_alias,
+        }
+    }
+}
+
 /// Evidence level of a file and its finest declared attribution. Heuristic
 /// signals never produce an attribution. Ties keep the first signal, so pass
 /// them in detector priority order.

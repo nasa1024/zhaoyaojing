@@ -1,4 +1,5 @@
 use exif::{In, Reader, Tag, Value};
+use std::collections::HashSet;
 use std::io::{BufRead, Cursor, Seek};
 
 use crate::{
@@ -320,7 +321,7 @@ fn xml_element_text<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
 }
 
 /// Decode XML character references and the five predefined entities.
-fn unescape_xml(text: &str) -> String {
+pub(crate) fn unescape_xml(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some((before, after)) = rest.split_once('&') {
@@ -362,6 +363,134 @@ fn decode_xml_reference(name: &str) -> Option<char> {
             char::from_u32(code.ok()?)?
         }
     })
+}
+
+/// Extract raw `key="value"` / `key='value'` attributes from an XML tag header.
+#[allow(dead_code)]
+pub(crate) fn extract_xml_attributes(tag_head: &str) -> Vec<(String, String)> {
+    let mut attrs = Vec::new();
+    let bytes = tag_head.as_bytes();
+    let mut pos = 0usize;
+    while pos < bytes.len() {
+        let Some(eq_rel) = tag_head[pos..].find('=') else {
+            break;
+        };
+        let eq = pos + eq_rel;
+        let key_start = tag_head[..eq]
+            .char_indices()
+            .rev()
+            .find(|&(_, c)| c.is_whitespace() || c == '<')
+            .map(|(idx, c)| idx + c.len_utf8())
+            .unwrap_or(0);
+        let key = tag_head[key_start..eq].trim();
+        let quote_pos = eq + 1;
+        if quote_pos >= bytes.len() {
+            break;
+        }
+        let quote = bytes[quote_pos];
+        if quote != b'"' && quote != b'\'' {
+            pos = eq + 1;
+            continue;
+        }
+        let value_start = quote_pos + 1;
+        let Some(value_end_rel) = bytes[value_start..].iter().position(|&b| b == quote) else {
+            break;
+        };
+        let value_end = value_start + value_end_rel;
+        if !key.is_empty() {
+            attrs.push((
+                key.to_string(),
+                tag_head[value_start..value_end].to_string(),
+            ));
+        }
+        pos = value_end + 1;
+    }
+    attrs
+}
+
+#[allow(dead_code)]
+fn push_inspector_field(
+    key: &str,
+    raw_value: &str,
+    already_unescaped: bool,
+    seen: &mut HashSet<String>,
+    fields: &mut Vec<(String, String)>,
+) {
+    let value = if already_unescaped {
+        raw_value.trim().to_string()
+    } else {
+        unescape_xml(raw_value).trim().to_string()
+    };
+    if value.is_empty() {
+        return;
+    }
+    let dedupe_key = format!("{key}\0{value}");
+    if !seen.insert(dedupe_key) {
+        return;
+    }
+    fields.push((key.to_string(), value));
+}
+
+/// Extract deduplicated, single-pass XML-unescaped XMP fields for metadata inspection.
+#[allow(dead_code)]
+pub(crate) fn extract_xmp_inspector_fields(xml: &str) -> Vec<(String, String)> {
+    let mut fields = Vec::new();
+    let mut seen = HashSet::new();
+
+    if let Some(value) = extract_tc260_aigc(xml) {
+        push_inspector_field("TC260:AIGC", &value, true, &mut seen, &mut fields);
+    }
+    for prop_name in XMP_AI_PROPERTIES {
+        if let Some(value) = extract_xmp_property(xml, prop_name) {
+            push_inspector_field(prop_name, &value, false, &mut seen, &mut fields);
+        }
+    }
+
+    for tag in xml.split('<').skip(1) {
+        let Some(tag_end) = tag.find('>') else {
+            continue;
+        };
+        let tag_head = &tag[..tag_end];
+        if tag_head.starts_with('/')
+            || tag_head.starts_with('?')
+            || tag_head.starts_with('!')
+            || tag_head.starts_with("x:xmpmeta")
+            || tag_head.starts_with("rdf:RDF")
+        {
+            continue;
+        }
+        for (key, value) in extract_xml_attributes(tag_head) {
+            if key.starts_with("xmlns") || value.is_empty() {
+                continue;
+            }
+            push_inspector_field(&key, &value, false, &mut seen, &mut fields);
+            if fields.len() >= 220 {
+                return fields;
+            }
+        }
+    }
+
+    for prop_name in [
+        "CreateDate",
+        "ModifyDate",
+        "MetadataDate",
+        "CreatorTool",
+        "Producer",
+        "Software",
+        "Description",
+        "title",
+        "creator",
+        "rights",
+        "DigitalSourceType",
+        "AIPromptInformation",
+        "AISystemUsed",
+    ] {
+        if let Some(value) = extract_xmp_property(xml, prop_name) {
+            push_inspector_field(prop_name, &value, false, &mut seen, &mut fields);
+        }
+    }
+
+    fields
 }
 
 /// Detect AI signals from XMP/IPTC metadata embedded in raw bytes.
@@ -925,5 +1054,31 @@ mod tests {
             extract_xmp_xml(rdf_before_xmpmeta).as_deref(),
             Some("<xmpmeta>mid</xmpmeta>")
         );
+    }
+
+    #[test]
+    fn test_unescape_xml_single_pass_and_numeric_references() {
+        assert_eq!(unescape_xml("&amp;lt;tag&amp;gt;"), "&lt;tag&gt;");
+        assert_eq!(unescape_xml("&#39;hi&#x27; &quot;ok&quot;"), "'hi' \"ok\"");
+    }
+
+    #[test]
+    fn test_extract_xmp_inspector_fields_unescapes_without_double_decoding() {
+        let xml = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/">
+            <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                     xmlns:tc260="http://www.tc260.org.cn/ns/AIGC/1.0/"
+                     xmlns:xmp="http://ns.adobe.com/xap/1.0/">
+                <rdf:Description xmp:CreatorTool="Foo &amp;lt;Bar&#x27;s&amp;gt;"
+                                 tc260:AIGC="{&quot;Label&quot;:&quot;1&quot;,&quot;Note&quot;:&quot;&amp;lt;raw&amp;gt;&quot;}"/>
+            </rdf:RDF>
+        </x:xmpmeta>"#;
+
+        let fields = extract_xmp_inspector_fields(xml);
+        assert!(fields
+            .iter()
+            .any(|(k, v)| k == "xmp:CreatorTool" && v == "Foo &lt;Bar's&gt;"));
+        assert!(fields
+            .iter()
+            .any(|(k, v)| k == "TC260:AIGC" && v == r#"{"Label":"1","Note":"&lt;raw&gt;"}"#));
     }
 }

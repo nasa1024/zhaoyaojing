@@ -10,10 +10,10 @@ use wasm_bindgen::prelude::*;
 use crate::{
     attribution_core::{
         self, Attribution, AttributionScope, Evidence, EvidenceKind, EvidenceLevel, SignalView,
-        DETAIL_C2PA_VALIDATION, DETAIL_PRODUCT_ALIAS,
     },
     audio_spectral_core::{self, SpectralHit},
     c2pa_core::{C2paHit, C2paHitKind},
+    filename_core,
     id3_metadata_core::{self, Id3Hit, Id3HitKind},
     known_tools,
     metadata_core::{self, ExifHit, XmpHit},
@@ -108,50 +108,6 @@ const SUPPORTED_AUDIO_FORMATS: &[&str] = &[
     "audio/x-m4a",
 ];
 
-/// Matched as whole words, so "taiwan", "sparkling" or "individual" do not hit
-/// a short tool name. An "ai" suffix ("KlingAI") is always accepted; other
-/// compounds in common use are listed.
-const FILENAME_PATTERNS: &[(&str, &str)] = &[
-    ("elevenlabs", "elevenlabs"),
-    ("suno", "suno"),
-    ("udio", "udio"),
-    ("soundraw", "soundraw"),
-    ("aiva", "aiva"),
-    ("mubert", "mubert"),
-    ("boomy", "boomy"),
-    ("beatoven", "beatoven"),
-    ("dall-e", "dall-e"),
-    ("dalle", "dall-e"),
-    ("midjourney", "midjourney"),
-    ("midjourneyv", "midjourney"),
-    ("comfyui", "comfyui"),
-    ("stability_", "stable diffusion"),
-    ("novelai", "novelai"),
-    ("gemini", "gemini"),
-    ("imagen", "imagen"),
-    ("google-ai", "google ai"),
-    ("google_ai", "google ai"),
-    ("dreamina", "dreamina"),
-    ("jimeng", "jimeng"),
-    ("qwen", "qwen"),
-    ("qwenimage", "qwen"),
-    ("sora", "sora"),
-    ("kling", "kling"),
-    ("wan", "wan"),
-    ("wanx", "wan"),
-    ("wanvideo", "wan"),
-    ("runway", "runway"),
-    ("runwayml", "runway"),
-    ("runwaygen", "runway"),
-    ("pika", "pika"),
-    ("pikalabs", "pika"),
-    ("veo", "veo"),
-    ("vidu", "vidu"),
-    ("luma", "luma"),
-    ("hailuo", "hailuo"),
-    ("pixverse", "pixverse"),
-];
-
 const WEB_PARSER_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-wasm");
 
 #[derive(Serialize, Clone)]
@@ -175,24 +131,20 @@ struct BrowserSignal {
     details: Vec<Detail>,
 }
 
-impl BrowserSignal {
-    fn view(&self) -> SignalView<'_> {
-        let detail = |name: &str| {
-            self.details
+impl<'a> From<&'a BrowserSignal> for SignalView<'a> {
+    fn from(signal: &'a BrowserSignal) -> Self {
+        SignalView::from_parts(
+            signal.evidence,
+            signal.scope,
+            signal.tool.as_deref(),
+            signal.model.as_deref(),
+            signal.evidence_field.as_deref(),
+            signal.raw_value.as_deref(),
+            signal
+                .details
                 .iter()
-                .find(|detail| detail.key == name)
-                .map(|detail| detail.value.as_str())
-        };
-        SignalView {
-            kind: self.evidence,
-            scope: self.scope,
-            tool: self.tool.as_deref(),
-            model: self.model.as_deref(),
-            field: self.evidence_field.as_deref(),
-            raw_value: self.raw_value.as_deref(),
-            validation: detail(DETAIL_C2PA_VALIDATION),
-            product_alias: detail(DETAIL_PRODUCT_ALIAS),
-        }
+                .map(|detail| (detail.key.as_str(), detail.value.as_str())),
+        )
     }
 }
 
@@ -209,7 +161,7 @@ impl Findings {
         dedupe_signals(&mut signals);
         // Attribution ties go to the first detector, so this runs before sorting.
         let (evidence_level, attribution) =
-            attribution_core::summarize(signals.iter().map(BrowserSignal::view));
+            attribution_core::summarize(signals.iter().map(SignalView::from));
         signals.sort_by_key(|signal| Reverse(confidence_rank(&signal.confidence)));
         Findings {
             overall_confidence: overall_confidence(&signals),
@@ -985,35 +937,6 @@ fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-fn is_m4a_ftyp(bytes: &[u8]) -> bool {
-    if bytes.len() < 12 || &bytes[4..8] != b"ftyp" {
-        return false;
-    }
-    let major = &bytes[8..12];
-    if matches!(major, b"M4A " | b"M4B " | b"M4P ") {
-        return true;
-    }
-    let box_size = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize;
-    let box_end = if box_size >= 16 {
-        box_size.min(bytes.len()).min(64)
-    } else {
-        bytes.len().min(64)
-    };
-    let mut has_m4a = false;
-    let mut has_video_brand = false;
-    let mut offset = 16;
-    while offset + 4 <= box_end {
-        let brand = &bytes[offset..offset + 4];
-        if matches!(brand, b"M4A " | b"M4B " | b"M4P ") {
-            has_m4a = true;
-        } else if matches!(brand, b"mp41" | b"avc1" | b"hev1" | b"M4V " | b"qt  ") {
-            has_video_brand = true;
-        }
-        offset += 4;
-    }
-    has_m4a && !has_video_brand
-}
-
 fn is_mp3_frame_sync(bytes: &[u8]) -> bool {
     bytes.len() >= 2
         && bytes[0] == 0xFF
@@ -1024,7 +947,8 @@ fn is_mp3_frame_sync(bytes: &[u8]) -> bool {
 
 fn detect_audio_mime(bytes: &[u8], file_name: Option<&str>) -> Option<&'static str> {
     let lower_name = file_name.unwrap_or_default().to_lowercase();
-    if (mp4_metadata_core::is_mp4_like(bytes) && is_m4a_ftyp(bytes)) || lower_name.ends_with(".m4a")
+    if (mp4_metadata_core::is_mp4_like(bytes) && mp4_metadata_core::is_m4a_ftyp(bytes))
+        || lower_name.ends_with(".m4a")
     {
         Some("audio/mp4")
     } else if (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WAVE")
@@ -1202,22 +1126,17 @@ fn core_confidence_str(confidence: CoreConfidence) -> &'static str {
 }
 
 fn detect_filename(file_name: &str) -> Vec<BrowserSignal> {
-    let lower = file_name.to_lowercase();
-    for &(pattern, tool_name) in FILENAME_PATTERNS {
-        if known_tools::contains_word(&lower, pattern)
-            || known_tools::contains_word(&lower, &format!("{pattern}ai"))
-        {
-            return vec![make_signal(
-                "FILE",
-                "low",
-                format!("文件名命中已知 AI 工具模式：{pattern}"),
-                Some(tool_name.to_string()),
-                vec![detail("filename", file_name.to_string())],
-                Evidence::heuristic(),
-            )];
-        }
-    }
-    Vec::new()
+    let Some(matched) = filename_core::detect(file_name) else {
+        return Vec::new();
+    };
+    vec![make_signal(
+        "FILE",
+        "low",
+        format!("文件名命中已知 AI 工具模式：{}", matched.pattern),
+        Some(matched.tool.to_string()),
+        vec![detail("filename", file_name.to_string())],
+        Evidence::heuristic(),
+    )]
 }
 
 fn detect_c2pa(bytes: &[u8], mime_type: &str) -> (Provenance, Vec<BrowserSignal>) {
@@ -1887,142 +1806,22 @@ fn extract_xmp_xml_for_inspector(data: &[u8]) -> Option<String> {
 }
 
 fn extract_xmp_fields_for_inspector(xml: &str) -> Vec<InspectorField> {
-    let mut fields = Vec::new();
-    let mut seen = HashSet::new();
-
-    if let Some(value) = metadata_core::extract_tc260_aigc(xml) {
-        push_xmp_field("TC260:AIGC", &value, &mut seen, &mut fields);
-    }
-    for prop_name in metadata_core::XMP_AI_PROPERTIES {
-        if let Some(value) = metadata_core::extract_xmp_property(xml, prop_name) {
-            push_xmp_field(prop_name, &value, &mut seen, &mut fields);
-        }
-    }
-
-    for tag in xml.split('<').skip(1) {
-        let Some(tag_end) = tag.find('>') else {
-            continue;
-        };
-        let tag_head = &tag[..tag_end];
-        if tag_head.starts_with('/')
-            || tag_head.starts_with('?')
-            || tag_head.starts_with('!')
-            || tag_head.starts_with("x:xmpmeta")
-            || tag_head.starts_with("rdf:RDF")
-        {
-            continue;
-        }
-        for (key, value) in extract_xml_attributes(tag_head) {
-            if key.starts_with("xmlns") || value.is_empty() {
-                continue;
+    metadata_core::extract_xmp_inspector_fields(xml)
+        .into_iter()
+        .map(|(key, value)| {
+            let group = classify_metadata_group("XMP", &key, &value);
+            let sensitive = is_sensitive_metadata(&key, &value);
+            let ai_related = is_ai_related_metadata(&key, &value);
+            InspectorField {
+                group,
+                key,
+                value: metadata_core::truncate_chars(&value, 8000),
+                source: "XMP".to_string(),
+                sensitive,
+                ai_related,
             }
-            push_xmp_field(&key, &value, &mut seen, &mut fields);
-            if fields.len() >= 220 {
-                return fields;
-            }
-        }
-    }
-
-    for prop_name in [
-        "CreateDate",
-        "ModifyDate",
-        "MetadataDate",
-        "CreatorTool",
-        "Producer",
-        "Software",
-        "Description",
-        "title",
-        "creator",
-        "rights",
-        "DigitalSourceType",
-        "AIPromptInformation",
-        "AISystemUsed",
-    ] {
-        if let Some(value) = metadata_core::extract_xmp_property(xml, prop_name) {
-            push_xmp_field(prop_name, &value, &mut seen, &mut fields);
-        }
-    }
-
-    fields
-}
-
-fn extract_xml_attributes(tag_head: &str) -> Vec<(String, String)> {
-    let mut attrs = Vec::new();
-    let bytes = tag_head.as_bytes();
-    let mut pos = 0usize;
-    while pos < bytes.len() {
-        let Some(eq_rel) = tag_head[pos..].find('=') else {
-            break;
-        };
-        let eq = pos + eq_rel;
-        let key_start = tag_head[..eq]
-            .char_indices()
-            .rev()
-            .find(|&(_, c)| c.is_whitespace() || c == '<')
-            .map(|(idx, c)| idx + c.len_utf8())
-            .unwrap_or(0);
-        let key = tag_head[key_start..eq].trim();
-        let quote_pos = eq + 1;
-        if quote_pos >= bytes.len() {
-            break;
-        }
-        let quote = bytes[quote_pos];
-        if quote != b'"' && quote != b'\'' {
-            pos = eq + 1;
-            continue;
-        }
-        let value_start = quote_pos + 1;
-        let Some(value_end_rel) = bytes[value_start..].iter().position(|&b| b == quote) else {
-            break;
-        };
-        let value_end = value_start + value_end_rel;
-        if !key.is_empty() {
-            attrs.push((
-                key.to_string(),
-                tag_head[value_start..value_end].to_string(),
-            ));
-        }
-        pos = value_end + 1;
-    }
-    attrs
-}
-
-fn push_xmp_field(
-    key: &str,
-    value: &str,
-    seen: &mut HashSet<String>,
-    fields: &mut Vec<InspectorField>,
-) {
-    let value = normalize_xml_text(value);
-    if value.trim().is_empty() {
-        return;
-    }
-    let dedupe_key = format!("{key}\0{value}");
-    if !seen.insert(dedupe_key) {
-        return;
-    }
-    let group = classify_metadata_group("XMP", key, &value);
-    let sensitive = is_sensitive_metadata(key, &value);
-    let ai_related = is_ai_related_metadata(key, &value);
-    fields.push(InspectorField {
-        group,
-        key: key.to_string(),
-        value: metadata_core::truncate_chars(&value, 8000),
-        source: "XMP".to_string(),
-        sensitive,
-        ai_related,
-    });
-}
-
-fn normalize_xml_text(value: &str) -> String {
-    value
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .trim()
-        .to_string()
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -2047,19 +1846,19 @@ mod tests {
     fn extract_xml_attributes_handles_multibyte_unicode_whitespace() {
         let nbsp = "rdf:Description\u{00A0}x=\"1\"/";
         assert_eq!(
-            extract_xml_attributes(nbsp),
+            metadata_core::extract_xml_attributes(nbsp),
             vec![("x".to_string(), "1".to_string())]
         );
 
         let ideographic = "rdf:Description\u{3000}xmp:CreatorTool=\"TestTool\"/";
         assert_eq!(
-            extract_xml_attributes(ideographic),
+            metadata_core::extract_xml_attributes(ideographic),
             vec![("xmp:CreatorTool".to_string(), "TestTool".to_string())]
         );
 
         let mixed = "rdf:Description \t\u{00A0}\u{3000}a=\"1\"\u{00A0}b='2'/";
         assert_eq!(
-            extract_xml_attributes(mixed),
+            metadata_core::extract_xml_attributes(mixed),
             vec![
                 ("a".to_string(), "1".to_string()),
                 ("b".to_string(), "2".to_string()),
@@ -2072,21 +1871,21 @@ mod tests {
         // Multi-byte whitespace directly before '=' yields an empty key that is skipped.
         let empty_key = "rdf:Description\u{00A0}=\"ignored\"\u{3000}valid=\"ok\"/";
         assert_eq!(
-            extract_xml_attributes(empty_key),
+            metadata_core::extract_xml_attributes(empty_key),
             vec![("valid".to_string(), "ok".to_string())]
         );
 
         // '<' immediately preceding an attribute name (1-byte delimiter).
         let angle_delim = "<attr=\"val\"/";
         assert_eq!(
-            extract_xml_attributes(angle_delim),
+            metadata_core::extract_xml_attributes(angle_delim),
             vec![("attr".to_string(), "val".to_string())]
         );
 
         // Standard ASCII-delimited attributes continue to parse identically.
         let ascii = "rdf:Description xmp:CreatorTool=\"Adobe Photoshop\" dc:format=\"image/jpeg\"/";
         assert_eq!(
-            extract_xml_attributes(ascii),
+            metadata_core::extract_xml_attributes(ascii),
             vec![
                 ("xmp:CreatorTool".to_string(), "Adobe Photoshop".to_string()),
                 ("dc:format".to_string(), "image/jpeg".to_string()),
@@ -2115,70 +1914,7 @@ mod tests {
         );
     }
 
-    fn build_wav_bytes(
-        channels: u16,
-        sample_rate: u32,
-        bits_per_sample: u16,
-        info_chunks: &[(&str, &str)],
-        pcm_samples: &[i16],
-    ) -> Vec<u8> {
-        let byte_rate = sample_rate * channels as u32 * bits_per_sample as u32 / 8;
-        let block_align = channels * bits_per_sample / 8;
-        let data_size = (pcm_samples.len() * 2) as u32;
-        let mut info_buf = Vec::new();
-        if !info_chunks.is_empty() {
-            info_buf.extend_from_slice(b"INFO");
-            for &(key, value) in info_chunks {
-                let val_bytes = value.as_bytes();
-                let padded_len = ((val_bytes.len() + 2) & !1) as u32;
-                info_buf.extend_from_slice(key.as_bytes());
-                info_buf.extend_from_slice(&padded_len.to_le_bytes());
-                info_buf.extend_from_slice(val_bytes);
-                info_buf.push(0);
-                if (val_bytes.len() + 1) % 2 != 0 {
-                    info_buf.push(0);
-                }
-            }
-        }
-        let list_chunk_size = if info_buf.is_empty() {
-            0
-        } else {
-            8 + info_buf.len() as u32
-        };
-        let riff_size = 4 + (8 + 16) + list_chunk_size + (8 + data_size);
-        let mut buf = Vec::with_capacity((riff_size + 8) as usize);
-        buf.extend_from_slice(b"RIFF");
-        buf.extend_from_slice(&riff_size.to_le_bytes());
-        buf.extend_from_slice(b"WAVE");
-        buf.extend_from_slice(b"fmt ");
-        buf.extend_from_slice(&16u32.to_le_bytes());
-        buf.extend_from_slice(&1u16.to_le_bytes());
-        buf.extend_from_slice(&channels.to_le_bytes());
-        buf.extend_from_slice(&sample_rate.to_le_bytes());
-        buf.extend_from_slice(&byte_rate.to_le_bytes());
-        buf.extend_from_slice(&block_align.to_le_bytes());
-        buf.extend_from_slice(&bits_per_sample.to_le_bytes());
-        if !info_buf.is_empty() {
-            buf.extend_from_slice(b"LIST");
-            buf.extend_from_slice(&(info_buf.len() as u32).to_le_bytes());
-            buf.extend_from_slice(&info_buf);
-        }
-        buf.extend_from_slice(b"data");
-        buf.extend_from_slice(&data_size.to_le_bytes());
-        for &s in pcm_samples {
-            buf.extend_from_slice(&s.to_le_bytes());
-        }
-        buf
-    }
-
-    fn build_mp4_box(box_type: &[u8; 4], payload: &[u8]) -> Vec<u8> {
-        let size = (8 + payload.len()) as u32;
-        let mut out = Vec::with_capacity(size as usize);
-        out.extend_from_slice(&size.to_be_bytes());
-        out.extend_from_slice(box_type);
-        out.extend_from_slice(payload);
-        out
-    }
+    use crate::test_fixtures::{build_mp4_box, build_wav_bytes};
 
     fn build_m4a_with_ilst_tool(tool_value: &str) -> Vec<u8> {
         let mut ftyp_payload = Vec::new();
