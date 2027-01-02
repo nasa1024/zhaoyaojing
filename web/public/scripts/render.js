@@ -142,9 +142,28 @@ function specialCopy(d) {
   return copy && tt(copy.state.key, '') ? copy : null;
 }
 
+function reportPreviewBadge(preview, fileName) {
+  const mime = (preview?.mime || '').toLowerCase();
+  const name = (preview?.name || fileName || '').toLowerCase();
+  if (preview?.kind === 'document' || mime === 'application/pdf' || /\.pdf$/i.test(name)) {
+    return 'PDF';
+  }
+  if (mime === 'image/heic' || /\.heic$/i.test(name)) return 'HEIC';
+  if (mime === 'image/heif' || /\.heif$/i.test(name)) return 'HEIF';
+  if (mime === 'image/avif' || /\.avif$/i.test(name)) return 'AVIF';
+  if (mime === 'image/tiff' || /\.tiff?$/i.test(name)) return 'TIFF';
+  return 'IMG';
+}
+
 function renderReportPreview(preview, fileName) {
   if (!preview || typeof preview.url !== 'string' || !preview.url.startsWith('blob:')) return '';
   const altText = fileName || tt('preview.label', '媒体预览');
+  if (preview.kind === 'document') {
+    const badge = reportPreviewBadge(preview, fileName);
+    return `<div class="report-preview" data-preview-kind="document">
+      <div class="report-preview-badge" role="img" aria-label="${esc(altText)}">${esc(badge)}</div>
+    </div>`;
+  }
   if (preview.kind === 'audio') {
     return `<div class="report-preview" data-preview-kind="audio">
       <audio class="report-preview-media report-preview-audio" src="${esc(preview.url)}" preload="metadata" controls aria-label="${esc(altText)}"></audio>
@@ -155,8 +174,9 @@ function renderReportPreview(preview, fileName) {
       <video class="report-preview-media" src="${esc(preview.url)}" preload="metadata" muted playsinline controls aria-label="${esc(altText)}"></video>
     </div>`;
   }
+  const fallbackBadge = reportPreviewBadge(preview, fileName);
   return `<div class="report-preview" data-preview-kind="image">
-    <img class="report-preview-media" src="${esc(preview.url)}" alt="${esc(altText)}" loading="lazy" decoding="async" />
+    <img class="report-preview-media" src="${esc(preview.url)}" alt="${esc(altText)}" loading="lazy" decoding="async" data-fallback-badge="${esc(fallbackBadge)}" />
   </div>`;
 }
 

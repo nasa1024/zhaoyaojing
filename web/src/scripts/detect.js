@@ -33,6 +33,7 @@ import {
 import {
   createPreviewManager,
   bindPageHideCleanup,
+  bindImageFallback,
   renderMediaThumbHtml,
 } from './preview-manager.js';
 import { runWithFocusHandoff } from './focus-handoff.js';
@@ -73,7 +74,7 @@ const HISTORY_ROW_ACTIONS = [
 ];
 
 const ACCEPTED_MEDIA_FORMATS =
-  'JPEG, PNG, WebP, GIF, BMP, TIFF, MP4, MOV, M4V, WebM, AVI, MP3, WAV, M4A';
+  'JPEG, PNG, WebP, AVIF, HEIC, HEIF, GIF, BMP, TIFF, PDF, MP4, MOV, M4V, WebM, AVI, MP3, WAV, M4A';
 
 function extractErrorMessage(error) {
   if (typeof error === 'string') return error.trim();
@@ -157,6 +158,8 @@ export function initDetector() {
   const queuePreviews = createPreviewManager();
   const reportPreviews = createPreviewManager();
   bindPageHideCleanup(queuePreviews, reportPreviews);
+  bindImageFallback(fileMetaEl);
+  bindImageFallback(reportEl);
 
   async function buildLocalizedReport(rawReport, { frameAnalysisFailed = false } = {}) {
     if (!rawReport) return rawReport;
@@ -546,9 +549,13 @@ export function initDetector() {
       'image/jpeg': 'jpg',
       'image/png': 'png',
       'image/webp': 'webp',
+      'image/avif': 'avif',
+      'image/heif': 'heif',
+      'image/heic': 'heic',
       'image/gif': 'gif',
       'image/bmp': 'bmp',
       'image/tiff': 'tiff',
+      'application/pdf': 'pdf',
       'video/mp4': 'mp4',
       'video/quicktime': 'mov',
       'video/x-m4v': 'm4v',
@@ -569,12 +576,29 @@ export function initDetector() {
 
   function normalizePastedFile(file) {
     if (file.name && file.name.trim()) return file;
+    const isDocument = isSupportedDocument(file);
     const isVideo = isSupportedVideo(file);
     const isAudio = isSupportedAudio(file);
-    const ext = fallbackExtensionForMime(file.type) || (isAudio ? 'mp3' : isVideo ? 'mp4' : 'png');
-    const prefix = isAudio ? 'pasted-audio' : isVideo ? 'pasted-video' : 'pasted-image';
+    const ext =
+      fallbackExtensionForMime(file.type) ||
+      (isDocument ? 'pdf' : isAudio ? 'mp3' : isVideo ? 'mp4' : 'png');
+    const prefix = isDocument
+      ? 'pasted-document'
+      : isAudio
+        ? 'pasted-audio'
+        : isVideo
+          ? 'pasted-video'
+          : 'pasted-image';
     return new File([file], `${prefix}.${ext}`, {
-      type: file.type || (isAudio ? 'audio/mpeg' : isVideo ? 'video/mp4' : 'image/png'),
+      type:
+        file.type ||
+        (isDocument
+          ? 'application/pdf'
+          : isAudio
+            ? 'audio/mpeg'
+            : isVideo
+              ? 'video/mp4'
+              : 'image/png'),
       lastModified: file.lastModified || Date.now(),
     });
   }
@@ -1327,6 +1351,8 @@ export function initDetector() {
   function isVideoEligibleForFrameAnalysis(file, report) {
     return (
       report?.media_type !== 'audio' &&
+      report?.media_type !== 'document' &&
+      report?.media_type !== 'image' &&
       isSupportedVideo(file) &&
       Boolean(wasmApi?.analyzeVideoFrameRgba)
     );
@@ -2268,14 +2294,23 @@ export function initDetector() {
   }
 
   function isSupportedMedia(file) {
-    return isSupportedImage(file) || isSupportedVideo(file) || isSupportedAudio(file);
+    return (
+      isSupportedImage(file) ||
+      isSupportedDocument(file) ||
+      isSupportedVideo(file) ||
+      isSupportedAudio(file)
+    );
   }
 
   function isSupportedImage(file) {
     return (
-      /^image\/(jpeg|png|webp|gif|bmp|tiff)$/.test(file.type) ||
-      /\.(jpe?g|png|webp|gif|bmp|tiff?)$/i.test(file.name)
+      /^image\/(jpeg|png|webp|avif|heif|heic|gif|bmp|tiff)$/.test(file.type) ||
+      /\.(jpe?g|png|webp|avif|heif|heic|gif|bmp|tiff?)$/i.test(file.name)
     );
+  }
+
+  function isSupportedDocument(file) {
+    return /^application\/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
   }
 
   function isSupportedVideo(file) {
@@ -2293,9 +2328,10 @@ export function initDetector() {
   }
 
   function mediaTypeFromName(name) {
+    if (/\.pdf$/i.test(name)) return 'document';
     if (/\.(mp3|wav|m4a)$/i.test(name)) return 'audio';
     if (/\.(mp4|mov|m4v|webm|avi)$/i.test(name)) return 'video';
-    if (/\.(jpe?g|png|webp|gif|bmp|tiff?)$/i.test(name)) return 'image';
+    if (/\.(jpe?g|png|webp|avif|heif|heic|gif|bmp|tiff?)$/i.test(name)) return 'image';
     return 'unknown';
   }
 

@@ -8,7 +8,10 @@ function detectPreviewKind(file) {
   if (!file) return null;
   const mime = (file.type || '').toLowerCase();
   const name = (file.name || '').toLowerCase();
-  if (mime.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|tiff?)$/i.test(name)) {
+  if (mime === 'application/pdf' || /\.pdf$/i.test(name)) {
+    return 'document';
+  }
+  if (mime.startsWith('image/') || /\.(jpe?g|png|webp|avif|heif|heic|gif|bmp|tiff?)$/i.test(name)) {
     return 'image';
   }
   if (mime.startsWith('audio/') || /\.(mp3|wav|m4a)$/i.test(name)) {
@@ -18,6 +21,52 @@ function detectPreviewKind(file) {
     return 'video';
   }
   return null;
+}
+
+export function previewFormatBadge(preview) {
+  const mime = (preview?.mime || '').toLowerCase();
+  const name = (preview?.name || '').toLowerCase();
+  if (preview?.kind === 'document' || mime === 'application/pdf' || /\.pdf$/i.test(name)) {
+    return 'PDF';
+  }
+  if (mime === 'image/heic' || /\.heic$/i.test(name)) return 'HEIC';
+  if (mime === 'image/heif' || /\.heif$/i.test(name)) return 'HEIF';
+  if (mime === 'image/avif' || /\.avif$/i.test(name)) return 'AVIF';
+  if (mime === 'image/tiff' || /\.tiff?$/i.test(name)) return 'TIFF';
+  return 'IMG';
+}
+
+export function bindImageFallback(root) {
+  if (!root || typeof root.addEventListener !== 'function') return () => {};
+  const onError = (event) => {
+    const img = event?.target;
+    if (!img || img.tagName !== 'IMG') return;
+    const badge = img.getAttribute('data-fallback-badge');
+    if (!badge || !img.parentNode) return;
+    const isReport = img.classList.contains('report-preview-media');
+    const doc = img.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    if (!doc) return;
+    const el = doc.createElement(isReport ? 'div' : 'span');
+    if (isReport) {
+      el.className = 'report-preview-badge';
+      const wrap = img.closest?.('.report-preview');
+      if (wrap) wrap.setAttribute('data-preview-fallback', 'true');
+    } else {
+      const variant = img.getAttribute('data-thumb-variant') || 'chip';
+      el.className = `media-thumb media-thumb--${variant} media-thumb--format-badge`;
+    }
+    const alt = img.getAttribute('alt') || '';
+    if (alt) {
+      el.setAttribute('role', 'img');
+      el.setAttribute('aria-label', alt);
+    } else {
+      el.setAttribute('aria-hidden', 'true');
+    }
+    el.textContent = badge;
+    img.replaceWith(el);
+  };
+  root.addEventListener('error', onError, true);
+  return () => root.removeEventListener('error', onError, true);
 }
 
 export function isSafeBlobUrl(url) {
@@ -138,6 +187,11 @@ export function renderMediaThumbHtml(
 ) {
   if (!preview || !isSafeBlobUrl(preview.url)) return '';
   const cls = `media-thumb media-thumb--${variant}`;
+  if (preview.kind === 'document') {
+    const badge = previewFormatBadge(preview);
+    const ariaAttr = alt ? ` role="img" aria-label="${escapeHtml(alt)}"` : ' aria-hidden="true"';
+    return `<span class="${cls} media-thumb--doc-badge"${ariaAttr}>${escapeHtml(badge)}</span>`;
+  }
   if (preview.kind === 'audio') {
     if (controls) {
       const ariaAttr = alt ? ` aria-label="${escapeHtml(alt)}"` : ' aria-label="Audio preview"';
@@ -150,5 +204,6 @@ export function renderMediaThumbHtml(
     const ariaAttr = alt ? ` aria-label="${escapeHtml(alt)}"` : ' aria-hidden="true"';
     return `<video class="${cls}" src="${escapeHtml(preview.url)}" preload="metadata" muted playsinline${controlsAttr}${ariaAttr}></video>`;
   }
-  return `<img class="${cls}" src="${escapeHtml(preview.url)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async" />`;
+  const fallbackBadge = previewFormatBadge(preview);
+  return `<img class="${cls}" src="${escapeHtml(preview.url)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async" data-fallback-badge="${escapeHtml(fallbackBadge)}" data-thumb-variant="${escapeHtml(variant)}" />`;
 }

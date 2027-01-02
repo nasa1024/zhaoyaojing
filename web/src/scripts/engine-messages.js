@@ -441,12 +441,18 @@ const INSPECTOR_TEXT = {
   'PNG 文本块': 'PNG text chunk',
   'EXIF/XMP 阅读器当前仅支持 JPEG / PNG / WebP / GIF / BMP / TIFF 图片。':
     'The EXIF/XMP reader supports JPEG, PNG, WebP, GIF, BMP and TIFF images.',
+  'EXIF/XMP 阅读器当前仅支持 JPEG / PNG / WebP / AVIF / HEIC / HEIF / GIF / BMP / TIFF 图片。':
+    'The EXIF/XMP reader supports JPEG, PNG, WebP, AVIF, HEIC, HEIF, GIF, BMP and TIFF images.',
   '当前浏览器版仅支持常见图片和 MP4 / MOV / M4V / WebM / AVI 视频文件。':
     'The browser version supports common images and MP4, MOV, M4V, WebM and AVI video files.',
   '当前浏览器版仅支持常见图片、MP4 / MOV / M4V / WebM / AVI 视频和 MP3 / WAV / M4A 音频文件。':
     'The browser version supports common images, MP4 / MOV / M4V / WebM / AVI videos, and MP3 / WAV / M4A audio files.',
+  '当前浏览器版仅支持常见图片、PDF 文档、MP4 / MOV / M4V / WebM / AVI 视频和 MP3 / WAV / M4A 音频文件。':
+    'The browser version supports common images, PDF documents, MP4 / MOV / M4V / WebM / AVI videos, and MP3 / WAV / M4A audio files.',
   '当前浏览器版仅支持 JPEG / PNG / WebP / GIF / BMP / TIFF 图片。':
     'The browser version supports JPEG, PNG, WebP, GIF, BMP and TIFF images.',
+  '当前浏览器版仅支持 JPEG / PNG / WebP / AVIF / HEIC / HEIF / GIF / BMP / TIFF 图片。':
+    'The browser version supports JPEG, PNG, WebP, AVIF, HEIC, HEIF, GIF, BMP and TIFF images.',
   '元数据字段可以被编辑或删除，不能单独作为法律级证明。':
     'Metadata fields can be edited or removed, so they are not legal proof on their own.',
   '复制安全摘要会跳过 GPS、序列号、作者联系方式、提示词和嵌入缩略图等敏感字段。':

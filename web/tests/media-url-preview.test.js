@@ -12,7 +12,12 @@ import {
   parseAcceptAttribute,
   parseRemoteMediaUrl,
 } from '../src/scripts/media-url.js';
-import { createPreviewManager, renderMediaThumbHtml } from '../src/scripts/preview-manager.js';
+import {
+  bindImageFallback,
+  createPreviewManager,
+  previewFormatBadge,
+  renderMediaThumbHtml,
+} from '../src/scripts/preview-manager.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -476,4 +481,132 @@ test('all supported locales provide non-empty cancel and URL timeout/cancelled l
       assert.ok(data.ui[key].trim().length > 0, `Empty ui.${key} in localized-tools/${file}`);
     }
   }
+});
+
+test('fetchRemoteMedia supports AVIF, HEIC/HEIF, and PDF URLs and enforces maxDocumentBytes', async () => {
+  const avifRes = await fetchRemoteMedia('https://cdn.example.com/photos/hero.avif', {
+    fetchImpl: async () =>
+      new Response(new Uint8Array([0, 0, 0, 16, 102, 116, 121, 112]), {
+        status: 200,
+        headers: { 'content-type': 'image/avif' },
+      }),
+  });
+  assert.equal(avifRes.file.name, 'hero.avif');
+  assert.equal(avifRes.file.type, 'image/avif');
+
+  const heicRes = await fetchRemoteMedia('https://cdn.example.com/photos/IMG_001.heic', {
+    fetchImpl: async () =>
+      new Response(new Uint8Array([0, 0, 0, 16, 102, 116, 121, 112]), {
+        status: 200,
+        headers: { 'content-type': 'image/heic' },
+      }),
+  });
+  assert.equal(heicRes.file.name, 'IMG_001.heic');
+  assert.equal(heicRes.file.type, 'image/heic');
+
+  const pdfBytes = new TextEncoder().encode('%PDF-1.7\n%%EOF\n');
+  const pdfRes = await fetchRemoteMedia('https://cdn.example.com/docs/brief.pdf', {
+    fetchImpl: async () =>
+      new Response(pdfBytes, {
+        status: 200,
+        headers: {
+          'content-type': 'application/pdf',
+          'content-length': String(pdfBytes.byteLength),
+        },
+      }),
+  });
+  assert.equal(pdfRes.file.name, 'brief.pdf');
+  assert.equal(pdfRes.file.type, 'application/pdf');
+
+  await assert.rejects(
+    () =>
+      fetchRemoteMedia('https://cdn.example.com/docs/huge.pdf', {
+        maxDocumentBytes: 8,
+        fetchImpl: async () =>
+          new Response(pdfBytes, {
+            status: 200,
+            headers: {
+              'content-type': 'application/pdf',
+              'content-length': '2048',
+            },
+          }),
+      }),
+    (err) => err instanceof MediaUrlError && err.code === 'too_large' && err.maxBytes === 8,
+  );
+});
+
+test('preview-manager renders PDF document badge and swaps undecodable HEIC images to format badge', () => {
+  let seq = 0;
+  const manager = createPreviewManager({
+    createObjectURL: () => `blob:https://aicheck365.test/${++seq}`,
+    revokeObjectURL: () => {},
+  });
+
+  const pdfFile = new File([new TextEncoder().encode('%PDF-1.7\n')], 'report.pdf', {
+    type: 'application/pdf',
+  });
+  const pdfHandle = manager.getOrCreate('pdf', pdfFile);
+  assert.equal(pdfHandle.kind, 'document');
+  assert.equal(previewFormatBadge(pdfHandle), 'PDF');
+  const pdfHtml = renderMediaThumbHtml(pdfHandle, { variant: 'chip', alt: 'report.pdf' });
+  assert.match(pdfHtml, /<span[^>]+media-thumb--doc-badge[^>]*>PDF<\/span>/);
+
+  const heicFile = new File([new Uint8Array([0, 0, 0, 16])], 'IMG_9999.HEIC', {
+    type: 'image/heic',
+  });
+  const heicHandle = manager.getOrCreate('heic', heicFile);
+  assert.equal(heicHandle.kind, 'image');
+  assert.equal(previewFormatBadge(heicHandle), 'HEIC');
+  const heicHtml = renderMediaThumbHtml(heicHandle, { variant: 'chip', alt: 'IMG_9999.HEIC' });
+  assert.match(heicHtml, /data-fallback-badge="HEIC"/);
+
+  // Verify bindImageFallback replaces a broken HEIC <img> with a clean format badge element.
+  let listener = null;
+  const root = {
+    addEventListener(type, fn, capture) {
+      if (type === 'error' && capture) listener = fn;
+    },
+    removeEventListener() {},
+  };
+  bindImageFallback(root);
+  assert.equal(typeof listener, 'function');
+
+  let replacedWith = null;
+  const fakeDoc = {
+    createElement(tag) {
+      const attrs = {};
+      return {
+        tagName: tag.toUpperCase(),
+        className: '',
+        textContent: '',
+        attrs,
+        setAttribute(k, v) {
+          attrs[k] = v;
+        },
+      };
+    },
+  };
+  const fakeImg = {
+    tagName: 'IMG',
+    parentNode: {},
+    ownerDocument: fakeDoc,
+    classList: { contains: () => false },
+    getAttribute(k) {
+      if (k === 'data-fallback-badge') return 'HEIC';
+      if (k === 'data-thumb-variant') return 'chip';
+      if (k === 'alt') return 'IMG_9999.HEIC';
+      return null;
+    },
+    replaceWith(node) {
+      replacedWith = node;
+    },
+  };
+  listener({ target: fakeImg });
+  assert.ok(replacedWith);
+  assert.equal(replacedWith.tagName, 'SPAN');
+  assert.equal(replacedWith.textContent, 'HEIC');
+  assert.match(replacedWith.className, /media-thumb--format-badge/);
+  assert.equal(replacedWith.attrs['aria-label'], 'IMG_9999.HEIC');
+
+  manager.clear();
 });

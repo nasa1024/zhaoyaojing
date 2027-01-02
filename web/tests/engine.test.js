@@ -286,3 +286,87 @@ test('routes M4A audio through analyze_audio_report instead of video/mp4', () =>
     'expected MP4 container suno signal on M4A',
   );
 });
+
+function buildFtypBox(major, compat = []) {
+  const parts = [Buffer.from(major, 'ascii'), Buffer.alloc(4)];
+  for (const brand of compat) parts.push(Buffer.from(brand, 'ascii'));
+  return buildMp4Box('ftyp', Buffer.concat(parts));
+}
+
+function buildMinimalPdfWithXmp(xmpXml) {
+  const xmp = Buffer.from(xmpXml, 'utf8');
+  const parts = [Buffer.from('%PDF-1.7\n', 'ascii')];
+  let len = parts[0].length;
+  const push = (strOrBuf) => {
+    const buf = typeof strOrBuf === 'string' ? Buffer.from(strOrBuf, 'ascii') : strOrBuf;
+    const off = len;
+    parts.push(buf);
+    len += buf.length;
+    return off;
+  };
+  const off1 = push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Metadata 3 0 R >>\nendobj\n');
+  const off2 = push('2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n');
+  const off3 = push(`3 0 obj\n<< /Type /Metadata /Subtype /XML /Length ${xmp.length} >>\nstream\n`);
+  push(xmp);
+  push('\nendstream\nendobj\n');
+  const xrefOffset = len;
+  push('xref\n0 4\n0000000000 65535 f \n');
+  push(`${String(off1).padStart(10, '0')} 00000 n \n`);
+  push(`${String(off2).padStart(10, '0')} 00000 n \n`);
+  push(`${String(off3).padStart(10, '0')} 00000 n \n`);
+  push(`trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
+  return new Uint8Array(Buffer.concat(parts));
+}
+
+test('supportedMediaCapabilities exposes AVIF, HEIC/HEIF, and PDF document formats', () => {
+  const caps = supportedMediaCapabilities();
+  assert.ok(caps.media_types.includes('document'));
+  for (const fmt of ['image/avif', 'image/heif', 'image/heic', 'application/pdf']) {
+    assert.ok(caps.supported_formats.includes(fmt), `missing format ${fmt}`);
+  }
+});
+
+test('analyzes AVIF and HEIC/HEIF images without routing them to video/mp4', () => {
+  const xmp =
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmp:CreatorTool="Adobe Firefly" iptcExt:DigitalSourceType="http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"/></rdf:RDF></x:xmpmeta>';
+
+  const avif = new Uint8Array(
+    Buffer.concat([buildFtypBox('avif', ['avif', 'mif1']), buildMp4Box('free', Buffer.from(xmp))]),
+  );
+  const avifReport = analyzeMedia(avif, 'sample.avif');
+  assert.equal(avifReport.media_type, 'image');
+  assert.equal(avifReport.mime_type, 'image/avif');
+  assert.equal(avifReport.ai_generated, true);
+  assert.ok(avifReport.signals.some((s) => s.source === 'XMP'));
+  assert.equal(verifyC2pa(avif, 'image/avif').state, 'unsigned');
+
+  const heic = new Uint8Array(
+    Buffer.concat([buildFtypBox('heic', ['mif1', 'heic']), buildMp4Box('free', Buffer.from(xmp))]),
+  );
+  const heicReport = analyzeMedia(heic, 'IMG_0001.heic');
+  assert.equal(heicReport.media_type, 'image');
+  assert.equal(heicReport.mime_type, 'image/heif');
+  assert.equal(heicReport.ai_generated, true);
+  assert.ok(heicReport.signals.some((s) => s.source === 'XMP'));
+  assert.equal(verifyC2pa(heic, 'image/heic').state, 'unsigned');
+
+  // Inspect EXIF/XMP works on AVIF and HEIC too.
+  const exifReport = inspectExifXmp(heic);
+  assert.equal(exifReport.mime_type, 'image/heif');
+  assert.ok(exifReport.fields.some((f) => f.source === 'XMP' && f.value.includes('Adobe Firefly')));
+});
+
+test('analyzes PDF documents for XMP, filename heuristics, and C2PA provenance in WASM', () => {
+  const xmp =
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmp:CreatorTool="Adobe Firefly" iptcExt:DigitalSourceType="http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"/></rdf:RDF></x:xmpmeta>';
+  const pdf = buildMinimalPdfWithXmp(xmp);
+
+  const report = analyzeMedia(pdf, 'midjourney_deck.pdf');
+  assert.equal(report.media_type, 'document');
+  assert.equal(report.mime_type, 'application/pdf');
+  assert.equal(report.ai_generated, true);
+  assert.equal(report.provenance.state, 'unsigned');
+  assert.ok(report.signals.some((s) => s.source === 'XMP'));
+  assert.ok(report.signals.some((s) => s.source === 'FILE' && s.tool === 'midjourney'));
+  assert.equal(verifyC2pa(pdf, 'application/pdf').state, 'unsigned');
+});
