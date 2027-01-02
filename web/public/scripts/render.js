@@ -468,10 +468,16 @@ export function renderResult(
   const onResultClick = (e) => {
     const runBtn = e.target?.closest?.('button[data-action="run-frame-sampling"]');
     if (runBtn && container.contains(runBtn)) {
-      if (runBtn.disabled || typeof onRunFrameSampling !== 'function') return;
-      runBtn.disabled = true;
+      if (
+        runBtn.disabled ||
+        runBtn.getAttribute('aria-disabled') === 'true' ||
+        typeof onRunFrameSampling !== 'function'
+      ) {
+        return;
+      }
+      runBtn.setAttribute('aria-disabled', 'true');
       runBtn.textContent = tt('video.timeline.running_frames', '正在抽样视频帧…');
-      onRunFrameSampling();
+      onRunFrameSampling(runBtn);
       return;
     }
 
