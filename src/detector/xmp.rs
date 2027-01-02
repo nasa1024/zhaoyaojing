@@ -4,9 +4,10 @@ use std::io::Read;
 use std::path::Path;
 
 use super::{Confidence, Signal, SignalBuilder, SignalSource};
+use crate::aigc_core::MediaKind;
 use crate::metadata_core::{self, XmpHit};
 
-const MAX_XMP_SCAN_BYTES: u64 = 10 * 1_048_576;
+const MAX_XMP_SCAN_BYTES: u64 = metadata_core::MAX_XMP_SCAN_BYTES as u64;
 
 fn read_bounded_prefix_from_reader<R: Read>(reader: R, capacity_hint: usize) -> Result<Vec<u8>> {
     let mut buf = Vec::with_capacity(capacity_hint);
@@ -21,6 +22,14 @@ fn read_bounded_prefix(path: &Path) -> Result<Vec<u8>> {
         .map(|m| m.len().min(MAX_XMP_SCAN_BYTES) as usize)
         .unwrap_or(0);
     read_bounded_prefix_from_reader(file, cap)
+}
+
+/// Detect AI signals from an already-extracted XMP XML packet.
+pub(crate) fn detect_xml(xml: &str, media_kind: MediaKind) -> Vec<Signal> {
+    metadata_core::detect_xmp_xml(xml, media_kind)
+        .into_iter()
+        .map(signal_from_hit)
+        .collect()
 }
 
 /// Detect AI signals from XMP/IPTC metadata embedded in the file.

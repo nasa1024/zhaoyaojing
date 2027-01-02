@@ -359,6 +359,8 @@ struct DetectorCallCounts {
     mp4: usize,
     id3: usize,
     wav: usize,
+    xmp_raw: usize,
+    exif: usize,
     audio_spectral: usize,
     image_open: usize,
 }
@@ -402,6 +404,7 @@ pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
 
     let mut signals = Vec::new();
     let mut mp4_software = Vec::new();
+    let mut container_xmp: Option<(String, crate::aigc_core::MediaKind)> = None;
 
     // C2PA detector — highest confidence
     match c2pa_detector::detect(path) {
@@ -413,7 +416,7 @@ pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
         }
     }
 
-    // MP4 metadata detector (ilst atoms, AIGC labels, SEI watermarks + informational software)
+    // MP4 metadata detector (ilst atoms, AIGC labels, SEI watermarks, container XMP + informational software)
     let is_mp4 = is_isobmff_mime(mime) || (mime.is_none() && mp4_metadata::has_ftyp_header(path));
     if is_mp4 {
         #[cfg(test)]
@@ -422,6 +425,9 @@ pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
             Ok(result) => {
                 signals.extend(result.signals);
                 mp4_software.extend(result.software_info);
+                if let Some(xml) = result.xmp_xml {
+                    container_xmp = Some((xml, result.media_kind));
+                }
             }
             Err(e) => {
                 if std::env::var("AIC_DEBUG").is_ok() {
@@ -445,13 +451,18 @@ pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
         }
     }
 
-    // WAV metadata detector (RIFF INFO chunks + audio heuristics)
+    // WAV metadata detector (RIFF INFO chunks, _PMX XMP + audio heuristics)
     let is_wav = is_wav_mime(mime);
     if is_wav {
         #[cfg(test)]
         record_call(|c| c.wav += 1);
-        match wav_metadata::detect(path) {
-            Ok(sigs) => signals.extend(sigs),
+        match wav_metadata::detect_with_xmp(path) {
+            Ok(result) => {
+                signals.extend(result.signals);
+                if let Some(xml) = result.xmp_xml {
+                    container_xmp = Some((xml, crate::aigc_core::MediaKind::Image));
+                }
+            }
             Err(e) => {
                 if std::env::var("AIC_DEBUG").is_ok() {
                     eprintln!("  [debug] WAV Metadata: {}", e);
@@ -460,12 +471,20 @@ pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
         }
     }
 
-    // XMP detector
-    match xmp::detect(path) {
-        Ok(sigs) => signals.extend(sigs),
-        Err(e) => {
-            if std::env::var("AIC_DEBUG").is_ok() {
-                eprintln!("  [debug] XMP: {}", e);
+    // XMP detector (container-aware for ISOBMFF/WAV; raw bounded prefix scan otherwise)
+    if is_mp4 || is_wav {
+        if let Some((xml, media_kind)) = container_xmp {
+            signals.extend(xmp::detect_xml(&xml, media_kind));
+        }
+    } else {
+        #[cfg(test)]
+        record_call(|c| c.xmp_raw += 1);
+        match xmp::detect(path) {
+            Ok(sigs) => signals.extend(sigs),
+            Err(e) => {
+                if std::env::var("AIC_DEBUG").is_ok() {
+                    eprintln!("  [debug] XMP: {}", e);
+                }
             }
         }
     }
@@ -482,12 +501,17 @@ pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
         }
     }
 
-    // EXIF detector
-    match exif::detect(path) {
-        Ok(sigs) => signals.extend(sigs),
-        Err(e) => {
-            if std::env::var("AIC_DEBUG").is_ok() {
-                eprintln!("  [debug] EXIF: {}", e);
+    // EXIF detector (images or unknown non-MP4 MIME types)
+    let is_image = is_image_mime(mime);
+    if !is_mp4 && (is_image || mime.is_none()) {
+        #[cfg(test)]
+        record_call(|c| c.exif += 1);
+        match exif::detect(path) {
+            Ok(sigs) => signals.extend(sigs),
+            Err(e) => {
+                if std::env::var("AIC_DEBUG").is_ok() {
+                    eprintln!("  [debug] EXIF: {}", e);
+                }
             }
         }
     }
@@ -518,7 +542,6 @@ pub fn run_all_detectors(path: &Path, deep: bool) -> FileReport {
 
     // Watermark detector — pixel-level analysis
     let is_video = is_video_mime(mime);
-    let is_image = is_image_mime(mime);
 
     if deep || signals.is_empty() {
         if is_video {
@@ -591,6 +614,8 @@ mod tests {
                 mp4: 0,
                 id3: 0,
                 wav: 0,
+                xmp_raw: 1,
+                exif: 1,
                 audio_spectral: 0,
                 image_open: 1,
             }
@@ -606,6 +631,8 @@ mod tests {
                 mp4: 0,
                 id3: 0,
                 wav: 0,
+                xmp_raw: 1,
+                exif: 1,
                 audio_spectral: 0,
                 image_open: 1,
             }
@@ -641,6 +668,8 @@ mod tests {
                 mp4: 1,
                 id3: 0,
                 wav: 0,
+                xmp_raw: 0,
+                exif: 0,
                 audio_spectral: 0,
                 image_open: 0,
             }
@@ -662,5 +691,115 @@ mod tests {
         assert!(!is_isobmff_mime(Some("image/jpeg")));
         assert!(!is_isobmff_mime(Some("image/png")));
         assert!(!is_isobmff_mime(None));
+    }
+
+    #[test]
+    fn test_non_image_containers_skip_exif_and_raw_xmp() {
+        let dir = tempfile::tempdir().unwrap();
+
+        // 1. MP4 with trailing XMP uuid box: detects XMP via container parser, skips exif and raw xmp::detect
+        let mp4_path = dir.path().join("clip.mp4");
+        let xmp_xml = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description xmp:CreatorTool="Runway Gen-3"/></rdf:RDF></x:xmpmeta>"#;
+        let xmp_uuid: [u8; 16] = [
+            0xbe, 0x7a, 0xcf, 0xcb, 0x97, 0xa9, 0x42, 0xe8, 0x9c, 0x71, 0x99, 0x94, 0x91, 0xe3,
+            0xaf, 0xac,
+        ];
+        let mut mp4 = Vec::new();
+        let ftyp_payload = b"isom\0\0\0\0isommp42";
+        mp4.extend_from_slice(&((8 + ftyp_payload.len()) as u32).to_be_bytes());
+        mp4.extend_from_slice(b"ftyp");
+        mp4.extend_from_slice(ftyp_payload);
+        let mut uuid_payload = xmp_uuid.to_vec();
+        uuid_payload.extend_from_slice(xmp_xml.as_bytes());
+        mp4.extend_from_slice(&((8 + uuid_payload.len()) as u32).to_be_bytes());
+        mp4.extend_from_slice(b"uuid");
+        mp4.extend_from_slice(&uuid_payload);
+        std::fs::write(&mp4_path, &mp4).unwrap();
+
+        let mp4_report = run_all_detectors(&mp4_path, false);
+        assert_eq!(mp4_report.mime_type.as_deref(), Some("video/mp4"));
+        assert!(mp4_report
+            .signals
+            .iter()
+            .any(|s| matches!(s.source, SignalSource::Xmp) && s.tool.as_deref() == Some("runway")));
+        assert_eq!(
+            last_call_counts(),
+            DetectorCallCounts {
+                mp4: 1,
+                id3: 0,
+                wav: 0,
+                xmp_raw: 0,
+                exif: 0,
+                audio_spectral: 0,
+                image_open: 0,
+            }
+        );
+
+        // 2. WAV with _PMX XMP chunk: detects XMP via container parser, skips exif and raw xmp::detect
+        let wav_path = dir.path().join("voice.wav");
+        let wav_xmp = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description xmp:CreatorTool="Suno AI"/></rdf:RDF></x:xmpmeta>"#;
+        let wav_xmp_bytes = wav_xmp.as_bytes();
+        let data_size = 64u32;
+        let pmx_padded = ((wav_xmp_bytes.len() + 1) & !1) as u32;
+        let riff_size = 4 + (8 + 16) + (8 + data_size) + (8 + pmx_padded);
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&riff_size.to_le_bytes());
+        wav.extend_from_slice(b"WAVE");
+        wav.extend_from_slice(b"fmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&2u16.to_le_bytes()); // stereo
+        wav.extend_from_slice(&44100u32.to_le_bytes());
+        wav.extend_from_slice(&(44100u32 * 4).to_le_bytes());
+        wav.extend_from_slice(&4u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_size.to_le_bytes());
+        wav.resize(wav.len() + data_size as usize, 0);
+        wav.extend_from_slice(b"_PMX");
+        wav.extend_from_slice(&(wav_xmp_bytes.len() as u32).to_le_bytes());
+        wav.extend_from_slice(wav_xmp_bytes);
+        if wav_xmp_bytes.len() % 2 != 0 {
+            wav.push(0);
+        }
+        std::fs::write(&wav_path, &wav).unwrap();
+
+        let wav_report = run_all_detectors(&wav_path, false);
+        assert_eq!(wav_report.mime_type.as_deref(), Some("audio/x-wav"));
+        assert!(wav_report
+            .signals
+            .iter()
+            .any(|s| matches!(s.source, SignalSource::Xmp) && s.tool.as_deref() == Some("suno")));
+        assert_eq!(
+            last_call_counts(),
+            DetectorCallCounts {
+                mp4: 0,
+                id3: 0,
+                wav: 1,
+                xmp_raw: 0,
+                exif: 0,
+                audio_spectral: 0,
+                image_open: 0,
+            }
+        );
+
+        // 3. Unknown MIME (non-ftyp): still runs exif::detect and raw xmp::detect
+        let unknown_path = dir.path().join("unknown.dat");
+        std::fs::write(&unknown_path, b"plain arbitrary bytes").unwrap();
+        let unknown_report = run_all_detectors(&unknown_path, false);
+        assert_eq!(unknown_report.mime_type, None);
+        assert_eq!(
+            last_call_counts(),
+            DetectorCallCounts {
+                mp4: 0,
+                id3: 0,
+                wav: 0,
+                xmp_raw: 1,
+                exif: 1,
+                audio_spectral: 0,
+                image_open: 0,
+            }
+        );
     }
 }

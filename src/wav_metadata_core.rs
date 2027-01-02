@@ -16,6 +16,7 @@ pub(crate) struct WavFmt {
 pub(crate) struct WavHeader {
     pub fmt: WavFmt,
     pub info_entries: Vec<(String, String)>,
+    pub xmp_xml: Option<String>,
     pub pcm_start: u64,
     pub pcm_end: u64,
 }
@@ -78,6 +79,8 @@ pub(crate) fn parse_wav_reader<R: Read + Seek>(
 
     let mut fmt = None;
     let mut info_entries = Vec::new();
+    let mut xmp_xml = None;
+    let mut remaining_xmp_budget = crate::metadata_core::MAX_XMP_SCAN_BYTES as u64;
     let mut data_start = 0u64;
     let mut data_end = 0u64;
     let mut pos = 12u64;
@@ -113,6 +116,16 @@ pub(crate) fn parse_wav_reader<R: Read + Seek>(
                 reader.read_exact(&mut info_buf)?;
                 parse_info_subchunks(&info_buf, &mut info_entries);
             }
+        } else if chunk_id == b"_PMX"
+            && xmp_xml.is_none()
+            && actual_len > 0
+            && remaining_xmp_budget > 0
+        {
+            let xmp_len = actual_len.min(remaining_xmp_budget) as usize;
+            let mut xmp_buf = vec![0u8; xmp_len];
+            reader.read_exact(&mut xmp_buf)?;
+            remaining_xmp_budget = remaining_xmp_budget.saturating_sub(xmp_len as u64);
+            xmp_xml = crate::metadata_core::extract_xmp_xml(&xmp_buf);
         }
 
         let padded_size = chunk_size.saturating_add(1) & !1;
@@ -126,6 +139,7 @@ pub(crate) fn parse_wav_reader<R: Read + Seek>(
     Ok(fmt.map(|f| WavHeader {
         fmt: f,
         info_entries,
+        xmp_xml,
         pcm_start: data_start,
         pcm_end: data_end,
     }))

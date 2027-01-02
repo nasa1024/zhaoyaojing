@@ -4,16 +4,31 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use super::{Signal, SignalBuilder, SignalSource};
+use crate::aigc_core::MediaKind;
+use crate::metadata_core;
 use crate::mp4_metadata_core::{self, Mp4HitKind, Mp4MetadataHit};
 
 const MAX_MDAT_SCAN_BYTES: u64 = 1_048_576;
 const MAX_MOOV_BYTES: u64 = 64 * 1_048_576;
 
-#[derive(Default)]
 struct ParsedMp4 {
     has_ftyp: bool,
+    media_kind: MediaKind,
     ilst_entries: Vec<(String, String)>,
     mdat_prefix: Option<Vec<u8>>,
+    xmp_xml: Option<String>,
+}
+
+impl Default for ParsedMp4 {
+    fn default() -> Self {
+        Self {
+            has_ftyp: false,
+            media_kind: MediaKind::Image,
+            ilst_entries: Vec::new(),
+            mdat_prefix: None,
+            xmp_xml: None,
+        }
+    }
 }
 
 /// Fast check for an `ftyp` box within the first 64 bytes of a file.
@@ -34,6 +49,7 @@ fn parse_mp4_reader<R: Read + Seek>(reader: &mut R, read_mdat: bool) -> Result<P
 
     let mut parsed = ParsedMp4::default();
     let mut found_moov = false;
+    let mut remaining_xmp_budget = metadata_core::MAX_XMP_SCAN_BYTES as u64;
     let mut pos: u64 = 0;
 
     while pos + 8 <= file_len {
@@ -75,12 +91,32 @@ fn parse_mp4_reader<R: Read + Seek>(reader: &mut R, read_mdat: bool) -> Result<P
 
         if &box_type == b"ftyp" && pos + 8 <= 64 {
             parsed.has_ftyp = true;
+            if box_end.saturating_sub(content_start) >= 4 {
+                let mut brand = [0u8; 4];
+                reader.read_exact(&mut brand)?;
+                parsed.media_kind = MediaKind::from_ftyp_brand(&brand);
+            }
         } else if &box_type == b"moov" && !found_moov && content_start < box_end {
             let moov_len = (box_end - content_start).min(MAX_MOOV_BYTES) as usize;
             let mut moov_buf = vec![0u8; moov_len];
             reader.read_exact(&mut moov_buf)?;
             parsed.ilst_entries = mp4_metadata_core::extract_ilst_entries_from_moov(&moov_buf);
+            if parsed.xmp_xml.is_none() && remaining_xmp_budget > 0 {
+                let xmp_scan_len = moov_buf.len().min(remaining_xmp_budget as usize);
+                remaining_xmp_budget = remaining_xmp_budget.saturating_sub(xmp_scan_len as u64);
+                parsed.xmp_xml = metadata_core::extract_xmp_xml(&moov_buf[..xmp_scan_len]);
+            }
             found_moov = true;
+        } else if (&box_type == b"uuid" || &box_type == b"meta")
+            && parsed.xmp_xml.is_none()
+            && remaining_xmp_budget > 0
+            && content_start < box_end
+        {
+            let to_read = (box_end - content_start).min(remaining_xmp_budget) as usize;
+            let mut box_buf = vec![0u8; to_read];
+            reader.read_exact(&mut box_buf)?;
+            remaining_xmp_budget = remaining_xmp_budget.saturating_sub(to_read as u64);
+            parsed.xmp_xml = metadata_core::extract_xmp_xml(&box_buf);
         } else if &box_type == b"mdat"
             && read_mdat
             && parsed.mdat_prefix.is_none()
@@ -90,10 +126,6 @@ fn parse_mp4_reader<R: Read + Seek>(reader: &mut R, read_mdat: bool) -> Result<P
             let mut mdat_buf = vec![0u8; to_read];
             reader.read_exact(&mut mdat_buf)?;
             parsed.mdat_prefix = Some(mdat_buf);
-        }
-
-        if parsed.has_ftyp && found_moov && (!read_mdat || parsed.mdat_prefix.is_some()) {
-            break;
         }
 
         pos = box_end;
@@ -117,9 +149,11 @@ pub fn detect_bytes(data: &[u8]) -> Vec<Signal> {
 pub struct Mp4DetectionResult {
     pub signals: Vec<Signal>,
     pub software_info: Vec<(String, String)>,
+    pub xmp_xml: Option<String>,
+    pub(crate) media_kind: MediaKind,
 }
 
-/// Parse an MP4 file once and return both AI signals and informational software entries.
+/// Parse an MP4 file once and return AI signals, informational software entries, and any container XMP.
 pub fn detect_with_software(path: &Path) -> Result<Mp4DetectionResult> {
     let mut file = File::open(path)?;
     let parsed = parse_mp4_reader(&mut file, true)?;
@@ -127,6 +161,8 @@ pub fn detect_with_software(path: &Path) -> Result<Mp4DetectionResult> {
         return Ok(Mp4DetectionResult {
             signals: vec![],
             software_info: vec![],
+            xmp_xml: None,
+            media_kind: MediaKind::Image,
         });
     }
     let signals =
@@ -138,7 +174,16 @@ pub fn detect_with_software(path: &Path) -> Result<Mp4DetectionResult> {
     Ok(Mp4DetectionResult {
         signals,
         software_info,
+        xmp_xml: parsed.xmp_xml,
+        media_kind: parsed.media_kind,
     })
+}
+
+/// Extract XMP XML from ISOBMFF metadata boxes (`uuid`, `moov`, `meta`) without reading `mdat`.
+pub fn extract_xmp_xml(path: &Path) -> Result<Option<String>> {
+    let mut file = File::open(path)?;
+    let parsed = parse_mp4_reader(&mut file, false)?;
+    Ok(parsed.xmp_xml)
 }
 
 pub fn detect(path: &Path) -> Result<Vec<Signal>> {
@@ -422,5 +467,71 @@ mod tests {
         assert!(parsed.has_ftyp);
         assert_eq!(parsed.ilst_entries.len(), 1);
         assert_eq!(parsed.ilst_entries[0].1, "Runway Gen-3");
+    }
+
+    #[test]
+    fn test_parse_mp4_reader_extracts_uuid_xmp_without_reading_mdat() {
+        let xmp_uuid: [u8; 16] = [
+            0xbe, 0x7a, 0xcf, 0xcb, 0x97, 0xa9, 0x42, 0xe8, 0x9c, 0x71, 0x99, 0x94, 0x91, 0xe3,
+            0xaf, 0xac,
+        ];
+        let xmp_xml = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description xmp:CreatorTool="Midjourney"/></rdf:RDF></x:xmpmeta>"#;
+        let mut uuid_payload = xmp_uuid.to_vec();
+        uuid_payload.extend_from_slice(xmp_xml.as_bytes());
+
+        let mdat_payload = vec![b'<'; 12 * 1_048_576];
+        let mut mp4 = mp4_with_box(b"ftyp", b"isom\0\0\0\0isommp42");
+        mp4.extend_from_slice(&mp4_with_box(b"mdat", &mdat_payload));
+        mp4.extend_from_slice(&mp4_with_box(b"uuid", &uuid_payload));
+
+        let mut reader = CountingReader {
+            inner: std::io::Cursor::new(&mp4),
+            bytes_read: 0,
+        };
+        let parsed = parse_mp4_reader(&mut reader, false).unwrap();
+        assert!(parsed.has_ftyp);
+        assert_eq!(parsed.media_kind, MediaKind::Video);
+        assert_eq!(parsed.xmp_xml.as_deref(), Some(xmp_xml));
+        assert!(
+            reader.bytes_read < 4096,
+            "Expected MP4 XMP extraction to skip 12 MiB mdat, read {} bytes",
+            reader.bytes_read
+        );
+
+        assert_eq!(
+            mp4_metadata_core::extract_xmp_xml(&mp4).as_deref(),
+            Some(xmp_xml)
+        );
+    }
+
+    #[test]
+    fn test_parse_mp4_reader_extracts_moov_xmp_without_reading_mdat() {
+        let xmp_xml = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description xmp:CreatorTool="Runway Gen-3"/></rdf:RDF></x:xmpmeta>"#;
+        let xmp_box = mp4_with_box(b"XMP_", xmp_xml.as_bytes());
+        let udta_box = mp4_with_box(b"udta", &xmp_box);
+        let moov_box = mp4_with_box(b"moov", &udta_box);
+
+        let mdat_payload = vec![b'<'; 12 * 1_048_576];
+        let mut mp4 = mp4_with_box(b"ftyp", b"isom\0\0\0\0isommp42");
+        mp4.extend_from_slice(&mp4_with_box(b"mdat", &mdat_payload));
+        mp4.extend_from_slice(&moov_box);
+
+        let mut reader = CountingReader {
+            inner: std::io::Cursor::new(&mp4),
+            bytes_read: 0,
+        };
+        let parsed = parse_mp4_reader(&mut reader, false).unwrap();
+        assert!(parsed.has_ftyp);
+        assert_eq!(parsed.xmp_xml.as_deref(), Some(xmp_xml));
+        assert!(
+            reader.bytes_read < 4096,
+            "Expected MP4 moov XMP extraction to skip 12 MiB mdat, read {} bytes",
+            reader.bytes_read
+        );
+
+        assert_eq!(
+            mp4_metadata_core::extract_xmp_xml(&mp4).as_deref(),
+            Some(xmp_xml)
+        );
     }
 }

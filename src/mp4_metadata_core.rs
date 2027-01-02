@@ -240,6 +240,33 @@ pub(crate) fn uuid_boxes<'a>(data: &'a [u8], id: &[u8; 16]) -> Vec<&'a [u8]> {
         .collect()
 }
 
+/// Extract XMP XML from ISOBMFF metadata boxes (`uuid`, `moov`, `meta`) while skipping `mdat`.
+#[allow(dead_code)]
+pub(crate) fn extract_xmp_xml(data: &[u8]) -> Option<String> {
+    if !is_mp4_like(data) {
+        return None;
+    }
+
+    let mut remaining_budget = crate::metadata_core::MAX_XMP_SCAN_BYTES;
+    for item in find_boxes(data, 0, data.len()) {
+        if remaining_budget == 0 {
+            break;
+        }
+        if !matches!(&item.box_type, b"uuid" | b"moov" | b"meta") {
+            continue;
+        }
+        let Some(payload) = data.get(item.content_start..item.box_end) else {
+            continue;
+        };
+        let scan_len = payload.len().min(remaining_budget);
+        remaining_budget = remaining_budget.saturating_sub(scan_len);
+        if let Some(xml) = crate::metadata_core::extract_xmp_xml(&payload[..scan_len]) {
+            return Some(xml);
+        }
+    }
+    None
+}
+
 fn box_type_to_string(box_type: &[u8; 4]) -> String {
     box_type.iter().map(|&b| b as char).collect()
 }

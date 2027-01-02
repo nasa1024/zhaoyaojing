@@ -7,7 +7,8 @@ use crate::{
     known_tools, png_text_core,
 };
 
-const XMP_SCAN_LIMIT: usize = 10 * 1_048_576;
+pub(crate) const MAX_XMP_SCAN_BYTES: usize = 10 * 1_048_576;
+const XMP_SCAN_LIMIT: usize = MAX_XMP_SCAN_BYTES;
 
 /// IPTC DigitalSourceType URIs/names that indicate AI generation.
 pub(crate) const AI_SOURCE_TYPES: &[(&str, &str)] = &[
@@ -194,28 +195,8 @@ fn slice_valid_xmp(data: &[u8], start: usize, end_tag: &[u8]) -> Option<String> 
 
 /// Extract raw XMP XML from a file's bytes.
 pub(crate) fn extract_xmp_xml(data: &[u8]) -> Option<String> {
-    let mut first_starts: [Option<usize>; 3] = [None; 3];
-
-    for pos in memchr::memchr_iter(b'<', data) {
-        let tail = &data[pos..];
-        if first_starts[0].is_none() && tail.starts_with(XMP_PATTERNS[0].0) {
-            first_starts[0] = Some(pos);
-            if let Some(xml) = slice_valid_xmp(data, pos, XMP_PATTERNS[0].1) {
-                return Some(xml);
-            }
-        } else if first_starts[1].is_none() && tail.starts_with(XMP_PATTERNS[1].0) {
-            first_starts[1] = Some(pos);
-        } else if first_starts[2].is_none() && tail.starts_with(XMP_PATTERNS[2].0) {
-            first_starts[2] = Some(pos);
-        }
-
-        if first_starts.iter().all(Option::is_some) {
-            break;
-        }
-    }
-
-    for (start, (_, end_tag)) in first_starts[1..].iter().zip(&XMP_PATTERNS[1..]) {
-        if let Some(start) = *start {
+    for (start_tag, end_tag) in XMP_PATTERNS {
+        if let Some(start) = memchr::memmem::find(data, start_tag) {
             if let Some(xml) = slice_valid_xmp(data, start, end_tag) {
                 return Some(xml);
             }
@@ -364,6 +345,62 @@ fn decode_xml_reference(name: &str) -> Option<char> {
     })
 }
 
+/// Detect AI signals from an already-extracted XMP XML packet.
+pub(crate) fn detect_xmp_xml(xml: &str, media_kind: MediaKind) -> Vec<XmpHit> {
+    let mut hits = Vec::new();
+
+    if let Some(value) = extract_tc260_aigc(xml) {
+        if let Some(label) = aigc_core::parse(&value).filter(AigcLabel::is_ai) {
+            hits.push(XmpHit::AigcLabel {
+                value,
+                attribution: aigc_core::attribute(&label, media_kind),
+                produce_id: label.produce_id,
+            });
+        }
+    }
+
+    if let Some(value) = extract_xmp_property(xml, "DigitalSourceType") {
+        for &(name, pattern) in AI_SOURCE_TYPES {
+            if value.contains(pattern) {
+                hits.push(XmpHit::DigitalSourceType {
+                    source_type: name,
+                    value,
+                });
+                break;
+            }
+        }
+    }
+
+    if let Some(value) = extract_xmp_property(xml, "AISystemUsed") {
+        let tool = known_tools::match_ai_tool(&value).map(|s| s.to_string());
+        hits.push(XmpHit::AiSystemUsed { value, tool });
+    }
+
+    if let Some(value) = extract_xmp_property(xml, "AIPromptInformation") {
+        hits.push(XmpHit::AiPromptInformation { value });
+    }
+
+    if let Some(value) = extract_xmp_property(xml, "CreatorTool") {
+        if let Some(tool_name) = known_tools::match_ai_tool(&value) {
+            hits.push(XmpHit::CreatorTool {
+                value,
+                tool: tool_name.to_string(),
+            });
+        }
+    }
+
+    if let Some(value) = extract_xmp_property(xml, "Credit") {
+        if let Some(tool_name) = known_tools::match_ai_tool(&value) {
+            hits.push(XmpHit::Credit {
+                value,
+                tool: tool_name.to_string(),
+            });
+        }
+    }
+
+    hits
+}
+
 /// Detect AI signals from XMP/IPTC metadata embedded in raw bytes.
 pub(crate) fn detect_xmp(data: &[u8]) -> Vec<XmpHit> {
     let search_data = if data.len() > XMP_SCAN_LIMIT {
@@ -376,58 +413,7 @@ pub(crate) fn detect_xmp(data: &[u8]) -> Vec<XmpHit> {
         return Vec::new();
     };
 
-    let mut hits = Vec::new();
-
-    if let Some(value) = extract_tc260_aigc(&xml) {
-        if let Some(label) = aigc_core::parse(&value).filter(AigcLabel::is_ai) {
-            hits.push(XmpHit::AigcLabel {
-                value,
-                attribution: aigc_core::attribute(&label, MediaKind::sniff(data)),
-                produce_id: label.produce_id,
-            });
-        }
-    }
-
-    if let Some(value) = extract_xmp_property(&xml, "DigitalSourceType") {
-        for &(name, pattern) in AI_SOURCE_TYPES {
-            if value.contains(pattern) {
-                hits.push(XmpHit::DigitalSourceType {
-                    source_type: name,
-                    value,
-                });
-                break;
-            }
-        }
-    }
-
-    if let Some(value) = extract_xmp_property(&xml, "AISystemUsed") {
-        let tool = known_tools::match_ai_tool(&value).map(|s| s.to_string());
-        hits.push(XmpHit::AiSystemUsed { value, tool });
-    }
-
-    if let Some(value) = extract_xmp_property(&xml, "AIPromptInformation") {
-        hits.push(XmpHit::AiPromptInformation { value });
-    }
-
-    if let Some(value) = extract_xmp_property(&xml, "CreatorTool") {
-        if let Some(tool_name) = known_tools::match_ai_tool(&value) {
-            hits.push(XmpHit::CreatorTool {
-                value,
-                tool: tool_name.to_string(),
-            });
-        }
-    }
-
-    if let Some(value) = extract_xmp_property(&xml, "Credit") {
-        if let Some(tool_name) = known_tools::match_ai_tool(&value) {
-            hits.push(XmpHit::Credit {
-                value,
-                tool: tool_name.to_string(),
-            });
-        }
-    }
-
-    hits
+    detect_xmp_xml(&xml, MediaKind::sniff(data))
 }
 
 /// Dump known XMP AI properties from raw bytes.
@@ -478,13 +464,8 @@ pub(crate) fn detect_exif(data: &[u8]) -> Vec<ExifHit> {
     detect_exif_from_reader(&mut cursor)
 }
 
-/// Detect AI signals from EXIF metadata read from a buffered seekable stream.
-pub(crate) fn detect_exif_from_reader<R: BufRead + Seek>(reader: &mut R) -> Vec<ExifHit> {
-    let exif = match Reader::new().read_from_container(reader) {
-        Ok(exif) => exif,
-        Err(_) => return Vec::new(),
-    };
-
+/// Detect AI signals from an already-parsed `exif::Exif` container.
+pub(crate) fn detect_exif_parsed(exif: &exif::Exif) -> Vec<ExifHit> {
     let mut hits = Vec::new();
     let mut software_matched = false;
 
@@ -560,30 +541,44 @@ pub(crate) fn detect_exif_from_reader<R: BufRead + Seek>(reader: &mut R) -> Vec<
     hits
 }
 
+/// Detect AI signals from EXIF metadata read from a buffered seekable stream.
+pub(crate) fn detect_exif_from_reader<R: BufRead + Seek>(reader: &mut R) -> Vec<ExifHit> {
+    let exif = match Reader::new().read_from_container(reader) {
+        Ok(exif) => exif,
+        Err(_) => return Vec::new(),
+    };
+
+    detect_exif_parsed(&exif)
+}
+
+/// Detect AI tool references in already-parsed PNG text chunks (`tEXt`, `zTXt`, `iTXt`).
+pub(crate) fn detect_png_text_chunks(chunks: &[png_text_core::PngTextChunk]) -> Vec<PngTextHit> {
+    let mut hits = Vec::new();
+    for chunk in chunks {
+        let is_relevant = PNG_RELEVANT_KEYWORDS
+            .iter()
+            .any(|entry| chunk.keyword.eq_ignore_ascii_case(entry));
+        if !is_relevant {
+            continue;
+        }
+        if let Some(tool_name) = known_tools::match_ai_tool(&chunk.value) {
+            hits.push(PngTextHit {
+                keyword: chunk.keyword.clone(),
+                value: chunk.value.clone(),
+                tool: tool_name.to_string(),
+            });
+        }
+    }
+    hits
+}
+
 /// Detect AI tool references in PNG text chunks (`tEXt`, `zTXt`, `iTXt`).
 pub(crate) fn detect_png_text(bytes: &[u8]) -> Vec<PngTextHit> {
     if bytes.len() < 8 || &bytes[..8] != b"\x89PNG\r\n\x1a\n" {
         return Vec::new();
     }
     let (chunks, _) = png_text_core::parse_png_text_chunks(bytes);
-    let mut hits = Vec::new();
-    for chunk in chunks {
-        let keyword_lower = chunk.keyword.to_lowercase();
-        let is_relevant = PNG_RELEVANT_KEYWORDS
-            .iter()
-            .any(|entry| keyword_lower == entry.to_lowercase());
-        if !is_relevant {
-            continue;
-        }
-        if let Some(tool_name) = known_tools::match_ai_tool(&chunk.value) {
-            hits.push(PngTextHit {
-                keyword: chunk.keyword,
-                value: chunk.value,
-                tool: tool_name.to_string(),
-            });
-        }
-    }
-    hits
+    detect_png_text_chunks(&chunks)
 }
 
 #[cfg(test)]
@@ -925,5 +920,36 @@ mod tests {
             extract_xmp_xml(rdf_before_xmpmeta).as_deref(),
             Some("<xmpmeta>mid</xmpmeta>")
         );
+    }
+
+    #[test]
+    fn test_parsed_helpers_match_raw_detectors() {
+        let xml = concat!(
+            r#"<x:xmpmeta xmlns:x="adobe:ns:meta/">"#,
+            r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">"#,
+            r#"<rdf:Description xmp:CreatorTool="Adobe Firefly"/>"#,
+            r#"</rdf:RDF></x:xmpmeta>"#
+        );
+        let raw_xmp = [b"\x89PNG\r\n\x1a\n".as_slice(), xml.as_bytes()].concat();
+        assert_eq!(
+            detect_xmp_xml(xml, MediaKind::sniff(&raw_xmp)),
+            detect_xmp(&raw_xmp)
+        );
+
+        let jpeg = build_minimal_jpeg_with_image_description(
+            r#"{"AIGC":{"Label":"1","ContentProducer":"001191110000802100433B999"}}"#,
+        );
+        let parsed_exif = Reader::new()
+            .read_from_container(&mut Cursor::new(&jpeg))
+            .unwrap();
+        assert_eq!(detect_exif_parsed(&parsed_exif), detect_exif(&jpeg));
+
+        let mut ztxt_chunk = b"parameters\0".to_vec();
+        ztxt_chunk.push(0);
+        ztxt_chunk.extend_from_slice(&zlib_compress("Generated by Stable Diffusion XL"));
+        let png = build_png(&[(b"zTXt", ztxt_chunk)]);
+        let (chunks, warnings) = png_text_core::parse_png_text_chunks(&png);
+        assert!(warnings.is_empty());
+        assert_eq!(detect_png_text_chunks(&chunks), detect_png_text(&png));
     }
 }
