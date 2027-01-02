@@ -93,10 +93,15 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
           components: clippy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: taiki-e/install-action@wasm-pack
       - uses: Swatinem/rust-cache@v2
         with:
           key: wasm32
       - run: cargo clippy --target wasm32-unknown-unknown --lib -- -D warnings
+      - run: wasm-pack test --node
 
   test:
     timeout-minutes: 25
