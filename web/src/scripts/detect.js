@@ -35,7 +35,7 @@ import {
   bindPageHideCleanup,
   renderMediaThumbHtml,
 } from './preview-manager.js';
-import { runWithFocusHandoff } from './focus-handoff.js';
+import { restoreFocusAfterRender, runWithFocusHandoff } from './focus-handoff.js';
 import { publicScriptUrl } from '../config/public-scripts.js';
 
 const i18nModuleUrl = publicScriptUrl('i18n.js');
@@ -755,19 +755,40 @@ export function initDetector() {
     if (removeBtn) {
       const idx = Number.parseInt(removeBtn.dataset.removeIndex || '-1', 10);
       if (idx >= 0 && idx < selectedFiles.length) {
-        selectedFiles = selectedFiles.filter((_, i) => i !== idx);
-        fileInput.value = '';
-        renderSelectedFiles(selectedFiles);
-        syncAnalyzeButton();
+        runWithFocusHandoff({
+          controls: [removeBtn, fileMetaEl],
+          fallbacks: [
+            () => {
+              const remaining = fileMetaEl.querySelectorAll('.file-chip-remove');
+              if (!remaining.length) return null;
+              return remaining[Math.min(idx, remaining.length - 1)] || null;
+            },
+            analyzeBtn,
+            uploadZoneEl,
+            fileInput,
+          ],
+          update: () => {
+            selectedFiles = selectedFiles.filter((_, i) => i !== idx);
+            fileInput.value = '';
+            renderSelectedFiles(selectedFiles);
+            syncAnalyzeButton();
+          },
+        });
       }
       return;
     }
     const clearBtn = event.target?.closest?.('.queue-clear-btn');
     if (clearBtn) {
-      selectedFiles = [];
-      fileInput.value = '';
-      renderSelectedFiles(selectedFiles);
-      syncAnalyzeButton();
+      runWithFocusHandoff({
+        controls: [clearBtn, fileMetaEl],
+        fallbacks: [uploadZoneEl, fileInput, urlInputEl],
+        update: () => {
+          selectedFiles = [];
+          fileInput.value = '';
+          renderSelectedFiles(selectedFiles);
+          syncAnalyzeButton();
+        },
+      });
     }
   });
 
@@ -1023,6 +1044,32 @@ export function initDetector() {
       const remainingFailed = results.filter((entry) => entry.error || !entry.report).length;
       return preserved === 'error' && remainingFailed === 0 ? 'all' : preserved;
     };
+    const buildRetryPostRenderTargets = () => {
+      const primaryIdx = targetIndices.length === 1 ? targetIndices[0] : null;
+      return [
+        ...(primaryIdx !== null
+          ? [
+              () =>
+                reportEl.querySelector(
+                  `.batch-item[data-batch-idx="${primaryIdx}"] .batch-retry-item-btn:not(:disabled)`,
+                ),
+            ]
+          : []),
+        () => reportEl.querySelector('.batch-retry-failed-btn:not(:disabled)'),
+        () => reportEl.querySelector('.batch-retry-item-btn:not(:disabled)'),
+        () => reportEl.querySelector('[data-single-retry]:not(:disabled)'),
+        () => statusEl?.querySelector('.status-retry-btn:not(:disabled)'),
+        ...(primaryIdx !== null
+          ? [() => reportEl.querySelector(`.batch-item[data-batch-idx="${primaryIdx}"] summary`)]
+          : []),
+        () =>
+          reportEl.querySelector(
+            '.frame-timeline-pill:not(:disabled), #share-btn:not(:disabled), .batch-item summary',
+          ),
+        () => makeProgrammaticFocusTarget(reportEl),
+      ];
+    };
+    let postRenderTargets = null;
 
     try {
       isAnalyzing = true;
@@ -1071,6 +1118,7 @@ export function initDetector() {
       }
 
       renderReports(results, { filter: resolveNextFilter(), flash: true });
+      postRenderTargets = buildRetryPostRenderTargets();
       if (newlySucceeded.length > 0) {
         saveHistory(newlySucceeded);
         refreshHistory();
@@ -1101,10 +1149,26 @@ export function initDetector() {
         retryLabel: t(retryKey) || t('status.retry') || 'Retry',
         onRetry: () => retryFailedEntries(results, targetIndices),
       });
+      postRenderTargets = [
+        () => statusEl?.querySelector('.status-retry-btn:not(:disabled)'),
+        ...buildRetryPostRenderTargets(),
+      ];
     } finally {
       if (activeAbortController === controller) activeAbortController = null;
       isAnalyzing = false;
-      syncAnalyzeButton();
+      syncAnalyzeButton(
+        postRenderTargets
+          ? {
+              focusFallbacks: [...postRenderTargets, analyzeBtn, urlInputEl, urlLoadBtn, fileInput],
+            }
+          : undefined,
+      );
+      if (postRenderTargets) {
+        restoreFocusAfterRender({
+          anchors: [cancelBtn],
+          targets: postRenderTargets,
+        });
+      }
       runPendingSharedSync();
     }
   }
@@ -1114,6 +1178,17 @@ export function initDetector() {
     const controller = new AbortController();
     activeAbortController = controller;
     const { signal } = controller;
+    const buildTimelineTargets = ({ preferStatusRetry = false } = {}) => {
+      const timelineTargets = [
+        () => reportEl.querySelector('.frame-timeline-pill:not(:disabled)'),
+        () => makeProgrammaticFocusTarget(reportEl.querySelector('.frame-timeline')),
+        () => makeProgrammaticFocusTarget(reportEl),
+      ];
+      return preferStatusRetry
+        ? [() => statusEl?.querySelector('.status-retry-btn:not(:disabled)'), ...timelineTargets]
+        : timelineTargets;
+    };
+    let postRenderTargets = null;
 
     try {
       isAnalyzing = true;
@@ -1160,8 +1235,10 @@ export function initDetector() {
           retryLabel: t('video.retry_frames'),
           onRetry: () => retryVideoFrames(results),
         });
+        postRenderTargets = buildTimelineTargets({ preferStatusRetry: true });
       } else {
         setStatus(t('status.done'));
+        postRenderTargets = buildTimelineTargets();
       }
     } catch (error) {
       if (isAbortError(error) || signal.aborted) {
@@ -1180,21 +1257,47 @@ export function initDetector() {
         retryLabel: t('video.retry_frames'),
         onRetry: () => retryVideoFrames(results),
       });
+      postRenderTargets = buildTimelineTargets({ preferStatusRetry: true });
     } finally {
       if (activeAbortController === controller) activeAbortController = null;
       isAnalyzing = false;
-      syncAnalyzeButton();
+      syncAnalyzeButton(
+        postRenderTargets
+          ? {
+              focusFallbacks: [...postRenderTargets, analyzeBtn, urlInputEl, urlLoadBtn, fileInput],
+            }
+          : undefined,
+      );
+      if (postRenderTargets) {
+        restoreFocusAfterRender({
+          anchors: [cancelBtn],
+          targets: postRenderTargets,
+        });
+      }
       runPendingSharedSync();
     }
   }
 
-  async function runManualVideoFrameAnalysis(targetResults, targetIndex = 0) {
+  async function runManualVideoFrameAnalysis(targetResults, targetIndex = 0, triggerBtn = null) {
     if (isAnalyzing) return;
     const entry = targetResults?.[targetIndex];
     if (!entry?.file) return;
     const controller = new AbortController();
     activeAbortController = controller;
     const { signal } = controller;
+    const getTimelineScope = () =>
+      reportEl.querySelector(`.batch-item[data-batch-idx="${targetIndex}"]`) || reportEl;
+    const buildManualTimelineTargets = ({ preferStatusRetry = false } = {}) => {
+      const timelineTargets = [
+        () => getTimelineScope().querySelector('.frame-timeline-pill:not(:disabled)'),
+        () => makeProgrammaticFocusTarget(getTimelineScope().querySelector('.frame-timeline')),
+        () => makeProgrammaticFocusTarget(reportEl),
+      ];
+      return preferStatusRetry
+        ? [() => statusEl?.querySelector('.status-retry-btn:not(:disabled)'), ...timelineTargets]
+        : timelineTargets;
+    };
+    let postRenderTargets = null;
 
     try {
       isAnalyzing = true;
@@ -1217,11 +1320,16 @@ export function initDetector() {
 
       const preservedFilter = activeViewState.mode === 'batch' ? activeViewState.filter : 'all';
       renderReports(targetResults, { filter: preservedFilter, flash: true });
+      postRenderTargets = buildManualTimelineTargets();
       saveHistory([entry]);
       refreshHistory();
       setStatus(t('status.done'));
     } catch (error) {
       if (isAbortError(error) || signal.aborted) {
+        if (triggerBtn?.isConnected) {
+          triggerBtn.removeAttribute('aria-disabled');
+          triggerBtn.textContent = t('video.timeline.run_frames') || '执行视频帧抽样';
+        }
         setStatus(t('status.cancelled'), { messageKey: 'status.cancelled' });
         ga('analysis_cancelled', {
           file_count: 1,
@@ -1244,10 +1352,23 @@ export function initDetector() {
         retryLabel: t('video.retry_frames'),
         onRetry: () => retryVideoFrames(targetResults),
       });
+      postRenderTargets = buildManualTimelineTargets({ preferStatusRetry: true });
     } finally {
       if (activeAbortController === controller) activeAbortController = null;
       isAnalyzing = false;
-      syncAnalyzeButton();
+      syncAnalyzeButton(
+        postRenderTargets
+          ? {
+              focusFallbacks: [...postRenderTargets, analyzeBtn, urlInputEl, urlLoadBtn, fileInput],
+            }
+          : undefined,
+      );
+      if (postRenderTargets) {
+        restoreFocusAfterRender({
+          anchors: [cancelBtn],
+          targets: postRenderTargets,
+        });
+      }
       runPendingSharedSync();
     }
   }
@@ -1815,7 +1936,7 @@ export function initDetector() {
         preview: activeViewState.preview || null,
         checkedAt: activeViewState.checkedAt,
         onRunFrameSampling: canRunManualFrames
-          ? () => runManualVideoFrameAnalysis([activeViewState.entry], 0)
+          ? (runBtn) => runManualVideoFrameAnalysis([activeViewState.entry], 0, runBtn)
           : null,
       });
       return;
@@ -1977,7 +2098,7 @@ export function initDetector() {
         preview,
         checkedAt: r.checkedAt,
         onRunFrameSampling: canRunManualFrames
-          ? () => runManualVideoFrameAnalysis(results, i)
+          ? (runBtn) => runManualVideoFrameAnalysis(results, i, runBtn)
           : null,
       });
     });
@@ -2226,6 +2347,14 @@ export function initDetector() {
   }
 
   // ─── Utils ───────────────────────────────────────────────────────
+  function makeProgrammaticFocusTarget(el) {
+    if (!el) return null;
+    if (typeof el.hasAttribute === 'function' && !el.hasAttribute('tabindex')) {
+      el.setAttribute('tabindex', '-1');
+    }
+    return el;
+  }
+
   function syncQueueControls() {
     const busy = isAnalyzing || isFetchingUrl;
     fileMetaEl.querySelectorAll('.file-chip-remove, .queue-clear-btn').forEach((btn) => {
@@ -2236,7 +2365,7 @@ export function initDetector() {
   function syncRetryControls() {
     reportEl
       .querySelectorAll(
-        '.batch-retry-item-btn, .batch-retry-failed-btn, [data-single-retry], [data-single-choose]',
+        '.batch-retry-item-btn, .batch-retry-failed-btn, [data-single-retry], [data-single-choose], .frame-timeline-run-btn',
       )
       .forEach((btn) => {
         btn.disabled = isAnalyzing;
@@ -2248,9 +2377,13 @@ export function initDetector() {
 
   function syncAnalyzeButton({ focusFallbacks } = {}) {
     const busy = isAnalyzing || isFetchingUrl;
-    const fallbacks = focusFallbacks || [analyzeBtn, urlInputEl, urlLoadBtn, fileInput];
+    const fallbacks =
+      focusFallbacks ||
+      (busy
+        ? [cancelBtn, analyzeBtn, urlInputEl, urlLoadBtn, fileInput]
+        : [analyzeBtn, urlInputEl, urlLoadBtn, fileInput]);
     runWithFocusHandoff({
-      control: cancelBtn,
+      controls: [cancelBtn, reportEl, statusEl, fileMetaEl],
       fallbacks,
       update: () => {
         analyzeBtn.disabled = !selectedFiles.length || busy;
