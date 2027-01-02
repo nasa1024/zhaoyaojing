@@ -107,6 +107,7 @@
     "provTruncated": "階層の深さ上限に達したため省略されました",
     "provActionsCount": "件のアクション",
     "provIngredientsCount": "件の素材",
+    "provUnknown": "未検証",
     "provRelationships": {
       "parentOf": "親素材",
       "componentOf": "構成素材",

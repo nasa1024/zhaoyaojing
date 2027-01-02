@@ -107,6 +107,7 @@
     "provTruncated": "최대 중첩 깊이에 도달해 하위 소재를 생략했습니다",
     "provActionsCount": "개 작업",
     "provIngredientsCount": "개 소재",
+    "provUnknown": "미검증",
     "provRelationships": {
       "parentOf": "상위 원본",
       "componentOf": "구성 요소",
