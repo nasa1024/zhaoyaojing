@@ -8,6 +8,7 @@ use std::io::Cursor;
 use wasm_bindgen::prelude::*;
 
 use crate::{
+    aigc_core::MediaKind,
     attribution_core::{
         self, Attribution, AttributionScope, Evidence, EvidenceKind, EvidenceLevel, SignalView,
         DETAIL_C2PA_VALIDATION, DETAIL_PRODUCT_ALIAS,
@@ -16,7 +17,7 @@ use crate::{
     c2pa_core::{C2paHit, C2paHitKind},
     id3_metadata_core::{self, Id3Hit, Id3HitKind},
     known_tools,
-    metadata_core::{self, ExifHit, XmpHit},
+    metadata_core::{self, ExifHit, PngTextHit, XmpHit},
     mp4_metadata_core::{self, CoreConfidence, Mp4HitKind, Mp4MetadataHit},
     png_text_core::{self, PngTextChunk},
     watermark_core::{self, InvisibleWatermarkHit, VisibleWatermarkHit, WatermarkConfidence},
@@ -24,6 +25,39 @@ use crate::{
     web_c2pa,
     web_c2pa_verify::{self, Provenance},
 };
+
+#[cfg(test)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+struct InspectorParseCounts {
+    exif: usize,
+    xmp: usize,
+    png: usize,
+}
+
+#[cfg(test)]
+thread_local! {
+    static INSPECTOR_PARSE_COUNTS: std::cell::Cell<InspectorParseCounts> =
+        std::cell::Cell::new(InspectorParseCounts::default());
+}
+
+#[cfg(test)]
+fn reset_inspector_parse_counts() {
+    INSPECTOR_PARSE_COUNTS.with(|cell| cell.set(InspectorParseCounts::default()));
+}
+
+#[cfg(test)]
+fn record_inspector_parse(update: impl FnOnce(&mut InspectorParseCounts)) {
+    INSPECTOR_PARSE_COUNTS.with(|cell| {
+        let mut counts = cell.get();
+        update(&mut counts);
+        cell.set(counts);
+    });
+}
+
+#[cfg(test)]
+fn last_inspector_parse_counts() -> InspectorParseCounts {
+    INSPECTOR_PARSE_COUNTS.with(|cell| cell.get())
+}
 
 const IMAGE_PLATFORMS: &[&str] = &[
     "DALL-E / OpenAI",
@@ -480,7 +514,13 @@ fn analyze_video_report(
 ) -> BrowserReport {
     let (provenance, mut signals) = detect_c2pa(bytes, mime_type);
     signals.extend(detect_mp4_metadata(bytes));
-    signals.extend(detect_xmp(bytes));
+    if mp4_metadata_core::is_mp4_like(bytes) {
+        if let Some(xml) = mp4_metadata_core::extract_xmp_xml(bytes) {
+            signals.extend(detect_xmp_xml(&xml, MediaKind::sniff(bytes)));
+        }
+    } else {
+        signals.extend(detect_xmp(bytes));
+    }
 
     if let Some(name) = file_name.as_deref() {
         signals.extend(detect_filename(name));
@@ -519,18 +559,35 @@ fn analyze_audio_report(
     match mime_type {
         "audio/mpeg" => {
             signals.extend(detect_id3_metadata(bytes));
+            signals.extend(detect_xmp(bytes));
         }
         "audio/wav" | "audio/x-wav" => {
-            signals.extend(detect_wav_metadata(bytes));
+            if let Ok(Some(wav)) = wav_metadata_core::parse_wav_reader(&mut Cursor::new(bytes)) {
+                signals.extend(
+                    wav_metadata_core::detect_header(&wav)
+                        .into_iter()
+                        .map(browser_signal_from_wav_hit),
+                );
+                if let Some(xml) = wav.xmp_xml.as_deref() {
+                    signals.extend(detect_xmp_xml(xml, MediaKind::Image));
+                }
+            }
             signals.extend(detect_audio_spectral(bytes));
         }
         "audio/mp4" | "audio/m4a" | "audio/x-m4a" => {
             signals.extend(detect_mp4_metadata(bytes));
+            if mp4_metadata_core::is_mp4_like(bytes) {
+                if let Some(xml) = mp4_metadata_core::extract_xmp_xml(bytes) {
+                    signals.extend(detect_xmp_xml(&xml, MediaKind::sniff(bytes)));
+                }
+            } else {
+                signals.extend(detect_xmp(bytes));
+            }
         }
-        _ => {}
+        _ => {
+            signals.extend(detect_xmp(bytes));
+        }
     }
-
-    signals.extend(detect_xmp(bytes));
 
     if let Some(name) = file_name.as_deref() {
         signals.extend(detect_filename(name));
@@ -581,7 +638,16 @@ fn inspect_exif_xmp_report(bytes: &[u8]) -> Result<InspectorReport, JsValue> {
     ];
     let mut blobs = Vec::new();
 
-    match Reader::new().read_from_container(&mut Cursor::new(bytes)) {
+    #[cfg(test)]
+    reset_inspector_parse_counts();
+
+    let parsed_exif = {
+        #[cfg(test)]
+        record_inspector_parse(|c| c.exif += 1);
+        Reader::new().read_from_container(&mut Cursor::new(bytes))
+    };
+
+    match &parsed_exif {
         Ok(exif) => {
             let mut count = 0usize;
             for field in exif.fields() {
@@ -609,8 +675,9 @@ fn inspect_exif_xmp_report(bytes: &[u8]) -> Result<InspectorReport, JsValue> {
         }
     }
 
-    if let Some(xml) = extract_xmp_xml_for_inspector(bytes) {
-        let xmp_fields = extract_xmp_fields_for_inspector(&xml);
+    let extracted_xmp = extract_xmp_xml_for_inspector(bytes);
+    if let Some(xml) = extracted_xmp.as_deref() {
+        let xmp_fields = extract_xmp_fields_for_inspector(xml);
         if xmp_fields.is_empty() {
             warnings.push("发现 XMP 包，但未提取到简单字段；可查看原始 XMP XML。".to_string());
         }
@@ -618,18 +685,22 @@ fn inspect_exif_xmp_report(bytes: &[u8]) -> Result<InspectorReport, JsValue> {
         blobs.push(InspectorBlob {
             title: "Raw XMP packet".to_string(),
             kind: "xml".to_string(),
-            value: metadata_core::truncate_chars(&xml, 80_000),
+            value: metadata_core::truncate_chars(xml, 80_000),
             sensitive: true,
             ai_related: xml.to_lowercase().contains("ai")
-                || known_tools::match_ai_tool(&xml).is_some(),
+                || known_tools::match_ai_tool(xml).is_some(),
         });
     } else {
         warnings.push("未发现可读 XMP packet。".to_string());
     }
 
     let mut signals = Vec::new();
-    signals.extend(detect_xmp(bytes));
-    signals.extend(detect_exif(bytes));
+    if let Some(xml) = extracted_xmp.as_deref() {
+        signals.extend(detect_xmp_xml(xml, MediaKind::sniff(bytes)));
+    }
+    if let Ok(exif) = parsed_exif.as_ref() {
+        signals.extend(detect_exif_parsed(exif));
+    }
     dedupe_signals(&mut signals);
     let ai_field_count = fields.iter().filter(|f| f.ai_related).count();
     let sensitive_count = fields.iter().filter(|f| f.sensitive).count();
@@ -679,7 +750,14 @@ fn inspect_png_metadata_report(bytes: &[u8]) -> Result<InspectorReport, JsValue>
         ));
     }
 
-    let (chunks, mut warnings) = png_text_core::parse_png_text_chunks(bytes);
+    #[cfg(test)]
+    reset_inspector_parse_counts();
+
+    let (chunks, mut warnings) = {
+        #[cfg(test)]
+        record_inspector_parse(|c| c.png += 1);
+        png_text_core::parse_png_text_chunks(bytes)
+    };
     let mut blobs = Vec::new();
     let mut found_comfy = false;
     let mut found_a1111 = false;
@@ -736,7 +814,7 @@ fn inspect_png_metadata_report(bytes: &[u8]) -> Result<InspectorReport, JsValue>
         warnings.push("未发现 PNG tEXt / iTXt / zTXt 文本工作流；这不代表图片不是 AI 生成，只代表该文件没有保留可读文本参数。".to_string());
     }
 
-    let mut signals = detect_png_text(bytes);
+    let mut signals = detect_png_text_chunks(&chunks);
     dedupe_signals(&mut signals);
     let summary = vec![
         format!("发现 {} 个 PNG 文本块。", chunks.len()),
@@ -1454,7 +1532,16 @@ fn rgba_to_gray(rgba: &[u8], w: usize, h: usize) -> Vec<u8> {
         .collect()
 }
 
+fn detect_xmp_xml(xml: &str, media_kind: MediaKind) -> Vec<BrowserSignal> {
+    metadata_core::detect_xmp_xml(xml, media_kind)
+        .into_iter()
+        .map(browser_signal_from_xmp_hit)
+        .collect()
+}
+
 fn detect_xmp(bytes: &[u8]) -> Vec<BrowserSignal> {
+    #[cfg(test)]
+    record_inspector_parse(|c| c.xmp += 1);
     metadata_core::detect_xmp(bytes)
         .into_iter()
         .map(browser_signal_from_xmp_hit)
@@ -1528,7 +1615,16 @@ fn browser_signal_from_xmp_hit(hit: XmpHit) -> BrowserSignal {
     }
 }
 
+fn detect_exif_parsed(exif: &exif::Exif) -> Vec<BrowserSignal> {
+    metadata_core::detect_exif_parsed(exif)
+        .into_iter()
+        .map(browser_signal_from_exif_hit)
+        .collect()
+}
+
 fn detect_exif(bytes: &[u8]) -> Vec<BrowserSignal> {
+    #[cfg(test)]
+    record_inspector_parse(|c| c.exif += 1);
     metadata_core::detect_exif(bytes)
         .into_iter()
         .map(browser_signal_from_exif_hit)
@@ -1640,13 +1736,6 @@ fn browser_signal_from_id3_hit(hit: Id3Hit) -> BrowserSignal {
     }
 }
 
-fn detect_wav_metadata(bytes: &[u8]) -> Vec<BrowserSignal> {
-    wav_metadata_core::detect_bytes(bytes)
-        .into_iter()
-        .map(browser_signal_from_wav_hit)
-        .collect()
-}
-
 fn browser_signal_from_wav_hit(hit: WavHit) -> BrowserSignal {
     match hit {
         WavHit::InfoTool { key, value, tool } => make_signal(
@@ -1719,22 +1808,33 @@ fn browser_signal_from_spectral_hit(hit: SpectralHit) -> BrowserSignal {
     }
 }
 
+fn browser_signal_from_png_text_hit(hit: PngTextHit) -> BrowserSignal {
+    make_signal(
+        "PNG",
+        "low",
+        format!("PNG 文本块 {} 命中 AI 工具。", hit.keyword),
+        Some(hit.tool),
+        vec![detail(
+            hit.keyword,
+            metadata_core::truncate_chars(&hit.value, 240),
+        )],
+        Evidence::unattributed(),
+    )
+}
+
+fn detect_png_text_chunks(chunks: &[PngTextChunk]) -> Vec<BrowserSignal> {
+    metadata_core::detect_png_text_chunks(chunks)
+        .into_iter()
+        .map(browser_signal_from_png_text_hit)
+        .collect()
+}
+
 fn detect_png_text(bytes: &[u8]) -> Vec<BrowserSignal> {
+    #[cfg(test)]
+    record_inspector_parse(|c| c.png += 1);
     metadata_core::detect_png_text(bytes)
         .into_iter()
-        .map(|hit| {
-            make_signal(
-                "PNG",
-                "low",
-                format!("PNG 文本块 {} 命中 AI 工具。", hit.keyword),
-                Some(hit.tool),
-                vec![detail(
-                    hit.keyword,
-                    metadata_core::truncate_chars(&hit.value, 240),
-                )],
-                Evidence::unattributed(),
-            )
-        })
+        .map(browser_signal_from_png_text_hit)
         .collect()
 }
 
@@ -1878,6 +1978,8 @@ fn append_a1111_parameter_fields(value: &str, fields: &mut Vec<InspectorField>) 
 }
 
 fn extract_xmp_xml_for_inspector(data: &[u8]) -> Option<String> {
+    #[cfg(test)]
+    record_inspector_parse(|c| c.xmp += 1);
     let search_data = if data.len() > 20 * 1_048_576 {
         &data[..20 * 1_048_576]
     } else {
@@ -2313,5 +2415,113 @@ mod tests {
             .details
             .iter()
             .any(|d| d.key == "frame_timestamp"));
+    }
+
+    fn build_exif_and_xmp_jpeg(software: &str, xmp_xml: &str) -> Vec<u8> {
+        let mut tiff = b"II".to_vec();
+        tiff.extend_from_slice(&42u16.to_le_bytes());
+        tiff.extend_from_slice(&8u32.to_le_bytes()); // IFD0 offset
+        tiff.extend_from_slice(&1u16.to_le_bytes());
+        tiff.extend_from_slice(&0x0131u16.to_le_bytes()); // Software
+        tiff.extend_from_slice(&2u16.to_le_bytes()); // ASCII
+        tiff.extend_from_slice(&(software.len() as u32 + 1).to_le_bytes());
+        tiff.extend_from_slice(&26u32.to_le_bytes()); // value offset
+        tiff.extend_from_slice(&0u32.to_le_bytes()); // next IFD
+        tiff.extend_from_slice(software.as_bytes());
+        tiff.push(0);
+
+        let mut exif_app1 = b"Exif\0\0".to_vec();
+        exif_app1.extend_from_slice(&tiff);
+
+        let mut xmp_app1 = b"http://ns.adobe.com/xap/1.0/\0".to_vec();
+        xmp_app1.extend_from_slice(xmp_xml.as_bytes());
+
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        jpeg.extend_from_slice(&((exif_app1.len() + 2) as u16).to_be_bytes());
+        jpeg.extend_from_slice(&exif_app1);
+        jpeg.extend_from_slice(&[0xFF, 0xE1]);
+        jpeg.extend_from_slice(&((xmp_app1.len() + 2) as u16).to_be_bytes());
+        jpeg.extend_from_slice(&xmp_app1);
+        jpeg.extend_from_slice(&[0xFF, 0xD9]);
+        jpeg
+    }
+
+    fn build_png_chunk(chunk_type: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(12 + data.len());
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        out.extend_from_slice(chunk_type);
+        out.extend_from_slice(data);
+        out.extend_from_slice(&[0u8; 4]);
+        out
+    }
+
+    #[wasm_bindgen_test]
+    fn inspect_exif_xmp_report_parses_exif_and_xmp_once() {
+        let xml = concat!(
+            r#"<x:xmpmeta xmlns:x="adobe:ns:meta/">"#,
+            r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">"#,
+            r#"<rdf:Description xmp:CreatorTool="Adobe Firefly"/>"#,
+            r#"</rdf:RDF></x:xmpmeta>"#
+        );
+        let jpeg = build_exif_and_xmp_jpeg("Midjourney", xml);
+        let report = inspect_exif_xmp_report(&jpeg).expect("inspect exif/xmp");
+
+        assert_eq!(
+            last_inspector_parse_counts(),
+            InspectorParseCounts {
+                exif: 1,
+                xmp: 1,
+                png: 0,
+            }
+        );
+
+        let mut expected_signals = Vec::new();
+        expected_signals.extend(detect_xmp(&jpeg));
+        expected_signals.extend(detect_exif(&jpeg));
+        dedupe_signals(&mut expected_signals);
+        assert_eq!(
+            serde_json::to_string(&report.signals).unwrap(),
+            serde_json::to_string(&expected_signals).unwrap()
+        );
+    }
+
+    #[wasm_bindgen_test]
+    fn inspect_png_metadata_report_parses_chunks_once() {
+        use flate2::{write::ZlibEncoder, Compression};
+        use std::io::Write;
+
+        let mut text_chunk = b"Software\0".to_vec();
+        text_chunk.extend_from_slice(b"ComfyUI workflow");
+
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+        encoder
+            .write_all(b"Generated by Stable Diffusion XL")
+            .unwrap();
+        let compressed = encoder.finish().unwrap();
+        let mut ztxt_chunk = b"parameters\0".to_vec();
+        ztxt_chunk.push(0);
+        ztxt_chunk.extend_from_slice(&compressed);
+
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.extend_from_slice(&build_png_chunk(b"tEXt", &text_chunk));
+        png.extend_from_slice(&build_png_chunk(b"zTXt", &ztxt_chunk));
+        png.extend_from_slice(&build_png_chunk(b"IEND", &[]));
+
+        let report = inspect_png_metadata_report(&png).expect("inspect png metadata");
+        assert_eq!(
+            last_inspector_parse_counts(),
+            InspectorParseCounts {
+                exif: 0,
+                xmp: 0,
+                png: 1,
+            }
+        );
+
+        let mut expected_signals = detect_png_text(&png);
+        dedupe_signals(&mut expected_signals);
+        assert_eq!(
+            serde_json::to_string(&report.signals).unwrap(),
+            serde_json::to_string(&expected_signals).unwrap()
+        );
     }
 }

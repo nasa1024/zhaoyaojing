@@ -24,12 +24,22 @@ pub(crate) enum MediaKind {
 }
 
 impl MediaKind {
+    /// Media kind of an ISOBMFF file from its `ftyp` major brand.
+    /// AVIF and HEIC images share the MP4 container, so the brand decides.
+    pub(crate) fn from_ftyp_brand(brand: &[u8]) -> Self {
+        const IMAGE_BRANDS: &[&[u8]] = &[b"avif", b"avis", b"heic", b"heix", b"mif1", b"msf1"];
+        if IMAGE_BRANDS.contains(&brand) {
+            MediaKind::Image
+        } else {
+            MediaKind::Video
+        }
+    }
+
     /// Media kind of a file from its leading bytes. AVIF and HEIC images share
     /// the MP4 container, so the brand decides.
     pub(crate) fn sniff(data: &[u8]) -> Self {
-        const IMAGE_BRANDS: &[&[u8]] = &[b"avif", b"avis", b"heic", b"heix", b"mif1", b"msf1"];
         match (data.get(4..8), data.get(8..12)) {
-            (Some(b"ftyp"), Some(brand)) if !IMAGE_BRANDS.contains(&brand) => MediaKind::Video,
+            (Some(b"ftyp"), Some(brand)) => Self::from_ftyp_brand(brand),
             _ => MediaKind::Image,
         }
     }

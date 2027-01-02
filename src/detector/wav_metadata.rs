@@ -39,10 +39,34 @@ fn signal_from_hit(hit: WavHit) -> Signal {
     }
 }
 
-pub fn detect(path: &Path) -> Result<Vec<Signal>> {
+/// Combined result of a single-pass WAV metadata scan.
+pub struct WavDetectionResult {
+    pub signals: Vec<Signal>,
+    pub xmp_xml: Option<String>,
+}
+
+pub fn detect_with_xmp(path: &Path) -> Result<WavDetectionResult> {
     let mut file = File::open(path)?;
-    let hits = wav_metadata_core::detect_reader(&mut file)?;
-    Ok(hits.into_iter().map(signal_from_hit).collect())
+    match parse_wav_reader(&mut file)? {
+        Some(wav) => {
+            let signals = wav_metadata_core::detect_header(&wav)
+                .into_iter()
+                .map(signal_from_hit)
+                .collect();
+            Ok(WavDetectionResult {
+                signals,
+                xmp_xml: wav.xmp_xml,
+            })
+        }
+        None => Ok(WavDetectionResult {
+            signals: Vec::new(),
+            xmp_xml: None,
+        }),
+    }
+}
+
+pub fn detect(path: &Path) -> Result<Vec<Signal>> {
+    Ok(detect_with_xmp(path)?.signals)
 }
 
 pub fn dump_info(path: &Path) -> Result<Vec<(String, String)>> {
@@ -285,6 +309,55 @@ mod tests {
         assert!(
             reader.bytes_read < 1024,
             "Expected WAV reader to skip 12 MiB data chunk, read {} bytes",
+            reader.bytes_read
+        );
+    }
+
+    #[test]
+    fn test_parse_wav_reader_extracts_pmx_xmp_without_reading_data() {
+        let data_size = 12 * 1_048_576u32;
+        let channels = 2u16;
+        let sample_rate = 44100u32;
+        let bits_per_sample = 16u16;
+        let byte_rate = sample_rate * channels as u32 * bits_per_sample as u32 / 8;
+        let block_align = channels * bits_per_sample / 8;
+
+        let xmp_xml = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description xmp:CreatorTool="Suno AI"/></rdf:RDF></x:xmpmeta>"#;
+        let xmp_bytes = xmp_xml.as_bytes();
+        let xmp_padded_len = (xmp_bytes.len() + 1) & !1;
+
+        let riff_size = 4 + (8 + 16) + (8 + data_size) + (8 + xmp_padded_len as u32);
+        let mut buf = Vec::with_capacity((riff_size + 8) as usize);
+        buf.extend_from_slice(b"RIFF");
+        buf.extend_from_slice(&riff_size.to_le_bytes());
+        buf.extend_from_slice(b"WAVE");
+        buf.extend_from_slice(b"fmt ");
+        buf.extend_from_slice(&16u32.to_le_bytes());
+        buf.extend_from_slice(&1u16.to_le_bytes());
+        buf.extend_from_slice(&channels.to_le_bytes());
+        buf.extend_from_slice(&sample_rate.to_le_bytes());
+        buf.extend_from_slice(&byte_rate.to_le_bytes());
+        buf.extend_from_slice(&block_align.to_le_bytes());
+        buf.extend_from_slice(&bits_per_sample.to_le_bytes());
+        buf.extend_from_slice(b"data");
+        buf.extend_from_slice(&data_size.to_le_bytes());
+        buf.resize(buf.len() + data_size as usize, b'<');
+        buf.extend_from_slice(b"_PMX");
+        buf.extend_from_slice(&(xmp_bytes.len() as u32).to_le_bytes());
+        buf.extend_from_slice(xmp_bytes);
+        if xmp_bytes.len() % 2 != 0 {
+            buf.push(0);
+        }
+
+        let mut reader = CountingReader {
+            inner: std::io::Cursor::new(&buf),
+            bytes_read: 0,
+        };
+        let header = parse_wav_reader(&mut reader).unwrap().unwrap();
+        assert_eq!(header.xmp_xml.as_deref(), Some(xmp_xml));
+        assert!(
+            reader.bytes_read < 2048,
+            "Expected WAV _PMX reader to skip 12 MiB data chunk, read {} bytes",
             reader.bytes_read
         );
     }
