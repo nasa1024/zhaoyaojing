@@ -111,10 +111,10 @@ jobs:
         run: cargo fmt -- --check
 
       - name: Run Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --all-targets --all-features -- -D warnings
 
       - name: Run non-LFS tests
-        run: cargo test --lib --bins --test attribution --test audio_detection --test audio_id3
+        run: cargo test
 
       - name: Dry-run crates.io publish
         run: cargo publish --dry-run --locked

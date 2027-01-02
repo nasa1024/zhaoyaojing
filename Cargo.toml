@@ -29,6 +29,34 @@ crate-type = ["cdylib", "rlib"]
 name = "aic"
 path = "src/main.rs"
 
+[features]
+lfs-tests = []
+
+[[test]]
+name = "aihubmix_detection"
+path = "tests/aihubmix_detection.rs"
+required-features = ["lfs-tests"]
+
+[[test]]
+name = "image_detection"
+path = "tests/image_detection.rs"
+required-features = ["lfs-tests"]
+
+[[test]]
+name = "video_c2pa"
+path = "tests/video_c2pa.rs"
+required-features = ["lfs-tests"]
+
+[[test]]
+name = "video_detection"
+path = "tests/video_detection.rs"
+required-features = ["lfs-tests"]
+
+[[test]]
+name = "watermark_detection"
+path = "tests/watermark_detection.rs"
+required-features = ["lfs-tests"]
+
 [dependencies]
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 id3 = "1"

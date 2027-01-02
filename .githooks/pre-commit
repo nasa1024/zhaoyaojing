@@ -23,7 +23,7 @@ fi
 if [ "$has_rust_changes" -eq 1 ]; then
   echo "[pre-commit] Staged Rust changes detected; running Rust checks..."
   cargo fmt -- --check
-  cargo clippy --all-targets -- -D warnings
+  cargo clippy --all-targets --all-features -- -D warnings
 fi
 
 if [ "$has_web_changes" -eq 1 ]; then
