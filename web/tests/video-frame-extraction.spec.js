@@ -549,3 +549,248 @@ test('isolates click-to-seek across batch video reports', async ({ page }) => {
   expect(times.t1).toBe(0);
   await expect(secondItem.locator('.frame-timeline-pill.is-active')).toHaveCount(0);
 });
+
+test('pipelines frame 1 to wasmApi.analyzeVideoFrameRgba before frame 2 finishes seeking and keeps peak buffered RGBA frames at 1', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__pipelineEvents = [];
+    window.__inFlightWasmCalls = 0;
+    window.__peakInFlightWasmCalls = 0;
+    let seekCount = 0;
+
+    // Observe native video 'seeked' events on detached extraction <video> elements.
+    const origAddEventListener = HTMLMediaElement.prototype.addEventListener;
+    HTMLMediaElement.prototype.addEventListener = function (type, listener, options) {
+      if (type === 'seeked' && typeof listener === 'function') {
+        const wrapped = function (...args) {
+          seekCount += 1;
+          window.__pipelineEvents.push({ type: 'seeked', index: seekCount, t: performance.now() });
+          return listener.apply(this, args);
+        };
+        return origAddEventListener.call(this, type, wrapped, options);
+      }
+      return origAddEventListener.call(this, type, listener, options);
+    };
+
+    const ch = new BroadcastChannel('aicheck-pipeline-order-test');
+    ch.addEventListener('message', (event) => {
+      const data = event.data;
+      if (!data) return;
+      if (data.type === 'wasm-start') {
+        window.__inFlightWasmCalls += 1;
+        window.__peakInFlightWasmCalls = Math.max(
+          window.__peakInFlightWasmCalls,
+          window.__inFlightWasmCalls,
+        );
+        window.__pipelineEvents.push({
+          type: 'wasm-start',
+          index: data.index,
+          t: performance.now(),
+        });
+      } else if (data.type === 'wasm-end') {
+        window.__inFlightWasmCalls -= 1;
+        window.__pipelineEvents.push({
+          type: 'wasm-end',
+          index: data.index,
+          t: performance.now(),
+        });
+      }
+    });
+  });
+
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        const __ch = new BroadcastChannel('aicheck-pipeline-order-test');
+        let __callIndex = 0;
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          return { ...${JSON.stringify(MOCK_CLEAN_VIDEO_REPORT)}, file_name: name };
+        }
+        export async function analyzeVideoFrameRgba(rgba, width, height, timestamp) {
+          const idx = ++__callIndex;
+          __ch.postMessage({ type: 'wasm-start', index: idx, timestamp });
+          // Small delay so worker execution overlaps with the next main-thread seek.
+          await new Promise((r) => setTimeout(r, 15));
+          __ch.postMessage({ type: 'wasm-end', index: idx, timestamp });
+          return {
+            ai_generated: false,
+            overall_confidence: 'none',
+            file_name: null,
+            mime_type: 'video/frame-rgba',
+            media_type: 'video-frame',
+            mode: 'browser-video-frame',
+            evidence_level: 'none',
+            signals: [],
+            limitations: [],
+          };
+        }
+      `,
+    });
+  });
+
+  await page.goto('/en/');
+  await expect(page.locator('#status')).not.toHaveText('');
+  await page.setInputFiles('#file-input', REAL_MP4_FIXTURE);
+  await page.locator('#analyze-btn').click();
+
+  await expect(page.locator('#report .frame-timeline')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('#status')).toContainText('Analysis complete.');
+
+  const stats = await page.evaluate(() => ({
+    events: window.__pipelineEvents || [],
+    peakInFlight: window.__peakInFlightWasmCalls || 0,
+  }));
+
+  const wasmStart1Idx = stats.events.findIndex((e) => e.type === 'wasm-start' && e.index === 1);
+  const seeked2Idx = stats.events.findIndex((e) => e.type === 'seeked' && e.index === 2);
+  expect(wasmStart1Idx).toBeGreaterThanOrEqual(0);
+  expect(seeked2Idx).toBeGreaterThanOrEqual(0);
+  // Frame 1 MUST be dispatched to the WASM worker before frame 2 finishes seeking.
+  expect(wasmStart1Idx).toBeLessThan(seeked2Idx);
+  // Peak in-flight/buffered RGBA frames must stay bounded at 1.
+  expect(stats.peakInFlight).toBe(1);
+});
+
+test('FFmpeg.wasm fallback uses WORKERFS without a second file.arrayBuffer() read and runs ffmpeg.exec once', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__arrayBufferCalls = 0;
+    const origArrayBuffer = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = function (...args) {
+      if (this instanceof File) {
+        window.__arrayBufferCalls += 1;
+      }
+      return origArrayBuffer.apply(this, args);
+    };
+
+    const log = {
+      createDirCalls: [],
+      mountCalls: [],
+      unmountCalls: [],
+      deleteDirCalls: [],
+      writeFileCalls: [],
+      execCalls: [],
+      readFileCalls: [],
+      deleteFileCalls: [],
+    };
+    window.__ffmpegFallbackLog = log;
+
+    window.__AICHECK_LOADER_CONFIG__ = {
+      createFfmpeg: async () => {
+        const files = new Map();
+        return {
+          createDir: async (dir) => {
+            log.createDirCalls.push(dir);
+            return true;
+          },
+          mount: async (fsType, options, mountPoint) => {
+            log.mountCalls.push({
+              fsType,
+              mountPoint,
+              blobCount: options?.blobs?.length || 0,
+              blobName: options?.blobs?.[0]?.name || null,
+            });
+            return true;
+          },
+          unmount: async (mountPoint) => {
+            log.unmountCalls.push(mountPoint);
+            return true;
+          },
+          deleteDir: async (dir) => {
+            log.deleteDirCalls.push(dir);
+            return true;
+          },
+          writeFile: async (path, data) => {
+            log.writeFileCalls.push(path);
+            files.set(path, data);
+            return true;
+          },
+          exec: async (args) => {
+            log.execCalls.push(args);
+            for (let i = 0; i < args.length; i += 1) {
+              if (args[i] === 'rawvideo' && args[i + 1]) {
+                const frame = new Uint8Array(320 * 180 * 4);
+                frame.fill(42);
+                files.set(args[i + 1], frame);
+              }
+            }
+            return 0;
+          },
+          readFile: async (path) => {
+            log.readFileCalls.push(path);
+            return files.get(path);
+          },
+          deleteFile: async (path) => {
+            log.deleteFileCalls.push(path);
+            files.delete(path);
+            return true;
+          },
+          terminate: () => {},
+        };
+      },
+    };
+  });
+
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          return {
+            ...${JSON.stringify(MOCK_CLEAN_VIDEO_REPORT)},
+            file_name: name,
+            mime_type: 'video/x-msvideo',
+          };
+        }
+        export async function analyzeVideoFrameRgba() {
+          return ${JSON.stringify(MOCK_FRAME_SIGNAL)};
+        }
+      `,
+    });
+  });
+
+  await page.goto('/en/');
+  await expect(page.locator('#status')).not.toHaveText('');
+  await page.setInputFiles('#file-input', {
+    name: 'legacy-clip.avi',
+    mimeType: 'video/x-msvideo',
+    buffer: Buffer.from('RIFF0000AVI fake-avi-payload'),
+  });
+
+  await page.locator('#analyze-btn').click();
+
+  await expect(page.locator('#report')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('#report .signal-source').first()).toContainText('WATERMARK');
+  await expect(page.locator('#status')).not.toHaveClass(/error/);
+  await expect(page.locator('#status')).toContainText('Analysis complete.');
+
+  const result = await page.evaluate(() => ({
+    arrayBufferCalls: window.__arrayBufferCalls,
+    log: window.__ffmpegFallbackLog,
+  }));
+
+  // file.arrayBuffer() is called only once (for runAnalysis -> analyzeMedia), never again for FFmpeg.
+  expect(result.arrayBufferCalls).toBe(1);
+  expect(result.log.writeFileCalls).toEqual([]);
+  expect(result.log.mountCalls.length).toBe(1);
+  expect(result.log.mountCalls[0].fsType).toBe('WORKERFS');
+  expect(result.log.mountCalls[0].blobCount).toBe(1);
+  // Single multi-seek ffmpeg.exec invocation instead of 5-8 sequential passes.
+  expect(result.log.execCalls.length).toBe(1);
+  const execArgs = result.log.execCalls[0];
+  const ssCount = execArgs.filter((arg) => arg === '-ss').length;
+  const inputCount = execArgs.filter((arg) => arg === '-i').length;
+  expect(ssCount).toBeGreaterThanOrEqual(5);
+  expect(inputCount).toBe(ssCount);
+  // Mount point and extracted frame files are cleaned up.
+  expect(result.log.unmountCalls).toEqual(result.log.createDirCalls);
+  expect(result.log.deleteDirCalls).toEqual(result.log.createDirCalls);
+  expect(result.log.deleteFileCalls.length).toBe(ssCount);
+});

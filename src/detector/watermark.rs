@@ -1,7 +1,8 @@
 use anyhow::{Context, Result};
 use std::ffi::{OsStr, OsString};
+use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
 use super::{Confidence, Signal, SignalBuilder, SignalSource};
@@ -119,67 +120,91 @@ pub fn detect_video(path: &Path) -> Result<Vec<Signal>> {
     // Canonicalize the input path once and force FFmpeg's `file:` protocol.
     let input_arg = ffmpeg_file_input(path)?;
 
-    // Get video duration via ffprobe
-    let duration = get_video_duration(&input_arg);
-    if duration.is_none() {
+    // Get video duration and dimensions in one ffprobe call
+    let Some(video_info) = get_video_info(&input_arg) else {
         if debug {
-            eprintln!("  [debug] Watermark video: could not determine duration");
+            eprintln!("  [debug] Watermark video: could not determine duration or dimensions");
         }
         return Ok(vec![]);
-    }
-    let duration = duration.unwrap();
-    if duration < 0.5 {
+    };
+    if video_info.duration < 0.5 {
         return Ok(vec![]);
     }
 
-    let mut all_signals = Vec::new();
+    let (target_w, target_h) =
+        compute_scaled_video_dimensions(video_info.width, video_info.height, VISIBLE_MAX_DIM);
+    let Some(frame_byte_len) = (target_w as usize)
+        .checked_mul(target_h as usize)
+        .and_then(|pixels| pixels.checked_mul(3))
+    else {
+        return Ok(vec![]);
+    };
+    if frame_byte_len == 0 {
+        return Ok(vec![]);
+    }
 
-    // Extract frames at evenly spaced positions (25%, 50%, 75%)
-    for i in 1..=VIDEO_FRAME_COUNT {
-        let timestamp = duration * i as f64 / (VIDEO_FRAME_COUNT as f64 + 1.0);
-        let ffmpeg_args = build_ffmpeg_frame_args(&input_arg, timestamp);
+    // Extract frames at evenly spaced positions (25%, 50%, 75%) in one ffmpeg process
+    let timestamps: Vec<f64> = (1..=VIDEO_FRAME_COUNT)
+        .map(|i| video_info.duration * i as f64 / (VIDEO_FRAME_COUNT as f64 + 1.0))
+        .collect();
+    let ffmpeg_args = build_ffmpeg_frames_args(&input_arg, &timestamps, target_w, target_h);
 
-        let output = match Command::new("ffmpeg")
-            .args(&ffmpeg_args)
-            .stderr(std::process::Stdio::null())
-            .output()
-        {
-            Ok(output) => output,
-            Err(e) => {
-                if debug {
-                    eprintln!("  [debug] Watermark video frame {} spawn: {}", i, e);
-                }
-                continue;
+    let mut child = match Command::new("ffmpeg")
+        .args(&ffmpeg_args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(e) => {
+            if debug {
+                eprintln!("  [debug] Watermark video ffmpeg spawn: {}", e);
             }
-        };
+            return Ok(vec![]);
+        }
+    };
 
-        if !output.status.success() || output.stdout.is_empty() {
+    let Some(stdout) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Ok(vec![]);
+    };
+
+    let mut reader = BufReader::new(stdout);
+    let mut frame_buf = vec![0u8; frame_byte_len];
+    let mut all_signals = Vec::new();
+    let mut early_exit = false;
+
+    for (idx, &timestamp) in timestamps.iter().enumerate() {
+        let frame_num = idx + 1;
+        if let Err(e) = reader.read_exact(&mut frame_buf) {
             if debug {
                 eprintln!(
-                    "  [debug] Watermark video frame {} extraction failed or empty (status={})",
-                    i, output.status
+                    "  [debug] Watermark video frame {} read failed: {}",
+                    frame_num, e
                 );
             }
-            continue;
+            break;
         }
 
         if debug {
             eprintln!(
-                "  [debug] Watermark video: analyzing frame {} at {:.1}s",
-                i, timestamp
+                "  [debug] Watermark video: analyzing frame {} at {:.1}s ({}x{})",
+                frame_num, timestamp, target_w, target_h
             );
         }
 
-        let frame_img =
-            match image::load_from_memory_with_format(&output.stdout, image::ImageFormat::Bmp) {
-                Ok(img) => img,
-                Err(e) => {
-                    if debug {
-                        eprintln!("  [debug] Watermark video frame {} decode: {}", i, e);
-                    }
-                    continue;
-                }
-            };
+        let raw_bytes = std::mem::take(&mut frame_buf);
+        let Some(rgb_img) = image::RgbImage::from_raw(target_w, target_h, raw_bytes) else {
+            if debug {
+                eprintln!(
+                    "  [debug] Watermark video frame {} invalid raw RGB buffer",
+                    frame_num
+                );
+            }
+            break;
+        };
+        let frame_img = image::DynamicImage::ImageRgb8(rgb_img);
 
         // Invisible watermark analysis
         match detect_image(&frame_img) {
@@ -212,13 +237,14 @@ pub fn detect_video(path: &Path) -> Result<Vec<Signal>> {
                         .build(),
                     );
                 }
-                // One positive frame is enough evidence
+                // One positive frame is enough evidence; stop ffmpeg immediately
+                early_exit = true;
                 break;
             }
             Ok(_) => {}
             Err(e) => {
                 if debug {
-                    eprintln!("  [debug] Watermark video frame {}: {}", i, e);
+                    eprintln!("  [debug] Watermark video frame {}: {}", frame_num, e);
                 }
             }
         }
@@ -231,11 +257,23 @@ pub fn detect_video(path: &Path) -> Result<Vec<Signal>> {
             Ok(_) => {}
             Err(e) => {
                 if debug {
-                    eprintln!("  [debug] Visible watermark video frame {}: {}", i, e);
+                    eprintln!(
+                        "  [debug] Visible watermark video frame {}: {}",
+                        frame_num, e
+                    );
                 }
             }
         }
+
+        // Reclaim the backing buffer for the next raw frame
+        frame_buf = frame_img.into_rgb8().into_raw();
     }
+
+    drop(reader);
+    if early_exit {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
 
     Ok(all_signals)
 }
@@ -296,49 +334,142 @@ fn ffmpeg_file_input(path: &Path) -> Result<OsString> {
     Ok(ffmpeg_file_arg(&canonical))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct VideoProbeInfo {
+    duration: f64,
+    width: u32,
+    height: u32,
+}
+
 fn build_ffprobe_duration_args(input_arg: &OsStr) -> Vec<OsString> {
     vec![
         OsString::from("-v"),
         OsString::from("quiet"),
         OsString::from("-protocol_whitelist"),
         OsString::from("file"),
+        OsString::from("-select_streams"),
+        OsString::from("v:0"),
         OsString::from("-print_format"),
-        OsString::from("default=noprint_wrappers=1:nokey=1"),
+        OsString::from("default=noprint_wrappers=1:nokey=0"),
         OsString::from("-show_entries"),
-        OsString::from("format=duration"),
+        OsString::from("format=duration:stream=width,height"),
         OsString::from("-i"),
         input_arg.to_os_string(),
     ]
 }
 
-fn build_ffmpeg_frame_args(input_arg: &OsStr, timestamp: f64) -> Vec<OsString> {
-    vec![
-        OsString::from("-protocol_whitelist"),
-        OsString::from("file"),
-        OsString::from("-ss"),
-        OsString::from(format!("{:.2}", timestamp)),
-        OsString::from("-i"),
-        input_arg.to_os_string(),
-        OsString::from("-frames:v"),
-        OsString::from("1"),
-        OsString::from("-vf"),
-        OsString::from(format!(
-            "scale=w='min(iw,{max_dim})':h='min(ih,{max_dim})':force_original_aspect_ratio=decrease:flags=lanczos",
-            max_dim = VISIBLE_MAX_DIM
-        )),
-        OsString::from("-f"),
-        OsString::from("image2pipe"),
-        OsString::from("-c:v"),
-        OsString::from("bmp"),
-        OsString::from("pipe:1"),
-    ]
+fn parse_ffprobe_video_info(stdout: &str) -> Option<VideoProbeInfo> {
+    let mut duration: Option<f64> = None;
+    let mut width: Option<u32> = None;
+    let mut height: Option<u32> = None;
+
+    for line in stdout.lines() {
+        let Some((key, val)) = line.trim().split_once('=') else {
+            continue;
+        };
+        let val = val.trim();
+        match key.trim() {
+            "duration" if duration.is_none() => {
+                if let Ok(d) = val.parse::<f64>() {
+                    if d.is_finite() && d > 0.0 {
+                        duration = Some(d);
+                    }
+                }
+            }
+            "width" if width.is_none() => {
+                if let Ok(w) = val.parse::<u32>() {
+                    if w > 0 {
+                        width = Some(w);
+                    }
+                }
+            }
+            "height" if height.is_none() => {
+                if let Ok(h) = val.parse::<u32>() {
+                    if h > 0 {
+                        height = Some(h);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    Some(VideoProbeInfo {
+        duration: duration?,
+        width: width?,
+        height: height?,
+    })
 }
 
-fn get_video_duration(input_arg: &OsStr) -> Option<f64> {
+fn compute_scaled_video_dimensions(width: u32, height: u32, max_dim: u32) -> (u32, u32) {
+    if width == 0 || height == 0 || max_dim == 0 {
+        return (0, 0);
+    }
+    if width <= max_dim && height <= max_dim {
+        return (width, height);
+    }
+    let scale = (max_dim as f64 / width as f64).min(max_dim as f64 / height as f64);
+    let scaled_w = ((width as f64 * scale).round() as u32).clamp(1, max_dim);
+    let scaled_h = ((height as f64 * scale).round() as u32).clamp(1, max_dim);
+    (scaled_w, scaled_h)
+}
+
+fn build_ffmpeg_frames_args(
+    input_arg: &OsStr,
+    timestamps: &[f64],
+    target_w: u32,
+    target_h: u32,
+) -> Vec<OsString> {
+    let mut args = Vec::with_capacity(timestamps.len() * 6 + 9);
+    for &timestamp in timestamps {
+        args.push(OsString::from("-protocol_whitelist"));
+        args.push(OsString::from("file"));
+        args.push(OsString::from("-ss"));
+        args.push(OsString::from(format!("{:.2}", timestamp)));
+        args.push(OsString::from("-i"));
+        args.push(input_arg.to_os_string());
+    }
+
+    let mut filter_parts = Vec::with_capacity(timestamps.len() + 1);
+    for idx in 0..timestamps.len() {
+        filter_parts.push(format!(
+            "[{idx}:v:0]trim=end_frame=1,setpts=PTS-STARTPTS,scale={target_w}:{target_h}:flags=lanczos,format=rgb24[v{idx}]"
+        ));
+    }
+    let output_label = if timestamps.len() == 1 {
+        "[v0]".to_string()
+    } else {
+        let mut concat_inputs = String::new();
+        for idx in 0..timestamps.len() {
+            concat_inputs.push_str(&format!("[v{idx}]"));
+        }
+        filter_parts.push(format!(
+            "{concat_inputs}concat=n={}:v=1:a=0[out]",
+            timestamps.len()
+        ));
+        "[out]".to_string()
+    };
+
+    args.push(OsString::from("-filter_complex"));
+    args.push(OsString::from(filter_parts.join(";")));
+    args.push(OsString::from("-map"));
+    args.push(OsString::from(output_label));
+    args.push(OsString::from("-f"));
+    args.push(OsString::from("rawvideo"));
+    args.push(OsString::from("-pix_fmt"));
+    args.push(OsString::from("rgb24"));
+    args.push(OsString::from("pipe:1"));
+    args
+}
+
+fn get_video_info(input_arg: &OsStr) -> Option<VideoProbeInfo> {
     let ffprobe_args = build_ffprobe_duration_args(input_arg);
     let output = Command::new("ffprobe").args(&ffprobe_args).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
     let stdout = String::from_utf8_lossy(&output.stdout);
-    stdout.trim().parse::<f64>().ok()
+    parse_ffprobe_video_info(&stdout)
 }
 #[cfg(test)]
 mod tests {
@@ -430,10 +561,7 @@ mod tests {
     #[test]
     fn test_ffmpeg_and_ffprobe_args_for_normal_and_adversarial_filenames() {
         let tmp_dir = tempfile::tempdir().unwrap();
-        let expected_scale = format!(
-            "scale=w='min(iw,{max_dim})':h='min(ih,{max_dim})':force_original_aspect_ratio=decrease:flags=lanczos",
-            max_dim = VISIBLE_MAX_DIM
-        );
+        let timestamps = [1.0, 2.0, 3.0];
 
         for filename in [
             "sample.mp4",
@@ -455,18 +583,112 @@ mod tests {
                 probe_wl_pos < probe_input_pos,
                 "-protocol_whitelist must appear before -i"
             );
-
-            let ffmpeg_args = build_ffmpeg_frame_args(&input_arg, 2.5);
-            let wl_pos = assert_has_protocol_whitelist_file(&ffmpeg_args);
-            let input_pos = assert_has_file_input(&ffmpeg_args, &canonical);
-            assert!(
-                wl_pos < input_pos,
-                "-protocol_whitelist must appear before -i"
+            assert_has_flag_value(
+                &ffprobe_args,
+                "-show_entries",
+                "format=duration:stream=width,height",
             );
-            assert_has_flag_value(&ffmpeg_args, "-vf", &expected_scale);
-            assert_has_flag_value(&ffmpeg_args, "-f", "image2pipe");
-            assert_has_flag_value(&ffmpeg_args, "-c:v", "bmp");
+
+            let ffmpeg_args = build_ffmpeg_frames_args(&input_arg, &timestamps, 1280, 720);
+            let input_positions: Vec<usize> = ffmpeg_args
+                .iter()
+                .enumerate()
+                .filter_map(|(idx, arg)| (arg == "-i").then_some(idx))
+                .collect();
+            assert_eq!(
+                input_positions.len(),
+                timestamps.len(),
+                "expected one -i per timestamp"
+            );
+
+            let wl_positions: Vec<usize> = ffmpeg_args
+                .iter()
+                .enumerate()
+                .filter_map(|(idx, arg)| (arg == "-protocol_whitelist").then_some(idx))
+                .collect();
+            assert_eq!(
+                wl_positions.len(),
+                timestamps.len(),
+                "expected -protocol_whitelist before every -i"
+            );
+
+            let expected_input = ffmpeg_file_arg(&canonical);
+            for (&wl_pos, &in_pos) in wl_positions.iter().zip(input_positions.iter()) {
+                assert!(
+                    wl_pos < in_pos,
+                    "-protocol_whitelist must appear before each -i"
+                );
+                assert_eq!(
+                    ffmpeg_args.get(wl_pos + 1).map(OsString::as_os_str),
+                    Some(OsStr::new("file"))
+                );
+                let input = ffmpeg_args
+                    .get(in_pos + 1)
+                    .expect("missing input argument after -i");
+                assert_eq!(input, &expected_input);
+                assert!(input.to_string_lossy().starts_with("file:"));
+            }
+
+            assert_has_flag_value(&ffmpeg_args, "-f", "rawvideo");
+            assert_has_flag_value(&ffmpeg_args, "-pix_fmt", "rgb24");
             assert_eq!(ffmpeg_args.last(), Some(&OsString::from("pipe:1")));
+        }
+    }
+
+    #[test]
+    fn test_parse_ffprobe_video_info_and_scaled_dimensions() {
+        let info =
+            parse_ffprobe_video_info("width=1920\nheight=1080\nduration=12.345000\n").unwrap();
+        assert_eq!(info.width, 1920);
+        assert_eq!(info.height, 1080);
+        assert!((info.duration - 12.345).abs() < 1e-6);
+
+        // VISIBLE_MAX_DIM is 2048: 1920x1080 stays unscaled, 4K scales down preserving aspect ratio.
+        assert_eq!(
+            compute_scaled_video_dimensions(1920, 1080, VISIBLE_MAX_DIM),
+            (1920, 1080)
+        );
+        assert_eq!(
+            compute_scaled_video_dimensions(3840, 2160, VISIBLE_MAX_DIM),
+            (2048, 1152)
+        );
+        assert_eq!(
+            compute_scaled_video_dimensions(2160, 3840, VISIBLE_MAX_DIM),
+            (1152, 2048)
+        );
+        assert_eq!(
+            compute_scaled_video_dimensions(1920, 1080, 1280),
+            (1280, 720)
+        );
+        assert_eq!(parse_ffprobe_video_info("width=1920\nduration=N/A\n"), None);
+    }
+
+    #[test]
+    fn test_raw_rgb24_frame_matches_bmp_detect_and_visible_watermark() {
+        let img = image::RgbImage::from_fn(256, 256, |x, y| {
+            image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8])
+        });
+        let raw_rgb = img.as_raw().clone();
+        let dynamic_from_raw =
+            image::DynamicImage::ImageRgb8(image::RgbImage::from_raw(256, 256, raw_rgb).unwrap());
+        let dynamic_original = image::DynamicImage::ImageRgb8(img);
+
+        let inv_orig = detect_image(&dynamic_original).unwrap();
+        let inv_raw = detect_image(&dynamic_from_raw).unwrap();
+        assert_eq!(inv_orig.len(), inv_raw.len());
+        for (a, b) in inv_orig.iter().zip(inv_raw.iter()) {
+            assert_eq!(a.confidence, b.confidence);
+            assert_eq!(a.description, b.description);
+            assert_eq!(a.details, b.details);
+        }
+
+        let vis_orig = super::super::visible_watermark::detect_image(&dynamic_original).unwrap();
+        let vis_raw = super::super::visible_watermark::detect_image(&dynamic_from_raw).unwrap();
+        assert_eq!(vis_orig.len(), vis_raw.len());
+        for (a, b) in vis_orig.iter().zip(vis_raw.iter()) {
+            assert_eq!(a.confidence, b.confidence);
+            assert_eq!(a.description, b.description);
+            assert_eq!(a.details, b.details);
         }
     }
 

@@ -418,6 +418,10 @@ export function getFfmpegCoreAssetUrls(options = {}) {
 export function getFfmpeg(options = {}) {
   if (!ffmpegLoader) {
     ffmpegLoader = (async () => {
+      const runtimeCfg = readRuntimeConfig();
+      if (typeof runtimeCfg.createFfmpeg === 'function') {
+        return await runtimeCfg.createFfmpeg(options);
+      }
       let assetUrls = null;
       try {
         const { FFmpeg } = await import('@ffmpeg/ffmpeg');
