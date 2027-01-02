@@ -83,6 +83,17 @@ const STATE_COPY = {
   C: { key: 'result.state.c', fallback: '未发现可识别的来源信号', level: 'unknown' },
   D: { key: 'result.state.d', fallback: '来源声明无法完成验证', level: 'fail' },
 };
+// State B when a C2PA signature is cryptographically valid, but the signer
+// does not chain to the bundled C2PA Trust List.
+const UNTRUSTED_COPY = {
+  state: { key: 'result.untrusted.state', fallback: '发现未受信任的 C2PA 签名' },
+  level: { key: 'result.untrusted.level', fallback: '签名有效，但签发者不在信任列表内' },
+  note: {
+    key: 'result.untrusted.note',
+    fallback:
+      '数字签名与文件内容一致，但签发证书未链接到内置的 C2PA Trust List 快照（2026-12-21），无法确认签发者身份，因此不计为已验证来源。',
+  },
+};
 // State B without any declaration in the file
 const HEURISTIC_COPY = {
   state: { key: 'result.heuristic.state', fallback: '仅有启发式线索' },
@@ -137,6 +148,7 @@ const hasOriginLabels = () => tt('result.origin', '') !== '';
 // Copy that replaces the default text of the state, if this result needs any.
 function specialCopy(d) {
   let copy = null;
+  if (d.state === 'B' && d.untrustedSignature) copy = UNTRUSTED_COPY;
   if (d.state === 'B' && d.heuristicOnly) copy = HEURISTIC_COPY;
   if (d.certificateExpired) copy = EXPIRED_COPY;
   return copy && tt(copy.state.key, '') ? copy : null;

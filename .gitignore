@@ -6,6 +6,7 @@
 .context/
 .env*
 *.pem
+!src/c2pa_trust/c2pa-trust-list.pem
 *.key
 web/dist/
 web/node_modules/

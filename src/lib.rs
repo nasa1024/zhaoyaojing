@@ -30,6 +30,7 @@ mod aigc_core;
 mod attribution_core;
 mod audio_spectral_core;
 mod c2pa_core;
+pub mod c2pa_trust;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod detector;
 #[cfg(not(target_arch = "wasm32"))]

@@ -114,7 +114,9 @@ test.describe('deriveEvidenceState', () => {
     expect(r.conflicts).toEqual([]);
   });
 
-  test('A: valid (not trusted) signature + AI digital_source_type', async ({ page }) => {
+  test('B: valid (not trusted) signature + AI digital_source_type downgrades to state B', async ({
+    page,
+  }) => {
     await page.goto('/');
     const r = await derive(page, {
       signals: [{ source: 'C2PA', confidence: 'high', tool: 'imagen', description: 'x' }],
@@ -127,8 +129,10 @@ test.describe('deriveEvidenceState', () => {
       },
       limitations: [],
     });
-    expect(r.state).toBe('A');
+    expect(r.state).toBe('B');
+    expect(r.level).toBe('weak');
     expect(r.signature).toBe('valid');
+    expect(r.untrustedSignature).toBe(true);
   });
 
   test('C: trusted signature + Adobe Photoshop claim_generator is NOT state A', async ({

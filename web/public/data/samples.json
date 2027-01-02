@@ -10,7 +10,7 @@
     "signals": ["C2PA"],
     "knownLimits": [
       "digitalSourceType = trainedAlgorithmicMedia and the signature is cryptographically valid.",
-      "The signing certificate is not in this engine's trust list (untrusted), so the result is reported as 'valid' rather than 'trusted'."
+      "This 2025 example asset was signed under an older Adobe certificate chain not included in the bundled C2PA Trust List snapshot (2026-12-21), so it resolves as 'valid' (untrusted) / State B rather than State A."
     ],
     "fileRef": "/samples/verified-ai-credentials.jpg"
   },
@@ -25,7 +25,7 @@
     "signals": ["C2PA (Google Generative AI)", "MP4 encoding tool: Google"],
     "knownLimits": [
       "digitalSourceType = trainedAlgorithmicMedia (fully AI-generated); the BMFF C2PA manifest records 'Created by Google Generative AI' plus an imperceptible SynthID watermark, and the signature is cryptographically valid.",
-      "The manifest identifies 'Google Generative AI' (Veo is Google's video model); the signing certificate (Google LLC) is not in this engine's trust list, so the result is reported as 'valid' rather than 'trusted'."
+      "The signing certificate (Google LLC) chains to the bundled C2PA Trust List snapshot (2026-12-21), so the result resolves as 'trusted' (evidence state A) locally with no network or OCSP revocation checks."
     ],
     "fileRef": "/samples/unboxing-video.mp4"
   },

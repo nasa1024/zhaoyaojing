@@ -23,13 +23,14 @@ fn file(v: &Value) -> &Value {
 }
 
 /// `c2pa_validation` of `attr_gpt_image_2.png`, which has no trusted timestamp:
-/// its signing certificate runs out on 2027-04-23.
+/// its signing certificate chains to the bundled C2PA Trust List and runs out
+/// on 2027-04-23.
 fn openai_validation() -> &'static str {
     let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs();
     if now > 1_808_495_464 {
         "expired"
     } else {
-        "valid_untrusted"
+        "trusted"
     }
 }
 
@@ -127,7 +128,7 @@ fn untrusted_c2pa_model_attribution_reports_validation() {
 }
 
 #[test]
-fn untrusted_c2pa_status_shown_next_to_model_in_cli() {
+fn trusted_c2pa_status_shown_next_to_model_in_cli() {
     let out = cargo_bin_cmd!("aic")
         .args([
             "--lang",
@@ -145,9 +146,73 @@ fn untrusted_c2pa_status_shown_next_to_model_in_cli() {
     assert!(line.contains("gpt-image-2"));
     let status = match openai_validation() {
         "expired" => "[C2PA expired: signing certificate expired]",
-        _ => "[C2PA valid_untrusted: declared by the manifest, signer not trusted]",
+        _ => "[C2PA trusted: signer trusted]",
     };
-    assert!(line.contains(status));
+    assert!(line.contains(status), "unexpected line: {line}");
+}
+
+#[test]
+fn untrusted_c2pa_status_shown_for_non_trust_list_signer() {
+    let v = check_json("tests/fixtures/attr_seedream_5_0_lite_jpeg_named.png");
+    let a = &file(&v)["attribution"];
+    assert_eq!(a["model"], "doubao-seedream-5-0");
+    assert_eq!(a["c2pa_validation"], "valid_untrusted");
+
+    let out = cargo_bin_cmd!("aic")
+        .args([
+            "--lang",
+            "en",
+            "check",
+            "tests/fixtures/attr_seedream_5_0_lite_jpeg_named.png",
+        ])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let line = stdout
+        .lines()
+        .find(|l| l.contains("Attribution:"))
+        .expect("attribution line");
+    assert!(line.contains("doubao-seedream-5-0"));
+    assert!(
+        line.contains("[C2PA valid_untrusted: declared by the manifest, signer not trusted]"),
+        "unexpected line: {line}"
+    );
+}
+
+#[test]
+fn no_c2pa_trust_check_flag_skips_trust_verification() {
+    if openai_validation() == "expired" {
+        return;
+    }
+    let out = cargo_bin_cmd!("aic")
+        .args([
+            "--lang",
+            "en",
+            "--json",
+            "check",
+            "--no-c2pa-trust-check",
+            "tests/fixtures/attr_gpt_image_2.png",
+        ])
+        .output()
+        .expect("run aic");
+    let v: Value = serde_json::from_slice(&out.stdout).expect("valid JSON");
+    assert_eq!(file(&v)["attribution"]["c2pa_validation"], "valid");
+}
+
+#[test]
+fn missing_c2pa_trust_anchors_file_exits_with_error() {
+    let out = cargo_bin_cmd!("aic")
+        .args([
+            "--lang",
+            "en",
+            "check",
+            "--c2pa-trust-anchors",
+            "/nonexistent/anchors.pem",
+            "tests/fixtures/attr_gpt_image_2.png",
+        ])
+        .output()
+        .expect("run aic");
+    assert_eq!(out.status.code(), Some(2));
 }
 
 #[test]

@@ -21,7 +21,7 @@ const faq = [
   },
   {
     q: '浏览器版的 C2PA 检测和完整验证一样吗？',
-    a: '不完全一样。浏览器版会解析 C2PA manifest，读取 digitalSourceType、claim_generator 和写明的模型，并校验签名和内容哈希，能告诉你声明签发后有没有被改动。但它没有内置信任列表，不能确认签发者是谁，这一步请用 c2patool 做完整验证。',
+    a: '非常接近，但有一个边界。浏览器版会解析 C2PA manifest，读取 digitalSourceType、claim_generator 和写明的模型，并基于内置的 C2PA Trust List 快照（2026-12-21）在本地离线校验签名、内容哈希与签发者信任链。但它保持零网络请求，不做实时 OCSP 吊销查询；如果需要实时吊销核验或法证级审计，请用 c2patool 做完整验证。',
   },
 ];
 

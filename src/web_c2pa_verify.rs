@@ -63,7 +63,7 @@ impl Default for Provenance {
 /// error means C2PA data *was* present but could not be parsed/decoded (corrupt,
 /// truncated, or malformed manifest) — we surface that as an invalid provenance
 /// claim (evidence state D) rather than silently downgrading it to "unsigned".
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", test))]
 fn state_for_reader_error(err: &c2pa::Error) -> ProvenanceState {
     use c2pa::Error;
     match err {
@@ -73,14 +73,25 @@ fn state_for_reader_error(err: &c2pa::Error) -> ProvenanceState {
 }
 
 /// Read the C2PA data of a file once, for both the provenance panel and the AI
-/// signals.
+/// signals, using the default bundled C2PA Trust List.
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn read(bytes: &[u8], mime: &str) -> (Provenance, Vec<crate::c2pa_core::C2paHit>) {
+    let context = crate::c2pa_trust::default_context().unwrap_or_else(|_| c2pa::Context::new());
+    read_with_context(bytes, mime, context)
+}
+
+/// Read the C2PA data of a file using an explicit `c2pa::Context`.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn read_with_context(
+    bytes: &[u8],
+    mime: &str,
+    context: c2pa::Context,
+) -> (Provenance, Vec<crate::c2pa_core::C2paHit>) {
     use crate::c2pa_core;
-    use c2pa::{Context, Reader, ValidationState};
+    use c2pa::{Reader, ValidationState};
     use std::io::Cursor;
 
-    let reader = match Reader::from_context(Context::new()).with_stream(mime, Cursor::new(bytes)) {
+    let reader = match Reader::from_context(context).with_stream(mime, Cursor::new(bytes)) {
         Ok(reader) => reader,
         Err(e) => match state_for_reader_error(&e) {
             // No C2PA data present / unsupported for C2PA reading => unsigned.
@@ -104,8 +115,6 @@ pub(crate) fn read(bytes: &[u8], mime: &str) -> (Provenance, Vec<crate::c2pa_cor
         },
     };
 
-    // c2pa 0.82 ValidationState: Trusted, Valid, Invalid only (no Unsigned variant)
-    // Unsigned case is handled above by Err from with_stream
     let state = match reader.validation_state() {
         ValidationState::Trusted => ProvenanceState::Trusted,
         ValidationState::Valid => ProvenanceState::Valid,
@@ -130,7 +139,7 @@ pub(crate) fn read(bytes: &[u8], mime: &str) -> (Provenance, Vec<crate::c2pa_cor
 
     // Extract manifest info from active_manifest
     let manifest = reader.active_manifest().map(|m| {
-        // claim_generator() and format() return Option<&str> in c2pa 0.82.
+        // claim_generator() and format() return Option<&str> in c2pa 0.77 and 0.82.
         // Version 2 claims only fill claim_generator_info.
         let claim_generator = m.claim_generator().map(|s| s.to_string()).or_else(|| {
             let info = m.claim_generator_info.as_ref()?.first()?;
@@ -247,6 +256,49 @@ mod tests {
 
         let value = extract_digital_source_type(&store(["digitalCapture", "screenCapture"]));
         assert!(value.unwrap().ends_with("/digitalCapture"));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn trusted_anchor_resolves_trusted_and_self_signed_resolves_valid_untrusted() {
+        use crate::c2pa_trust::{self, test_support, C2paTrustOptions};
+
+        let signed_png = test_support::sign_test_ai_png();
+
+        // 1. Without the test root CA in trust anchors, a valid self-signed manifest
+        // resolves to provenance state "valid" and hit validation "valid_untrusted".
+        let default_ctx = c2pa_trust::default_context().expect("default context");
+        let (untrusted_prov, untrusted_hits) =
+            read_with_context(&signed_png, "image/png", default_ctx);
+        assert_eq!(untrusted_prov.state, "valid");
+        assert!(
+            untrusted_prov
+                .validation_status
+                .iter()
+                .any(|issue| issue.code == "signingCredential.untrusted"),
+            "expected signingCredential.untrusted in validation_status"
+        );
+        assert!(!untrusted_hits.is_empty());
+        assert!(untrusted_hits.iter().all(|hit| {
+            hit.details
+                .iter()
+                .any(|(k, v)| k == "c2pa_validation" && v == "valid_untrusted")
+        }));
+
+        // 2. With the test root CA added to user_anchors, the same manifest resolves to "trusted".
+        let trusted_ctx = c2pa_trust::build_context(&C2paTrustOptions {
+            user_anchors_pem: Some(test_support::TEST_ROOT_CA_PEM.to_string()),
+            ..Default::default()
+        })
+        .expect("trusted context");
+        let (trusted_prov, trusted_hits) = read_with_context(&signed_png, "image/png", trusted_ctx);
+        assert_eq!(trusted_prov.state, "trusted");
+        assert!(!trusted_hits.is_empty());
+        assert!(trusted_hits.iter().all(|hit| {
+            hit.details
+                .iter()
+                .any(|(k, v)| k == "c2pa_validation" && v == "trusted")
+        }));
     }
 
     // The error-classification helper only exists on the wasm target (it depends on

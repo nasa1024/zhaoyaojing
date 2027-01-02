@@ -35,9 +35,10 @@ const DEFAULT_LABELS = {
   actionsCount: 'actions',
   ingredientsCount: 'ingredients',
   trust: {
-    trusted: 'Cryptographic signature is valid and the signer is in the trust list.',
+    trusted:
+      'Cryptographic signature is valid and the signer chains to the bundled C2PA Trust List snapshot (2026-12-21).',
     valid:
-      'Cryptographic signature matches the file content, but the browser engine has no built-in trust list to verify signer identity.',
+      'Cryptographic signature matches the file content, but the signer does not chain to the bundled C2PA Trust List snapshot (2026-12-21) and cannot be confirmed.',
     expired:
       'Signature matches the file content, but the signing certificate has expired and cannot be confirmed as valid at signing time.',
     invalid: 'Signature or content hash validation failed; claims cannot be verified.',
@@ -45,7 +46,7 @@ const DEFAULT_LABELS = {
   },
   nodeStatus: {
     trusted: 'Trusted',
-    valid: 'Valid',
+    valid: 'Valid (untrusted)',
     expired: 'Expired',
     invalid: 'Invalid',
     unknown: 'Unverified',
@@ -551,8 +552,8 @@ function collectNodeSearchText(node, labels) {
 }
 
 function statusTone(status) {
-  if (status === 'trusted' || status === 'valid') return 'valid';
-  if (status === 'expired') return 'warn';
+  if (status === 'trusted') return 'valid';
+  if (status === 'valid' || status === 'expired') return 'warn';
   if (status === 'invalid') return 'invalid';
   return 'neutral';
 }

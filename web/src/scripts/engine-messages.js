@@ -35,6 +35,19 @@ const LIMITATIONS = [
     ),
   ],
   [
+    '浏览器版会基于内置的 C2PA Trust List 快照（2026-12-21）在本地离线校验签名与签发者信任链（不联网查 OCSP/吊销状态）；声明内容由签发者自己填写。',
+    table(
+      'The browser version verifies C2PA signatures and signer trust locally against a bundled C2PA Trust List snapshot (2026-12-21) with no network or OCSP revocation checks. The signer writes the claims.',
+      '瀏覽器版會依據內建的 C2PA Trust List 快照（2026-12-21）在本機離線驗證簽章與簽署者信任鏈（不連網查詢 OCSP／撤銷狀態）；聲明內容由簽署者自行填寫。',
+      'ブラウザ版は内蔵の C2PA Trust List スナップショット（2026-12-21）を使って署名と署名者の信頼チェーンをローカルでオフライン検証します（ネットワーク接続や OCSP 失効確認は行いません）。記載内容は署名者自身が書いたものです。',
+      '브라우저 버전은 내장된 C2PA Trust List 스냅샷(2026-12-21)을 기준으로 서명과 서명자 신뢰 체인을 로컬에서 오프라인 검증합니다(네트워크 또는 OCSP 해지 확인 없음). 선언 내용은 서명자가 직접 작성한 것입니다.',
+      'Die Browser-Version prüft C2PA-Signaturen und die Vertrauenskette des Unterzeichners lokal offline anhand eines eingebetteten C2PA-Trust-List-Snapshots (2026-12-21), ohne Netzwerk- oder OCSP-Widerrufsprüfung. Die Angaben stammen vom Unterzeichner selbst.',
+      'La version navigateur vérifie localement et hors ligne les signatures C2PA et la chaîne de confiance du signataire via un instantané intégré de la C2PA Trust List (2026-12-21), sans requête réseau ni contrôle OCSP. Les déclarations sont rédigées par le signataire.',
+      'La versión del navegador verifica localmente y sin conexión las firmas C2PA y la cadena de confianza del firmante usando una instantánea integrada de la C2PA Trust List (2026-12-21), sin consultas de red ni OCSP. Las declaraciones las escribe el propio firmante.',
+      'A versão do navegador verifica localmente e offline as assinaturas C2PA e a cadeia de confiança do signatário usando um snapshot integrado da C2PA Trust List (2026-12-21), sem consultas de rede ou OCSP. As declarações são escritas pelo próprio signatário.',
+    ),
+  ],
+  [
     '浏览器版会校验 C2PA 签名，但没有内置信任列表，无法确认签发者身份；声明内容由签发者自己填写。',
     table(
       'The browser version checks C2PA signatures but ships no trust list, so it cannot confirm who the signer is. The signer writes the claims.',
