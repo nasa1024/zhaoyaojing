@@ -534,13 +534,13 @@ test('mixed drop, duplicate skips, and busy-state drop show explicit rejection n
 
   // 1. All-unsupported selection lists rejected filename and accepted formats
   await page.setInputFiles('#file-input', {
-    name: 'notes.pdf',
-    mimeType: 'application/pdf',
-    buffer: Buffer.from('%PDF-1.4'),
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('plain text notes'),
   });
   const status = page.locator('#status');
   await expect(status).toHaveClass(/error/);
-  await expect(status).toContainText('notes.pdf');
+  await expect(status).toContainText('notes.txt');
   await expect(status).toContainText('JPEG');
   await expect(page.locator('#analyze-btn')).toBeDisabled();
 
