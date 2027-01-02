@@ -243,21 +243,19 @@ function renderFrameTimeline(report, { hasLiveVideo = false, canRunFrameSampling
       const timeLabel = formatFrameTimestamp(safeTs);
       const statusFallback = status === 'flagged' ? '命中' : status === 'skipped' ? '跳过' : '正常';
       const statusLabel = tt(`video.timeline.status.${status}`, statusFallback);
-      const ariaLabel = fillTimelineTemplate(
-        tt('video.timeline.seek_aria', '跳转到 {time}（{status}）'),
-        { time: timeLabel, status: statusLabel },
-      );
+      const seekContext = tt('video.timeline.seek_context', '跳转到此帧');
       const disabledAttr = hasLiveVideo ? '' : ' disabled aria-disabled="true"';
       const countBadge =
         status === 'flagged' && signalCount > 0
           ? `<span class="frame-timeline-pill-count">${signalCount}</span>`
           : '';
       const confAttr = status === 'flagged' ? ` data-confidence="${esc(conf)}"` : '';
-      return `<button type="button" class="frame-timeline-pill frame-timeline-pill--${status}" data-seek-seconds="${safeTs}" data-frame-status="${status}"${confAttr} aria-pressed="false" aria-label="${esc(ariaLabel)}"${disabledAttr}>
+      return `<button type="button" class="frame-timeline-pill frame-timeline-pill--${status}" data-seek-seconds="${safeTs}" data-frame-status="${status}"${confAttr} aria-pressed="false"${disabledAttr}>
         <span class="frame-timeline-pill-dot" aria-hidden="true"></span>
         <span class="frame-timeline-pill-time mono">${esc(timeLabel)}</span>
         <span class="frame-timeline-pill-status">${esc(statusLabel)}</span>
         ${countBadge}
+        <span class="sr-only">${esc(seekContext)}</span>
       </button>`;
     })
     .join('');

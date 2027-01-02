@@ -331,6 +331,7 @@
   "video.timeline.status.flagged": "命中",
   "video.timeline.status.skipped": "略過",
   "video.timeline.seek_aria": "跳轉到 {time}（{status}）",
+  "video.timeline.seek_context": "跳轉到此影格",
   "video.timeline.history_note": "歷史紀錄不含影片本體，重新拖入原影片即可點擊跳轉預覽。",
   "video.timeline.skipped_notice": "容器元數據已命中訊號，預設略過影片影格抽樣。",
   "video.timeline.run_frames": "執行影格抽樣",

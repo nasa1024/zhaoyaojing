@@ -250,6 +250,7 @@ const CRITICAL_KEYS = [
   'video.timeline.status.flagged',
   'video.timeline.status.skipped',
   'video.timeline.seek_aria',
+  'video.timeline.seek_context',
   'video.timeline.history_note',
   'video.timeline.skipped_notice',
   'video.timeline.run_frames',

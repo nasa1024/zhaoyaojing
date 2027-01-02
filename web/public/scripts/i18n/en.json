@@ -331,6 +331,7 @@
   "video.timeline.status.flagged": "Flagged",
   "video.timeline.status.skipped": "Skipped",
   "video.timeline.seek_aria": "Seek to {time} ({status})",
+  "video.timeline.seek_context": "Seek to frame",
   "video.timeline.history_note": "Saved history report — re-open the video file to enable click-to-seek.",
   "video.timeline.skipped_notice": "Frame sampling was skipped by default because container metadata already found signals.",
   "video.timeline.run_frames": "Run frame check",

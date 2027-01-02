@@ -925,4 +925,335 @@ test.describe('WCAG 2.2 token contrast and focus outline remediation', () => {
 
     await context.close();
   });
+
+  for (const theme of ['light', 'dark']) {
+    test(`error recovery controls and video timeline controls meet WCAG 2.2 contrast in ${theme} mode`, async ({
+      page,
+    }) => {
+      await page.route('**/pkg/aicheck.js', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/javascript',
+          body: `
+            export default async function init() {}
+            export function initPanicHook() {}
+            export async function analyzeImage(bytes, name) {
+              if (name.includes('broken')) {
+                throw new Error('Simulated decode failure');
+              }
+              return {
+                ai_generated: false,
+                overall_confidence: 'none',
+                file_name: name,
+                mime_type: 'image/png',
+                media_type: 'image',
+                mode: 'browser-image',
+                signals: [],
+                limitations: [],
+              };
+            }
+            export async function analyzeMedia(bytes, name) {
+              return analyzeImage(bytes, name);
+            }
+          `,
+        });
+      });
+
+      await page.goto('/en/');
+      await page.evaluate((t) => {
+        document.documentElement.setAttribute('data-theme', t);
+        document.body.setAttribute('data-theme', t);
+      }, theme);
+
+      // 1. Verify new semantic contrast tokens
+      const tokens = await page.evaluate(() => {
+        const resolveColor = (cssExpr) => {
+          const el = document.createElement('div');
+          el.style.color = cssExpr;
+          document.body.appendChild(el);
+          const c = getComputedStyle(el).color;
+          el.remove();
+          return c;
+        };
+        return {
+          onFail: resolveColor('var(--on-fail)'),
+          fail: resolveColor('var(--fail)'),
+          borderFail: resolveColor('var(--border-fail)'),
+          borderInfo: resolveColor('var(--border-info)'),
+          borderWarn: resolveColor('var(--border-warn)'),
+          info: resolveColor('var(--info)'),
+          warn: resolveColor('var(--warn)'),
+          surface: resolveColor('var(--surface)'),
+          surface2: resolveColor('var(--surface-2)'),
+        };
+      });
+
+      const expectedOnFail = theme === 'dark' ? [21, 21, 21] : [255, 255, 255];
+      expect(parseRgb(tokens.onFail).slice(0, 3)).toEqual(expectedOnFail);
+      expect(parseRgb(tokens.borderFail)).toEqual(parseRgb(tokens.fail));
+      expect(parseRgb(tokens.borderInfo)).toEqual(parseRgb(tokens.info));
+      expect(parseRgb(tokens.borderWarn)).toEqual(parseRgb(tokens.warn));
+
+      // 2. Batch error recovery controls: error filter pill (rest, active, hover) and retry buttons
+      await page.setInputFiles('#file-input', [
+        { name: 'broken-file.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) },
+        { name: 'clean-file.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) },
+      ]);
+      await page.locator('#analyze-btn').click();
+      await expect(page.locator('.batch-summary')).toBeVisible();
+
+      const errorPill = page.locator('.batch-filter-pill[data-batch-filter="error"]');
+      await expect(errorPill).toBeVisible();
+
+      const surfaceRgb = parseRgb(tokens.surface);
+      const surface2Rgb = parseRgb(tokens.surface2);
+
+      // Inactive error filter pill border contrast >= 3.0:1
+      const inactiveErrorBorder = await errorPill.evaluate(
+        (el) => getComputedStyle(el).borderTopColor,
+      );
+      expect(contrastRatio(parseRgb(inactiveErrorBorder), surfaceRgb)).toBeGreaterThanOrEqual(3.0);
+      expect(contrastRatio(parseRgb(inactiveErrorBorder), surface2Rgb)).toBeGreaterThanOrEqual(3.0);
+
+      // Retry buttons border contrast >= 3.0:1
+      const retryFailedBtn = page.locator('.batch-retry-failed-btn');
+      const retryItemBtn = page.locator('.batch-retry-item-btn').first();
+      await expect(retryFailedBtn).toBeVisible();
+      await expect(retryItemBtn).toBeVisible();
+
+      for (const btn of [retryFailedBtn, retryItemBtn]) {
+        const borderColor = await btn.evaluate((el) => getComputedStyle(el).borderTopColor);
+        expect(contrastRatio(parseRgb(borderColor), surfaceRgb)).toBeGreaterThanOrEqual(3.0);
+        expect(contrastRatio(parseRgb(borderColor), surface2Rgb)).toBeGreaterThanOrEqual(3.0);
+      }
+
+      // Activate error filter pill and verify text + count contrast (>= 8.0:1 dark, >= 8.3:1 light)
+      await errorPill.click();
+      await expect(errorPill).toHaveAttribute('aria-pressed', 'true');
+
+      const checkActiveErrorPill = async () => {
+        const styles = await errorPill.evaluate(async (el) => {
+          await Promise.allSettled(el.getAnimations().map((a) => a.finished));
+          const s = getComputedStyle(el);
+          const countEl = el.querySelector('.batch-filter-count');
+          const cs = countEl ? getComputedStyle(countEl) : null;
+          return {
+            bg: s.backgroundColor,
+            color: s.color,
+            countColor: cs?.color ?? s.color,
+            countOpacity: cs ? Number.parseFloat(cs.opacity) : 1,
+          };
+        });
+        expect(styles.countOpacity).toBe(1);
+        const bgRgb = parseRgb(styles.bg);
+        const fgRgb = parseRgb(styles.color);
+        const countRgb = parseRgb(styles.countColor);
+        const minContrast = theme === 'dark' ? 8.0 : 8.3;
+        expect(contrastRatio(fgRgb, bgRgb)).toBeGreaterThanOrEqual(minContrast);
+        expect(contrastRatio(countRgb, bgRgb)).toBeGreaterThanOrEqual(minContrast);
+      };
+
+      await checkActiveErrorPill();
+      await errorPill.hover();
+      await checkActiveErrorPill();
+
+      // 3. Single-file error card retry button border contrast
+      const singleRetryBorder = await page.evaluate(() => {
+        const card = document.createElement('div');
+        card.className = 'single-error-card';
+        const btn = document.createElement('button');
+        btn.className = 'share-btn single-retry-btn';
+        btn.textContent = 'Retry';
+        card.appendChild(btn);
+        document.body.appendChild(card);
+        const cardBg = getComputedStyle(card).backgroundColor;
+        const btnBorder = getComputedStyle(btn).borderTopColor;
+        card.remove();
+        return { cardBg, btnBorder };
+      });
+      const singleCardEffectiveBg = compositeOver(parseRgb(singleRetryBorder.cardBg), surfaceRgb);
+      expect(
+        contrastRatio(parseRgb(singleRetryBorder.btnBorder), singleCardEffectiveBg),
+      ).toBeGreaterThanOrEqual(3.0);
+
+      // 4. Video timeline controls: .frame-timeline-pill (clean, flagged, high-confidence),
+      //    .frame-timeline-run-btn (rest + hover), and .frame-seek-btn
+      const timelineMetrics = await page.evaluate(() => {
+        const wrap = document.createElement('div');
+        wrap.className = 'frame-timeline';
+        wrap.innerHTML = `
+          <button type="button" class="frame-timeline-pill frame-timeline-pill--clean">0:01 Clean</button>
+          <button type="button" class="frame-timeline-pill frame-timeline-pill--flagged">0:02 Flagged</button>
+          <button type="button" class="frame-timeline-pill frame-timeline-pill--flagged" data-confidence="high">0:03 Flagged</button>
+          <button type="button" class="frame-timeline-run-btn">Run frame check</button>
+          <button type="button" class="frame-seek-btn">0:03</button>
+        `;
+        document.body.appendChild(wrap);
+        const cleanPill = wrap.querySelector('.frame-timeline-pill--clean');
+        const flaggedPill = wrap.querySelector(
+          '.frame-timeline-pill--flagged:not([data-confidence="high"])',
+        );
+        const highPill = wrap.querySelector(
+          '.frame-timeline-pill--flagged[data-confidence="high"]',
+        );
+        const runBtn = wrap.querySelector('.frame-timeline-run-btn');
+        const seekBtn = wrap.querySelector('.frame-seek-btn');
+
+        const result = {
+          cleanBorder: getComputedStyle(cleanPill).borderTopColor,
+          flaggedBorder: getComputedStyle(flaggedPill).borderTopColor,
+          highBorder: getComputedStyle(highPill).borderTopColor,
+          runRestColor: getComputedStyle(runBtn).color,
+          runRestBg: getComputedStyle(runBtn).backgroundColor,
+          seekBorder: getComputedStyle(seekBtn).borderTopColor,
+        };
+        wrap.remove();
+        return result;
+      });
+
+      expect(
+        contrastRatio(parseRgb(timelineMetrics.cleanBorder), surface2Rgb),
+      ).toBeGreaterThanOrEqual(3.7);
+      expect(
+        contrastRatio(parseRgb(timelineMetrics.flaggedBorder), surface2Rgb),
+      ).toBeGreaterThanOrEqual(6.0);
+      expect(
+        contrastRatio(parseRgb(timelineMetrics.highBorder), surface2Rgb),
+      ).toBeGreaterThanOrEqual(6.7);
+      expect(
+        contrastRatio(parseRgb(timelineMetrics.seekBorder), surfaceRgb),
+      ).toBeGreaterThanOrEqual(6.7);
+
+      const runRestBg = compositeOver(parseRgb(timelineMetrics.runRestBg), surface2Rgb);
+      expect(
+        contrastRatio(parseRgb(timelineMetrics.runRestColor), runRestBg),
+      ).toBeGreaterThanOrEqual(6.0);
+
+      // Hover state of .frame-timeline-run-btn
+      await page.evaluate(() => {
+        const host = document.createElement('div');
+        host.id = 'test-run-btn-host';
+        host.className = 'frame-timeline';
+        host.innerHTML =
+          '<button type="button" class="frame-timeline-run-btn">Run frame check</button>';
+        document.body.appendChild(host);
+      });
+      const runBtnLoc = page.locator('#test-run-btn-host .frame-timeline-run-btn');
+      await runBtnLoc.hover();
+      const runHover = await runBtnLoc.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { color: s.color, bg: s.backgroundColor };
+      });
+      await page.evaluate(() => document.getElementById('test-run-btn-host')?.remove());
+
+      const runHoverBg = compositeOver(parseRgb(runHover.bg), surface2Rgb);
+      const minRunHoverContrast = theme === 'light' ? 5.5 : 5.9;
+      expect(contrastRatio(parseRgb(runHover.color), runHoverBg)).toBeGreaterThanOrEqual(
+        minRunHoverContrast,
+      );
+    });
+  }
+
+  test('.frame-timeline-pill accessible name starts with visible label and appends sr-only seek context across locales', async ({
+    page,
+  }) => {
+    const routes = [
+      { path: '/en/', lang: 'en' },
+      { path: '/de/', lang: 'de' },
+      { path: '/ja/', lang: 'ja' },
+      { path: '/ko/', lang: 'ko' },
+      { path: '/', lang: 'zh-CN' },
+    ];
+
+    for (const { path: routePath, lang } of routes) {
+      await page.goto(routePath, { waitUntil: 'networkidle' });
+
+      const result = await page.evaluate(async () => {
+        const { renderResult } = await import('/scripts/render.js');
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        renderResult(
+          host,
+          {
+            ai_generated: true,
+            overall_confidence: 'high',
+            file_name: 'clip.mp4',
+            mime_type: 'video/mp4',
+            media_type: 'video',
+            mode: 'browser-video-alpha',
+            evidence_level: 'heuristic',
+            frame_timeline: [
+              {
+                timestamp_seconds: 1.0,
+                status: 'clean',
+                strongest_confidence: 'none',
+                signal_count: 0,
+              },
+              {
+                timestamp_seconds: 2.5,
+                status: 'flagged',
+                strongest_confidence: 'high',
+                signal_count: 2,
+              },
+            ],
+            signals: [
+              {
+                source: 'WATERMARK',
+                confidence: 'high',
+                tool: null,
+                description: 'Detected frame watermark.',
+                details: [{ key: 'frame_timestamp', value: '2.5s' }],
+              },
+            ],
+            limitations: [],
+          },
+          { hasLiveVideo: true },
+        );
+
+        const pills = [...host.querySelectorAll('.frame-timeline-pill')].map((btn) => {
+          const srEl = btn.querySelector('.sr-only');
+          const visibleParts = [
+            btn.querySelector('.frame-timeline-pill-time')?.textContent?.trim(),
+            btn.querySelector('.frame-timeline-pill-status')?.textContent?.trim(),
+            btn.querySelector('.frame-timeline-pill-count')?.textContent?.trim(),
+          ].filter(Boolean);
+          const visibleLabel = visibleParts.join(' ');
+          const srText = srEl?.textContent?.trim() || '';
+          const fullAccessibleText = btn.textContent.replace(/\s+/g, ' ').trim();
+          const lastChildIsSrOnly = btn.lastElementChild === srEl;
+          return {
+            hasAriaLabel: btn.hasAttribute('aria-label'),
+            visibleLabel,
+            srText,
+            fullAccessibleText,
+            lastChildIsSrOnly,
+          };
+        });
+
+        const seekBtn = host.querySelector('.frame-seek-btn');
+        const seekBtnInfo = seekBtn
+          ? {
+              ariaLabel: seekBtn.getAttribute('aria-label'),
+              visibleText: seekBtn.textContent.trim(),
+            }
+          : null;
+
+        host.remove();
+        return { pills, seekBtnInfo };
+      });
+
+      expect(result.pills, lang).toHaveLength(2);
+      for (const pill of result.pills) {
+        expect(pill.hasAriaLabel, lang).toBe(false);
+        expect(pill.lastChildIsSrOnly, lang).toBe(true);
+        expect(pill.srText.length, lang).toBeGreaterThan(0);
+        expect(pill.fullAccessibleText.startsWith(pill.visibleLabel), lang).toBe(true);
+        expect(pill.fullAccessibleText, lang).toBe(`${pill.visibleLabel} ${pill.srText}`);
+      }
+
+      // .frame-seek-btn keeps video.timeline.seek_aria and contains its visible timestamp
+      expect(result.seekBtnInfo, lang).not.toBeNull();
+      expect(result.seekBtnInfo.ariaLabel, lang).toContain(result.seekBtnInfo.visibleText);
+    }
+  });
 });

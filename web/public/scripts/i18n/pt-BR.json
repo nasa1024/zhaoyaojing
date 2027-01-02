@@ -331,6 +331,7 @@
   "video.timeline.status.flagged": "Sinalizado",
   "video.timeline.status.skipped": "Ignorado",
   "video.timeline.seek_aria": "Ir para {time} ({status})",
+  "video.timeline.seek_context": "Ir para este quadro",
   "video.timeline.history_note": "Relatório salvo no histórico — reabra o vídeo para ativar o clique para avançar.",
   "video.timeline.skipped_notice": "A amostragem de quadros foi ignorada por padrão porque os metadados do contêiner já encontraram sinais.",
   "video.timeline.run_frames": "Analisar quadros",
