@@ -1336,40 +1336,117 @@ export function initDetector() {
     return isVideoEligibleForFrameAnalysis(file, report) && !(report.signals || []).length;
   }
 
+  async function analyzeFrameStream(frameSource, signal) {
+    const rawReports = [];
+    let validFrameCount = 0;
+    let inFlight = null;
+
+    const awaitInFlight = async () => {
+      if (!inFlight) return;
+      const pending = inFlight;
+      inFlight = null;
+      const outcome = await pending.settled;
+      if (!outcome.ok) {
+        const err = outcome.error;
+        if (err && typeof err === 'object') {
+          err.__fromWasmWorker = true;
+        }
+        throw err;
+      }
+      throwIfAborted(signal);
+      rawReports[pending.slotIndex] = {
+        timestamp_seconds: pending.timestampSeconds,
+        skipped: false,
+        report: outcome.value,
+      };
+    };
+
+    try {
+      for await (const frame of frameSource) {
+        throwIfAborted(signal);
+        const rawTs = Number(frame?.timestamp ?? frame?.timestamp_seconds);
+        const timestampSeconds = Number.isFinite(rawTs)
+          ? Math.max(0, Math.round(rawTs * 10) / 10)
+          : 0;
+        if (frame?.skipped || !frame?.rgba || !frame.width || !frame.height) {
+          if (Number.isFinite(rawTs)) {
+            rawReports.push({ timestamp_seconds: timestampSeconds, skipped: true, report: null });
+          }
+          continue;
+        }
+
+        // Wait for any previous in-flight worker call so at most 1 RGBA frame is buffered.
+        await awaitInFlight();
+        throwIfAborted(signal);
+
+        const slotIndex = rawReports.length;
+        rawReports.push(null);
+        validFrameCount += 1;
+
+        const rgba = frame.rgba;
+        const width = Number(frame.width);
+        const height = Number(frame.height);
+        const settled = runWasmCall(
+          () => wasmApi.analyzeVideoFrameRgba(rgba, width, height, timestampSeconds),
+          signal,
+        ).then(
+          (value) => ({ ok: true, value }),
+          (error) => ({ ok: false, error }),
+        );
+        inFlight = { slotIndex, timestampSeconds, settled };
+      }
+
+      await awaitInFlight();
+      return { rawReports, validFrameCount };
+    } catch (error) {
+      if (inFlight) {
+        await inFlight.settled.catch(() => {});
+        inFlight = null;
+      }
+      throw error;
+    }
+  }
+
   async function analyzeVideoFrames(file, signal) {
     throwIfAborted(signal);
-    const frames = await extractVideoFrames(file, signal);
-    throwIfAborted(signal);
-    const rawReports = [];
-    for (const frame of frames) {
-      throwIfAborted(signal);
-      const rawTs = Number(frame?.timestamp ?? frame?.timestamp_seconds);
-      const timestampSeconds = Number.isFinite(rawTs)
-        ? Math.max(0, Math.round(rawTs * 10) / 10)
-        : 0;
-      if (frame?.skipped || !frame?.rgba || !frame.width || !frame.height) {
-        if (Number.isFinite(rawTs)) {
-          rawReports.push({ timestamp_seconds: timestampSeconds, skipped: true, report: null });
-        }
-        continue;
-      }
-      const rawFrameReport = await runWasmCall(
-        () =>
-          wasmApi.analyzeVideoFrameRgba(
-            frame.rgba,
-            Number(frame.width),
-            Number(frame.height),
-            timestampSeconds,
-          ),
+    if (typeof window.__AICHECK_TEST_FRAME_EXTRACTOR__ === 'function') {
+      const testFrames = await raceWithAbort(
+        window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, null, signal),
         signal,
       );
       throwIfAborted(signal);
-      rawReports.push({
-        timestamp_seconds: timestampSeconds,
-        skipped: false,
-        report: rawFrameReport,
-      });
+      const { rawReports } = await analyzeFrameStream(testFrames || [], signal);
+      return rawReports;
     }
+
+    const nativeState = { duration: Number.NaN };
+    try {
+      const { rawReports, validFrameCount } = await analyzeFrameStream(
+        extractVideoFramesNative(file, signal, nativeState),
+        signal,
+      );
+      throwIfAborted(signal);
+      if (validFrameCount > 0) {
+        return rawReports;
+      }
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted) {
+        throw createAbortError();
+      }
+      if (error?.__fromWasmWorker) {
+        throw error;
+      }
+      if (Number.isFinite(error?.detectedDuration)) {
+        nativeState.duration = error.detectedDuration;
+      }
+      console.warn('Native video frame extraction failed; falling back to FFmpeg', error);
+    }
+
+    const { rawReports } = await analyzeFrameStream(
+      extractVideoFramesWithFfmpeg(file, signal, nativeState.duration),
+      signal,
+    );
+    throwIfAborted(signal);
     return rawReports;
   }
 
@@ -1432,7 +1509,7 @@ export function initDetector() {
     });
   }
 
-  async function extractVideoFramesNative(file, signal) {
+  async function* extractVideoFramesNative(file, signal, state = null) {
     throwIfAborted(signal);
     const video = document.createElement('video');
     const canvas = document.createElement('canvas');
@@ -1463,6 +1540,7 @@ export function initDetector() {
       throwIfAborted(signal);
 
       detectedDuration = video.duration;
+      if (state) state.duration = detectedDuration;
       if (!video.videoWidth || !video.videoHeight) {
         throw new Error('Video stream has no decodable dimensions');
       }
@@ -1472,13 +1550,13 @@ export function initDetector() {
           ? video.seekable.end(video.seekable.length - 1)
           : Number.NaN;
       const timestamps = computeSampleTimestamps(detectedDuration);
-      const frames = [];
 
       for (const timestampSeconds of timestamps) {
         throwIfAborted(signal);
         const seekTarget = clampSeekTarget(timestampSeconds, detectedDuration, seekableEnd);
         const timestamp = Math.max(0, Math.round(seekTarget * 10) / 10);
 
+        let frame = null;
         try {
           if (Math.abs(video.currentTime - seekTarget) < 0.001) {
             if (video.readyState < 2) {
@@ -1510,24 +1588,24 @@ export function initDetector() {
             imageData.data.byteLength,
           );
           if (rgba.length === VIDEO_FRAME_WIDTH * VIDEO_FRAME_HEIGHT * 4) {
-            frames.push({
+            frame = {
               rgba,
               width: VIDEO_FRAME_WIDTH,
               height: VIDEO_FRAME_HEIGHT,
               timestamp,
-            });
+            };
           } else {
-            frames.push({ timestamp, skipped: true });
+            frame = { timestamp, skipped: true };
           }
         } catch (error) {
           if (isAbortError(error) || signal?.aborted) throw createAbortError();
           if (video.error) throw error;
           // Record unseekable timestamp as skipped and continue to remaining samples.
-          frames.push({ timestamp, skipped: true });
+          frame = { timestamp, skipped: true };
         }
-      }
 
-      return { frames, duration: detectedDuration };
+        yield frame;
+      }
     } catch (error) {
       if (isAbortError(error) || signal?.aborted) {
         throw createAbortError();
@@ -1546,7 +1624,7 @@ export function initDetector() {
     }
   }
 
-  async function extractVideoFramesWithFfmpeg(file, signal, duration = Number.NaN) {
+  async function* extractVideoFramesWithFfmpeg(file, signal, duration = Number.NaN) {
     throwIfAborted(signal);
     let activeFfmpeg = null;
     const onAbort = () => {
@@ -1565,23 +1643,71 @@ export function initDetector() {
       });
       const ffmpeg = await raceWithAbort(ffmpegPromise, signal);
       throwIfAborted(signal);
-      const inputName = `input-${Date.now()}-${safeFfmpegName(file.name)}`;
-      const timestamps = computeSampleTimestamps(duration);
-      const frames = [];
 
-      const bytes = new Uint8Array(await raceWithAbort(file.arrayBuffer(), signal));
-      throwIfAborted(signal);
-      await raceWithAbort(ffmpeg.writeFile(inputName, bytes), signal);
-      try {
-        for (const timestampSeconds of timestamps) {
+      const runId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const safeName = safeFfmpegName(file.name);
+      const timestamps = computeSampleTimestamps(duration).map((ts) =>
+        Math.max(0, Math.round(ts * 10) / 10),
+      );
+
+      let inputPath = '';
+      let mountDir = '';
+      let mountedWorkerFs = false;
+      let memfsWritten = false;
+      const pendingOutputFiles = new Set();
+
+      if (
+        typeof ffmpeg.createDir === 'function' &&
+        typeof ffmpeg.mount === 'function' &&
+        typeof ffmpeg.unmount === 'function'
+      ) {
+        mountDir = `/work-${runId}`;
+        try {
+          await raceWithAbort(ffmpeg.createDir(mountDir), signal);
           throwIfAborted(signal);
-          const timestamp = Math.max(0, Math.round(timestampSeconds * 10) / 10);
-          const outputName = `frame-${String(timestamp).replace('.', '-')}-${Date.now()}.rgba`;
-          const args = [
-            '-ss',
-            String(timestamp),
-            '-i',
-            inputName,
+          const mounted = await raceWithAbort(
+            ffmpeg.mount('WORKERFS', { blobs: [{ name: safeName, data: file }] }, mountDir),
+            signal,
+          );
+          throwIfAborted(signal);
+          if (mounted !== false) {
+            mountedWorkerFs = true;
+            inputPath = `${mountDir}/${safeName}`;
+          } else {
+            try {
+              await ffmpeg.deleteDir?.(mountDir);
+            } catch {}
+          }
+        } catch (mountErr) {
+          if (isAbortError(mountErr) || signal?.aborted) throw createAbortError();
+          try {
+            await ffmpeg.deleteDir?.(mountDir);
+          } catch {}
+        }
+      }
+
+      if (!mountedWorkerFs) {
+        inputPath = `input-${runId}-${safeName}`;
+        const bytes = new Uint8Array(await raceWithAbort(file.arrayBuffer(), signal));
+        throwIfAborted(signal);
+        await raceWithAbort(ffmpeg.writeFile(inputPath, bytes), signal);
+        memfsWritten = true;
+      }
+
+      try {
+        const args = [];
+        const outputEntries = [];
+        for (let idx = 0; idx < timestamps.length; idx += 1) {
+          args.push('-ss', String(timestamps[idx]), '-i', inputPath);
+        }
+        for (let idx = 0; idx < timestamps.length; idx += 1) {
+          const timestamp = timestamps[idx];
+          const outputName = `frame-${runId}-${idx}.rgba`;
+          outputEntries.push({ timestamp, outputName });
+          pendingOutputFiles.add(outputName);
+          args.push(
+            '-map',
+            `${idx}:v:0`,
             '-frames:v',
             '1',
             '-vf',
@@ -1589,42 +1715,68 @@ export function initDetector() {
             '-f',
             'rawvideo',
             outputName,
-          ];
-          const code = await raceWithAbort(ffmpeg.exec(args), signal);
+          );
+        }
+
+        const code = await raceWithAbort(ffmpeg.exec(args), signal);
+        throwIfAborted(signal);
+
+        let validCount = 0;
+        const expectedBytes = VIDEO_FRAME_WIDTH * VIDEO_FRAME_HEIGHT * 4;
+        for (const { timestamp, outputName } of outputEntries) {
           throwIfAborted(signal);
-          if (code !== 0) {
-            frames.push({ timestamp, skipped: true });
-            continue;
+          let frame = { timestamp, skipped: true };
+          if (code === 0) {
+            try {
+              const data = await raceWithAbort(ffmpeg.readFile(outputName), signal);
+              throwIfAborted(signal);
+              if (data?.length === expectedBytes) {
+                validCount += 1;
+                frame = {
+                  rgba: data,
+                  width: VIDEO_FRAME_WIDTH,
+                  height: VIDEO_FRAME_HEIGHT,
+                  timestamp,
+                };
+              }
+            } catch (readErr) {
+              if (isAbortError(readErr) || signal?.aborted) throw createAbortError();
+            }
           }
-          const data = await raceWithAbort(ffmpeg.readFile(outputName), signal);
-          throwIfAborted(signal);
-          if (data?.length === VIDEO_FRAME_WIDTH * VIDEO_FRAME_HEIGHT * 4) {
-            frames.push({
-              rgba: data,
-              width: VIDEO_FRAME_WIDTH,
-              height: VIDEO_FRAME_HEIGHT,
-              timestamp,
-            });
-          } else {
-            frames.push({ timestamp, skipped: true });
+          if (!signal?.aborted) {
+            pendingOutputFiles.delete(outputName);
+            try {
+              await ffmpeg.deleteFile(outputName);
+            } catch {}
           }
-          try {
-            await ffmpeg.deleteFile(outputName);
-          } catch {}
+          yield frame;
+        }
+
+        throwIfAborted(signal);
+        if (validCount === 0) {
+          throw new Error(t('video.no_frames') || 'No decodable video frames were extracted');
         }
       } finally {
         if (!signal?.aborted) {
-          try {
-            await ffmpeg.deleteFile(inputName);
-          } catch {}
+          for (const outputName of pendingOutputFiles) {
+            try {
+              await ffmpeg.deleteFile(outputName);
+            } catch {}
+          }
+          if (mountedWorkerFs) {
+            try {
+              await ffmpeg.unmount(mountDir);
+            } catch {}
+            try {
+              await ffmpeg.deleteDir?.(mountDir);
+            } catch {}
+          } else if (memfsWritten) {
+            try {
+              await ffmpeg.deleteFile(inputPath);
+            } catch {}
+          }
         }
       }
-
-      throwIfAborted(signal);
-      if (!frames.some((frame) => !frame?.skipped && frame?.rgba)) {
-        throw new Error(t('video.no_frames') || 'No decodable video frames were extracted');
-      }
-      return frames;
     } catch (error) {
       if (isAbortError(error) || signal?.aborted) {
         terminateFfmpeg(activeFfmpeg);
@@ -1634,35 +1786,6 @@ export function initDetector() {
     } finally {
       signal?.removeEventListener('abort', onAbort);
     }
-  }
-
-  async function extractVideoFrames(file, signal) {
-    throwIfAborted(signal);
-    if (typeof window.__AICHECK_TEST_FRAME_EXTRACTOR__ === 'function') {
-      return await raceWithAbort(
-        window.__AICHECK_TEST_FRAME_EXTRACTOR__(file, null, signal),
-        signal,
-      );
-    }
-
-    let detectedDuration = Number.NaN;
-    try {
-      const nativeResult = await extractVideoFramesNative(file, signal);
-      detectedDuration = nativeResult.duration;
-      if (nativeResult.frames.some((frame) => !frame?.skipped && frame?.rgba)) {
-        return nativeResult.frames;
-      }
-    } catch (error) {
-      if (isAbortError(error) || signal?.aborted) {
-        throw createAbortError();
-      }
-      if (Number.isFinite(error?.detectedDuration)) {
-        detectedDuration = error.detectedDuration;
-      }
-      console.warn('Native video frame extraction failed; falling back to FFmpeg', error);
-    }
-
-    return await extractVideoFramesWithFfmpeg(file, signal, detectedDuration);
   }
 
   function mergeFrameReports(baseReport, frameReports) {

@@ -713,8 +713,8 @@ test('defers video file.arrayBuffer() reads until FFmpeg fallback across native 
   await expect(page.locator('#status')).toContainText('分析完成。');
   expect(await page.evaluate(() => window.__fileArrayBufferCalls)).toBe(0);
 
-  // 3. FFmpeg fallback: lazily calls file.arrayBuffer() once after getFfmpeg() resolves
-  //    (total 2 calls on full scan: 1 for WASM metadata + 1 for FFmpeg writeFile).
+  // 3. FFmpeg fallback: mounts the File via WORKERFS without a second file.arrayBuffer()
+  //    copy into MEMFS (total 1 call on full scan: WASM metadata only).
   serveLocalFfmpeg = true;
   ffmpegRequests = 0;
   await page.evaluate(() => {
@@ -729,5 +729,5 @@ test('defers video file.arrayBuffer() reads until FFmpeg fallback across native 
   });
   await expect(page.locator('#status')).toContainText('分析完成。');
   expect(ffmpegRequests).toBeGreaterThan(0);
-  expect(await page.evaluate(() => window.__fileArrayBufferCalls)).toBe(2);
+  expect(await page.evaluate(() => window.__fileArrayBufferCalls)).toBe(1);
 });
