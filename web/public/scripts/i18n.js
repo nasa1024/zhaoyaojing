@@ -20,26 +20,33 @@ async function loadLocale(lang) {
   if (!SUPPORTED_LANGS.includes(lang)) return null;
   if (translations[lang]) return translations[lang];
   if (pendingLoads.has(lang)) return pendingLoads.get(lang);
+  if (typeof fetch !== 'function') return null;
 
+  let settled = false;
   const request = (async () => {
-    if (typeof fetch !== 'function') {
-      translations[lang] = {};
-      return translations[lang];
-    }
     try {
       const response = await fetch(localeAssetUrl(lang));
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) return null;
       const dict = await response.json();
-      translations[lang] = dict && typeof dict === 'object' ? dict : {};
+      if (
+        !dict ||
+        typeof dict !== 'object' ||
+        Array.isArray(dict) ||
+        Object.keys(dict).length === 0
+      ) {
+        return null;
+      }
+      translations[lang] = dict;
+      return dict;
     } catch {
-      translations[lang] = {};
+      return null;
     } finally {
+      settled = true;
       pendingLoads.delete(lang);
     }
-    return translations[lang];
   })();
 
-  pendingLoads.set(lang, request);
+  if (!settled) pendingLoads.set(lang, request);
   return request;
 }
 
@@ -90,19 +97,24 @@ let langSwitchSeq = 0;
 // Load only the active locale dictionary before consumers read translations.
 await loadLocale(currentLang);
 
-// ─── Public API ──────────────────────────────────────────────────
-export function t(key) {
+function resolveTranslation(key) {
   let value = translations[currentLang]?.[key];
-  if (value === undefined && currentLang === 'zh-TW') {
+  if (value == null && currentLang === 'zh-TW') {
     value = translations['zh-CN']?.[key];
   }
-  if (value === undefined && currentLang !== 'en') {
+  if (value == null && currentLang !== 'en') {
     value = translations.en?.[key];
   }
-  if (value === undefined) return key;
+  if (value == null) return null;
   return key === 'footer.note'
     ? String(value).replaceAll('{year}', String(new Date().getFullYear()))
     : value;
+}
+
+// ─── Public API ──────────────────────────────────────────────────
+export function t(key) {
+  const value = resolveTranslation(key);
+  return value === null ? key : value;
 }
 
 export function getCurrentLang() {
@@ -128,8 +140,8 @@ export async function setLang(lang, options = {}) {
   }
 
   const seq = ++langSwitchSeq;
-  await loadLocale(lang);
-  if (seq !== langSwitchSeq) return;
+  const dict = await loadLocale(lang);
+  if (seq !== langSwitchSeq || !dict) return;
 
   currentLang = lang;
   localStorage.setItem('lang', lang);
@@ -151,8 +163,8 @@ export function applyI18n() {
 
   if (!translations[currentLang]) {
     const targetLang = currentLang;
-    loadLocale(targetLang).then(() => {
-      if (currentLang === targetLang) applyI18n();
+    loadLocale(targetLang).then((dict) => {
+      if (dict && currentLang === targetLang) applyI18n();
     });
     return;
   }
@@ -160,14 +172,18 @@ export function applyI18n() {
   document.documentElement.lang = currentLang;
 
   if (document.body?.dataset.i18nPage === 'home' && currentLang !== SERVER_LANG) {
-    document.title = t('page.title');
-    document
-      .querySelector('meta[name="description"]')
-      ?.setAttribute('content', t('page.description'));
-    document.querySelector('meta[property="og:title"]')?.setAttribute('content', t('page.title'));
-    document
-      .querySelector('meta[property="og:description"]')
-      ?.setAttribute('content', t('page.description'));
+    const title = resolveTranslation('page.title');
+    if (title !== null) {
+      document.title = title;
+      document.querySelector('meta[property="og:title"]')?.setAttribute('content', title);
+    }
+    const description = resolveTranslation('page.description');
+    if (description !== null) {
+      document.querySelector('meta[name="description"]')?.setAttribute('content', description);
+      document
+        .querySelector('meta[property="og:description"]')
+        ?.setAttribute('content', description);
+    }
   }
 
   document
@@ -176,18 +192,22 @@ export function applyI18n() {
 
   // text content
   document.querySelectorAll('[data-i18n]').forEach((el) => {
-    el.textContent = t(el.dataset.i18n);
+    const value = resolveTranslation(el.dataset.i18n);
+    if (value !== null) el.textContent = value;
   });
   // html content
   document.querySelectorAll('[data-i18n-html]').forEach((el) => {
-    el.innerHTML = t(el.dataset.i18nHtml);
+    const value = resolveTranslation(el.dataset.i18nHtml);
+    if (value !== null) el.innerHTML = value;
   });
   // placeholder & aria-label attributes
   document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
-    el.setAttribute('placeholder', t(el.dataset.i18nPlaceholder));
+    const value = resolveTranslation(el.dataset.i18nPlaceholder);
+    if (value !== null) el.setAttribute('placeholder', value);
   });
   document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
-    el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));
+    const value = resolveTranslation(el.dataset.i18nAriaLabel);
+    if (value !== null) el.setAttribute('aria-label', value);
   });
 
   // sync language disclosure control
