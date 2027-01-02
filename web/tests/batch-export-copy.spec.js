@@ -1037,3 +1037,115 @@ test('single-file error card and status bar provide Retry and Choose another fil
   );
   expect(historyNames).toContain('single-flaky.jpg');
 });
+
+test('in-place retry preserves rawReport so langchange re-localizes retried results and error rows copy with localized labels', async ({
+  page,
+}) => {
+  const rawRetriedReport = {
+    ai_generated: true,
+    overall_confidence: 'high',
+    file_name: 'retry-localized.png',
+    mime_type: 'image/png',
+    media_type: 'image',
+    mode: 'browser-image',
+    evidence_level: 'heuristic',
+    provenance: { state: 'unsigned', manifest: null },
+    signals: [
+      {
+        source: 'XMP',
+        confidence: 'high',
+        tool: 'Midjourney',
+        description: 'XMP AISystemUsed 记录了生成系统：Midjourney',
+        details: [],
+      },
+    ],
+    limitations: ['这不是万能 AI 鉴定器，只基于元数据、水印和启发式信号判断。'],
+  };
+
+  await page.addInitScript(() => {
+    window.__copiedTexts = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: (text) => {
+          window.__copiedTexts.push(text);
+          return Promise.resolve();
+        },
+      },
+    });
+  });
+
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        const retriedReport = ${JSON.stringify(rawRetriedReport)};
+        const cleanReport = ${JSON.stringify(MOCK_REPORTS['clean-photo.jpg'])};
+        const calls = {};
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          calls[name] = (calls[name] || 0) + 1;
+          if (name === 'always-broken.jpg') {
+            throw new Error('Corrupt JPEG stream');
+          }
+          if (name === 'retry-localized.png' && calls[name] === 1) {
+            throw new Error('Transient decode error');
+          }
+          if (name === 'retry-localized.png') {
+            return { ...retriedReport, file_name: name };
+          }
+          return { ...cleanReport, file_name: name };
+        }
+      `,
+    });
+  });
+
+  // 1. Run batch on root route switched to Japanese with one transient failure and one persistent failure
+  await page.goto('/');
+  await setPageLang(page, 'ja');
+  await page.setInputFiles('#file-input', [
+    { name: 'retry-localized.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) },
+    { name: 'always-broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('bad-jpeg') },
+  ]);
+  await page.locator('#analyze-btn').click();
+
+  await expect(page.locator('.batch-item--error')).toHaveCount(2);
+
+  // 2. Copy report while error rows are present -> localized Japanese labels, no hardcoded English labels
+  await page.locator('#share-btn').click();
+  const jaErrorCopy = await page.evaluate(() => window.__copiedTexts.at(-1));
+  expect(jaErrorCopy).toContain('ファイル: always-broken.jpg');
+  expect(jaErrorCopy).toContain('結果: 解析に失敗しました');
+  expect(jaErrorCopy).toContain('エラー: Corrupt JPEG stream');
+  expect(jaErrorCopy).toContain('AICheck365 によりローカル解析 (aicheck365.com)');
+  expect(jaErrorCopy).not.toContain('File: always-broken.jpg');
+  expect(jaErrorCopy).not.toContain('Result: Analysis error');
+  expect(jaErrorCopy).not.toContain('Error: Corrupt JPEG stream');
+  expect(jaErrorCopy).not.toContain('Analyzed by AICheck365 (aicheck365.com)');
+
+  // 3. In-place retry of retry-localized.png succeeds in Japanese
+  const retryCard = page.locator('.batch-item--error', { hasText: 'retry-localized.png' });
+  await retryCard.locator('.batch-retry-item-btn').click();
+
+  await expect(page.locator('.batch-item--error')).toHaveCount(1);
+  await expect(page.locator('#report')).toContainText(
+    'XMP AISystemUsed に生成システムの記録があります：Midjourney',
+  );
+  await expect(page.locator('#report')).toContainText('万能なAI判定器ではありません');
+
+  // 4. Switch language live via langchange -> retried entry re-localizes to German
+  await setPageLang(page, 'de');
+  await expect(page.locator('#report')).toContainText(
+    'XMP AISystemUsed nennt das erzeugende System: Midjourney',
+  );
+  await expect(page.locator('#report')).toContainText('Kein universeller KI-Detektor');
+
+  // 5. Copy report in German -> error row uses German labels
+  await page.locator('#share-btn').click();
+  const deCopy = await page.evaluate(() => window.__copiedTexts.at(-1));
+  expect(deCopy).toContain('Datei: always-broken.jpg');
+  expect(deCopy).toContain('Ergebnis: Analyse fehlgeschlagen');
+  expect(deCopy).toContain('Fehler: Corrupt JPEG stream');
+  expect(deCopy).toContain('Analysiert mit AICheck365 (aicheck365.com)');
+});

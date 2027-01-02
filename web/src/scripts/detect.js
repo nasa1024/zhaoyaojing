@@ -1049,7 +1049,9 @@ export function initDetector() {
           const updatedEntry = {
             file,
             report: outcome.report,
-            baseReport: outcome.baseReport,
+            rawReport: outcome.rawReport,
+            rawBaseReport: outcome.rawBaseReport,
+            rawFrameReports: outcome.rawFrameReports,
             frameAnalysisFailed: outcome.frameAnalysisFailed,
             checkedAt: Date.now(),
           };
@@ -1063,7 +1065,9 @@ export function initDetector() {
           results[idx] = {
             file,
             report: null,
-            baseReport: null,
+            rawReport: null,
+            rawBaseReport: null,
+            rawFrameReports: [],
             frameAnalysisFailed: false,
             error: errorMessage,
           };
@@ -1125,18 +1129,21 @@ export function initDetector() {
       for (const entry of results) {
         if (!entry.frameAnalysisFailed) continue;
         throwIfAborted(signal);
-        const rawBase = entry.rawBaseReport || entry.rawReport;
+        const rawBase = entry.rawBaseReport || entry.rawReport || entry.report;
+        if (!rawBase) continue;
         try {
           const rawFrameReports = await analyzeVideoFrames(entry.file, signal);
           throwIfAborted(signal);
-          entry.rawFrameReports = rawFrameReports;
-          entry.rawReport = mergeFrameReports(rawBase, rawFrameReports);
-          entry.frameAnalysisFailed = false;
-          entry.report = await raceWithAbort(
-            buildLocalizedReport(entry.rawReport, { frameAnalysisFailed: false }),
+          const nextRawReport = mergeFrameReports(rawBase, rawFrameReports);
+          const nextReport = await raceWithAbort(
+            buildLocalizedReport(nextRawReport, { frameAnalysisFailed: false }),
             signal,
           );
           throwIfAborted(signal);
+          entry.rawFrameReports = rawFrameReports;
+          entry.rawReport = nextRawReport;
+          entry.frameAnalysisFailed = false;
+          entry.report = nextReport;
         } catch (error) {
           if (isAbortError(error) || signal.aborted) throw error;
           console.warn('Video frame analysis retry failed', error);
@@ -1189,9 +1196,11 @@ export function initDetector() {
   }
 
   async function runManualVideoFrameAnalysis(targetResults, targetIndex = 0) {
-    if (isAnalyzing) return;
+    if (isAnalyzing) return false;
     const entry = targetResults?.[targetIndex];
-    if (!entry?.file) return;
+    if (!entry?.file) return false;
+    const rawBase = entry.rawBaseReport || entry.rawReport || entry.report;
+    if (!rawBase) return false;
     const controller = new AbortController();
     activeAbortController = controller;
     const { signal } = controller;
@@ -1203,17 +1212,18 @@ export function initDetector() {
       wasmApi = await runWasmCall(() => ensureWasm(), signal);
       throwIfAborted(signal);
 
-      const rawBase = entry.rawBaseReport || entry.rawReport || entry.report;
       const rawFrameReports = await analyzeVideoFrames(entry.file, signal);
       throwIfAborted(signal);
-      entry.rawFrameReports = rawFrameReports;
-      entry.rawReport = mergeFrameReports(rawBase, rawFrameReports);
-      entry.frameAnalysisFailed = false;
-      entry.report = await raceWithAbort(
-        buildLocalizedReport(entry.rawReport, { frameAnalysisFailed: false }),
+      const nextRawReport = mergeFrameReports(rawBase, rawFrameReports);
+      const nextReport = await raceWithAbort(
+        buildLocalizedReport(nextRawReport, { frameAnalysisFailed: false }),
         signal,
       );
       throwIfAborted(signal);
+      entry.rawFrameReports = rawFrameReports;
+      entry.rawReport = nextRawReport;
+      entry.frameAnalysisFailed = false;
+      entry.report = nextReport;
 
       const preservedFilter = activeViewState.mode === 'batch' ? activeViewState.filter : 'all';
       renderReports(targetResults, { filter: preservedFilter, flash: true });
@@ -1222,6 +1232,7 @@ export function initDetector() {
       setStatus(t('status.done'));
     } catch (error) {
       if (isAbortError(error) || signal.aborted) {
+        renderActiveView({ flash: false });
         setStatus(t('status.cancelled'), { messageKey: 'status.cancelled' });
         ga('analysis_cancelled', {
           file_count: 1,
@@ -2160,6 +2171,8 @@ export function initDetector() {
     const signalsLabel = tr('share.field.signals', 'Signals');
     const aiDetectedText = tr('share.result.ai', 'AI signals detected');
     const noSignalsText = tr('share.result.none', 'No AI signals found');
+    const errorHeadingText = tr('batch.error_heading', 'Analysis error');
+    const errorLabel = tr('batch.status_error', 'Error');
     const heuristicNote = tr(
       'share.evidence.heuristic',
       'heuristic clues only, not declared by the file',
@@ -2169,10 +2182,10 @@ export function initDetector() {
       .map(({ file, report, error }) => {
         if (error || !report) {
           return [
-            `File: ${file?.name || '—'}`,
-            'Result: Analysis error',
-            `Error: ${error || t('status.analysis_failed')}`,
-            `\nAnalyzed by AICheck365 (aicheck365.com)`,
+            `${fileLabel}: ${file?.name || '—'}`,
+            `${resultLabel}: ${errorHeadingText}`,
+            `${errorLabel}: ${error || t('status.analysis_failed')}`,
+            `\n${footer}`,
           ].join('\n');
         }
         const signals = (report.signals || [])

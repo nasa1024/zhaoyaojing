@@ -469,9 +469,24 @@ export function renderResult(
     const runBtn = e.target?.closest?.('button[data-action="run-frame-sampling"]');
     if (runBtn && container.contains(runBtn)) {
       if (runBtn.disabled || typeof onRunFrameSampling !== 'function') return;
+      const prevLabel = runBtn.textContent;
+      const restoreBtn = () => {
+        runBtn.disabled = false;
+        runBtn.textContent = prevLabel;
+      };
       runBtn.disabled = true;
       runBtn.textContent = tt('video.timeline.running_frames', '正在抽样视频帧…');
-      onRunFrameSampling();
+      const result = onRunFrameSampling();
+      if (result === false) {
+        restoreBtn();
+      } else if (result && typeof result.then === 'function') {
+        result.then(
+          (started) => {
+            if (started === false) restoreBtn();
+          },
+          () => {},
+        );
+      }
       return;
     }
 

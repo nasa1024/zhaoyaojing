@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setPageLang } from './page-lang.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REAL_MP4_FIXTURE = path.join(__dirname, '../public/samples/signed-video.mp4');
@@ -548,4 +549,174 @@ test('isolates click-to-seek across batch video reports', async ({ page }) => {
   expect(Math.abs(times.t0 - expectedTs)).toBeLessThanOrEqual(0.25);
   expect(times.t1).toBe(0);
   await expect(secondItem.locator('.frame-timeline-pill.is-active')).toHaveCount(0);
+});
+
+test('in-place retried video preserves raw reports for subsequent frame retry and langchange', async ({
+  page,
+}) => {
+  await page.route(/https:\/\/(unpkg\.com|cdn\.jsdelivr\.net)\/.*@ffmpeg/, async (route) => {
+    await route.abort('failed');
+  });
+
+  await page.route('**/pkg/aicheck.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        let mediaAttempts = 0;
+        let frameAttempts = 0;
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          mediaAttempts += 1;
+          if (mediaAttempts === 1) {
+            throw new Error('Transient video container error');
+          }
+          return {
+            ...${JSON.stringify(MOCK_CLEAN_VIDEO_REPORT)},
+            file_name: name,
+            limitations: ['这不是万能 AI 鉴定器，只基于元数据、水印和启发式信号判断。'],
+          };
+        }
+        export async function analyzeVideoFrameRgba(rgba, width, height, timestamp) {
+          frameAttempts += 1;
+          if (frameAttempts === 1) {
+            throw new Error('Transient frame decode error');
+          }
+          return {
+            ...${JSON.stringify(MOCK_FRAME_SIGNAL)},
+            signals: [
+              {
+                source: 'WATERMARK',
+                confidence: 'medium',
+                tool: null,
+                description: 'Video frame matched invisible watermark signal.',
+                details: [{ key: 'frame_timestamp', value: timestamp.toFixed(1) + 's' }],
+              },
+            ],
+          };
+        }
+      `,
+    });
+  });
+
+  await page.goto('/');
+  await expect(page.locator('#status')).not.toHaveText('');
+  await setPageLang(page, 'en');
+  await page.setInputFiles('#file-input', REAL_MP4_FIXTURE);
+  await page.locator('#analyze-btn').click();
+
+  // 1. Initial analysis fails with single-error card
+  await expect(page.locator('.single-error-card')).toBeVisible({ timeout: 15000 });
+
+  // 2. In-place retry succeeds for container, but frame extraction fails once
+  await page.locator('[data-single-retry]').click();
+  await expect(page.locator('.single-error-card')).toHaveCount(0);
+  await expect(page.locator('#report')).toContainText(
+    'Video frame watermark extraction could not be completed.',
+    { timeout: 15000 },
+  );
+  const retryFramesBtn = page
+    .locator('#status')
+    .getByRole('button', { name: 'Retry frame extraction' });
+  await expect(retryFramesBtn).toBeVisible();
+
+  // 3. Clicking Retry frame extraction merges cleanly without wiping entry.report
+  await retryFramesBtn.click();
+  await expect(page.locator('#report .frame-timeline-pill--flagged').first()).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(page.locator('#report .signal-source').first()).toContainText('WATERMARK');
+  await expect(page.locator('#status')).not.toHaveClass(/error/);
+  await expect(page.locator('#status')).toContainText('Analysis complete.');
+
+  // 4. Switching language re-localizes the retried + frame-merged report
+  await setPageLang(page, 'de');
+  await expect(page.locator('#report')).toContainText('Kein universeller KI-Detektor');
+});
+
+test('manual frame sampling button restores cleanly on cancel and busy clicks', async ({
+  page,
+}) => {
+  await page.route('**/pkg/aicheck.js*', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        export default async function init() {}
+        export function initPanicHook() {}
+        export async function analyzeMedia(bytes, name) {
+          return {
+            ...${JSON.stringify(MOCK_CLEAN_VIDEO_REPORT)},
+            file_name: name,
+            ai_generated: true,
+            overall_confidence: 'medium',
+            evidence_level: 'declared',
+            signals: [
+              {
+                source: 'MP4',
+                confidence: 'medium',
+                tool: 'sora',
+                description: 'MP4 container metadata references Sora.',
+                details: [{ key: 'encoder', value: 'sora-v1' }],
+              },
+            ],
+          };
+        }
+        export async function analyzeVideoFrameRgba(rgba, width, height, timestamp) {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+          return {
+            ai_generated: false,
+            overall_confidence: 'none',
+            file_name: null,
+            mime_type: 'video/frame-rgba',
+            media_type: 'video-frame',
+            mode: 'browser-video-frame',
+            evidence_level: 'none',
+            signals: [],
+            limitations: [],
+          };
+        }
+      `,
+    });
+  });
+
+  await page.goto('/en/');
+  await expect(page.locator('#status')).not.toHaveText('');
+  const videoBuffer = (await import('node:fs')).readFileSync(REAL_MP4_FIXTURE);
+  await page.setInputFiles('#file-input', [
+    { name: 'clip-one.mp4', mimeType: 'video/mp4', buffer: videoBuffer },
+    { name: 'clip-two.mp4', mimeType: 'video/mp4', buffer: videoBuffer },
+  ]);
+  await page.locator('#analyze-btn').click();
+
+  await expect(page.locator('#report .batch-item')).toHaveCount(2, { timeout: 15000 });
+  // Expand the second batch item so both manual frame sampling buttons are visible
+  await page.locator('#report .batch-item').nth(1).locator('> summary').click();
+
+  const firstRunBtn = page.locator(
+    '#report .batch-item-body[data-batch-idx="0"] button[data-action="run-frame-sampling"]',
+  );
+  const secondRunBtn = page.locator(
+    '#report .batch-item-body[data-batch-idx="1"] button[data-action="run-frame-sampling"]',
+  );
+  await expect(firstRunBtn).toBeVisible();
+  await expect(secondRunBtn).toBeVisible();
+  const initialLabel = await firstRunBtn.textContent();
+
+  // 1. Start manual frame sampling on first video -> first button becomes disabled
+  await firstRunBtn.click();
+  await expect(firstRunBtn).toBeDisabled();
+  await expect(page.locator('#cancel-btn')).toBeVisible();
+
+  // 2. Clicking second video's button while busy exits early and restores second button
+  await secondRunBtn.click();
+  await expect(secondRunBtn).toBeEnabled();
+  await expect(secondRunBtn).toHaveText(initialLabel);
+  await expect(firstRunBtn).toBeDisabled();
+
+  // 3. Cancelling the active manual frame pass re-renders and restores the first button
+  await page.locator('#cancel-btn').click();
+  await expect(page.locator('#status')).toContainText('cancelled', { ignoreCase: true });
+  await expect(firstRunBtn).toBeVisible();
+  await expect(firstRunBtn).toBeEnabled();
+  await expect(firstRunBtn).toHaveText(initialLabel);
 });
